@@ -61,7 +61,9 @@ def test_shows_positions_when_imported(tmp_path):
     get = lambda u, h: json.dumps({"equity": "1000"} if u.endswith("account") else held).encode()  # noqa: E731
     positions.import_positions(pod, get=get, env={"ALPACA_API_KEY_ID": "K", "ALPACA_API_SECRET_KEY": "S"}, today=TODAY)
     html = build(pod, tmp_path)
-    assert "NO RULES SHEET" in html and "<td>FAKEB</td>" in html
+    assert "#name-FAKEB'><b>FAKEB</b>" in html and "NO RULES SHEET" not in html   # held names exempt by default
+    (pod / "pod_config.json").write_text('{"held_exception": false}')
+    assert "NO RULES SHEET" in build(pod, tmp_path)
 
 
 def test_empty_pod_does_not_break(tmp_path):

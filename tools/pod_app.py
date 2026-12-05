@@ -46,9 +46,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_inputs  # noqa: E402
+import collector  # noqa: E402
 import alpaca_keys  # noqa: E402
 import agent_runner  # noqa: E402
-import book_risk  # noqa: E402
 import dashboard  # noqa: E402
 import drills  # noqa: E402
 import filer  # noqa: E402
@@ -57,6 +57,8 @@ import market  # noqa: E402
 import new_name  # noqa: E402
 import pod_cli  # noqa: E402
 import pod_steps  # noqa: E402
+import portfolio  # noqa: E402
+import positions as pos  # noqa: E402
 import raw_guard  # noqa: E402
 import review  # noqa: E402
 import sector_pack  # noqa: E402
@@ -80,10 +82,10 @@ APP_CSS = """
 .hero{position:relative;border-radius:16px;overflow:hidden;padding:28px 28px 24px;margin:0 0 18px;
 background:linear-gradient(90deg,rgba(15,25,35,.95) 0%,rgba(30,20,56,.85) 50%,rgba(104,46,71,.75) 100%),var(--grad)}
 .hero:after{content:'';position:absolute;inset:0;pointer-events:none;opacity:.6;
-background:url('/assets/brand/banner.jpg') right center/auto 230% no-repeat;
+background:url('/assets/brand/banner.jpg') right center/auto 160% no-repeat;
 -webkit-mask-image:linear-gradient(90deg,transparent 45%,#000 80%);mask-image:linear-gradient(90deg,transparent 45%,#000 80%)}
 .hero>*{position:relative;z-index:1}
-@media (max-width:1300px){.hero:after{background-size:auto 130%}}@media (max-width:1000px){.hero:after{display:none}}
+@media (max-width:1300px){.hero:after{background-size:auto 120%}}@media (max-width:1000px){.hero:after{display:none}}
 .hero h1{font-size:34px;margin:0 0 6px}.hero .sub{color:var(--ink2)}
 .hero .stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .hero .stat{position:relative;background:rgba(18,13,34,.82);border:1px solid rgba(244,241,234,.18);border-radius:12px;padding:8px 14px;min-width:120px}
@@ -118,13 +120,10 @@ textarea.txt{font:inherit;width:100%;min-height:54px;padding:6px 8px;border-radi
 background:var(--card2);color:var(--ink)}input.txt.w{width:100%}
 .form p{margin:6px 0}.form label{display:block;font-size:12px;color:var(--muted);margin-top:6px}
 .drill .q{font:500 18px/1.4 var(--serif);margin:6px 0}.drill input.txt{width:80px}
+.hero a.stat{text-decoration:none;color:inherit}
 .dataline{margin-top:14px;color:var(--ink2)}.dataline .run{margin-left:8px;padding:3px 10px;font-size:12px}
 .tickers{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.tickers a{padding:4px 11px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-weight:600;background:var(--card)}
 .new{border-left:3px solid var(--accent);padding-left:10px}
-.riskbar{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
-.riskbar .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.riskbar .num{text-align:right}
-.riskbar .bar{height:8px;border-radius:6px;background:var(--card2);overflow:hidden}
-.riskbar .bar i{display:block;height:100%;background:var(--accent)}.riskbar.hot .bar i{background:var(--warn)}
 """
 
 APP_JS = r"""
@@ -492,39 +491,15 @@ def group_steps(yours: list) -> list[list]:
     return list(groups.values())
 
 
+def held_exempt(pod: Path, as_of: dt.date) -> set[str]:
+    """Tickers held in Alpaca that skip the step reminders (pod_config.json "held_exception", on by default)."""
+    if not collector.load_config(pod).get("held_exception", True):
+        return set()
+    return set(pos.load_latest(pod, as_of)[1])
+
+
 def thesis_rel(n: dict) -> str:
     return f"names/{n['ticker']}/thesis.md"
-
-
-def risk_card(pod: Path, as_of: dt.date) -> str:
-    """Book shape from the Alpaca copy (or rules sheets). Information only: it never says what to do."""
-    try:
-        r = book_risk.analyse(pod, as_of)
-    except Exception as ex:  # a bad positions file shouldn't take Today down
-        return f"<h2>Book risk</h2><div class='card'><p class='warn small'>Couldn't read the book: {e(str(ex))}</p></div>"
-    if not r["holdings"]:
-        return ""
-    beta = f" · beta to SPY <b>{r['book_beta']:+.2f}</b>" if r["book_beta"] is not None else ""
-    out = ["<h2>Book risk</h2><div class='card'>",
-           f"<p class='small'>Gross <b>{r['gross']:.0f}%</b> · net <b>{r['net']:+.0f}%</b> · long {r['long']:.0f}% · "
-           f"short {r['short']:.0f}%{beta}</p>"]
-    for t in r["themes"]:
-        hot = " hot" if t["gross"] > book_risk.THEME_MAX and t["theme"] != "unthemed" else ""
-        w = min(100.0, t["gross"])
-        out.append(f"<div class='riskbar{hot}'><span class='lab'>{e(t['theme'])} <span class='muted'>"
-                   f"({e(', '.join(t['tickers']))})</span></span><span class='bar'><i style='width:{w:.0f}%'></i></span>"
-                   f"<span class='num'>{t['gross']:.0f}%</span></div>")
-    if r["flags"]:
-        out.append("<ul class='small'>" + "".join(f"<li class='warn'>{e(f)}</li>" for f in r["flags"]) + "</ul>")
-    top = [p for p in r["pairs"] if abs(p["corr"]) >= 0.5][:3]
-    if top:
-        out.append("<p class='small muted'>Moves most alike (60 days): " + ", ".join(
-            f"{e(p['a'])}/{e(p['b'])} {p['corr']:.2f}" for p in top) + "</p>")
-    if r["missing_prices"]:
-        out.append(f"<p class='small muted'>No price history yet for {e(', '.join(r['missing_prices']))}.</p>")
-    out.append(f"<p class='small muted'>From {e(r['source'])}. Theme flag above {book_risk.THEME_MAX:.0f}% of gross; "
-               f"pair flag at correlation {book_risk.CORR_HIGH} on the same side.</p></div>")
-    return "".join(out)
 
 
 def drill_card(pod: Path, as_of: dt.date) -> str:
@@ -562,14 +537,15 @@ def weekly_card(g: dict) -> str:
 
 def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     as_of = g["as_of"]
-    serious = [a for a in g["alerts"] if dashboard.ALERT_TONE.get(a.kind) in ("crit", "warn")]
+    exempt = held_exempt(pod, as_of)
+    serious = [a for a in g["alerts"] if dashboard.ALERT_TONE.get(a.kind) in ("crit", "warn") and a.ticker not in exempt]
     yours, ready = [], []
     for n in g["names"]:
         steps = w.get(n["ticker"])
         if isinstance(steps, Exception) or not steps:
             continue
         cur = next((s for s in steps if s.num <= 8 and s.state != "done"), None)
-        if cur and cur.state == "you":
+        if cur and cur.state == "you" and n["ticker"] not in exempt:
             yours.append((n["ticker"], cur))
         agents = [a for s in steps if s.state == "ready" for a in s.agents]
         if agents:
@@ -585,7 +561,12 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
            f"{len(g['names'])} name{'' if len(g['names']) == 1 else 's'} on the desk</div><div class='stats'>",
            stat(len(serious), "alerts to look at"), stat(len(yours), "steps waiting on you"),
            stat(sum(len(a) for _, a in ready), "agent runs ready"), stat(len(soon), "catalysts in 14 days"),
-           stat(len(inbox), "files stuck in inbox"), "</div>", data_line(pod), "</div>"]
+           stat(len(inbox), "files stuck in inbox")]
+    ps = portfolio.summary(pod, as_of)
+    if ps["day_pct"] is not None:
+        out.append(f"<a class='stat' href='#positions'><b class='{'good' if ps['day_pct'] > 0 else 'crit' if ps['day_pct'] < 0 else ''}'>"
+                   f"{ps['day_pct']:+.2f}%</b><span>book today ({portfolio.money(ps['day_change'], True)})</span></a>")
+    out += ["</div>", data_line(pod), "</div>"]
     q = queue_html(pod)
     if q:
         out.append(q)
@@ -594,13 +575,13 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     out.append("<h2>Needs you</h2><div class='card'>")
     rows = []
     for a in sorted(g["alerts"], key=lambda x: dashboard.monitor.ORDER.index(x.kind)):
-        if dashboard.ALERT_TONE.get(a.kind) not in ("crit", "warn"):
+        if dashboard.ALERT_TONE.get(a.kind) not in ("crit", "warn") or a.ticker in exempt:
             continue
         rows.append(f"<div class='item'><div class='t'><a href='#name-{e(a.ticker)}'>{e(a.ticker)}</a></div><div>"
                     f"{dashboard.pill(a.kind)} {e(a.message)}"
                     f"<div>{file_buttons([f'names/{a.ticker}/rules_sheet.md'] if (pod / 'names' / a.ticker).exists() else [])}</div></div></div>")
     for n in g["names"]:
-        dr = review.drift(n["dir"], as_of) if n.get("dir") else None
+        dr = review.drift(n["dir"], as_of) if n.get("dir") and n["ticker"] not in exempt else None
         if dr:
             rows.append(f"<div class='item'><div class='t'><a href='#name-{e(n['ticker'])}'>{e(n['ticker'])}</a></div><div>"
                         f"<b>Thesis drift.</b> {e(dr)}<div>{file_buttons([thesis_rel(n)])}</div></div></div>")
@@ -616,6 +597,12 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
         rows.append(f"<div class='item'><div class='t'>{len(group)} names</div><div><b>Step {s0.num}: {e(s0.title)}.</b> "
                     f"{e(text)}<div class='tickers'>{links}</div></div></div>")
     out.append("".join(rows) or "<p class='muted'>Nothing needs you right now.</p>")
+    if exempt:
+        n_al = sum(1 for a in g["alerts"] if a.ticker in exempt and dashboard.ALERT_TONE.get(a.kind) in ("crit", "warn"))
+        out.append(f"<p class='small muted'>Names you already hold ({e(', '.join(sorted(exempt)))}) are left out of this list "
+                   "for now" + (f"; their {n_al} alert(s) are on the <a href='#monitor'>Monitor</a> and "
+                                "<a href='#positions'>Portfolio</a> pages" if n_al else "") +
+                   ". To bring them back, set \"held_exception\": false in pod_config.json.</p>")
     out.append("</div>")
 
     out.append("<h2>Agents ready to run</h2><div class='card'>")
@@ -633,7 +620,6 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
                    "<span class='small muted'>Queued one at a time; each stops at the first step that is yours.</span></p>")
     out.append("</div></div><div>")
 
-    out.append(risk_card(pod, as_of))
     out.append(drill_card(pod, as_of))
     out.append(weekly_card(g))
     out.append("<h2>Coming up</h2><div class='card'>")
@@ -736,6 +722,7 @@ def intake_page(g: dict, pod: Path) -> str:
 
 def page(pod: Path, main_only: bool = False) -> str:
     g = dashboard.gather(pod, dt.date.today())
+    g["x_links"] = True   # the app may link out to x.com; the static page never does
     have = bool(agent_runner.claude_bin())
     w = walks(g, pod)
     extra = [("today", "Today", today_page(g, pod, w, have)), ("agents", "Agents", agents_page(g, pod, have)),

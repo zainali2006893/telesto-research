@@ -8,7 +8,8 @@ What it fetches, all with plain GET requests and your keys from .env (see tools/
      -> data/prices/TICKER.csv. Only the days you're missing are fetched.
   2. The latest price for each of those -> data/prices/latest.json, and today's row in the CSVs, so the
      Monitor's loser lines, the charts and the book risk card use today's price, not yesterday's.
-  3. Your positions, read-only (GET /v2/account and /v2/positions) -> data/positions/DATE.csv.
+  3. Your positions and account value, read-only (GET /v2/account, /v2/positions and
+     /v2/account/portfolio/history) -> data/positions/ (the Portfolio page and its chart).
   4. For names with an earnings card whose print is in the next 21 days: the options-implied move
      (at-the-money straddle / share price, first expiry after the print) -> data/options/implied_moves.csv.
      The earnings playbook uses it when you haven't typed one in. Your own number always wins.
@@ -295,6 +296,8 @@ def refresh(pod: Path = POD, keys: dict | None = None, get: Getter = http_get, n
 
     step("positions", lambda: pos.import_positions(pod, keys["ALPACA_ACCOUNT"], get=account_get or pos.http_get,
                                                    env=keys, today=now.date()).name)
+    step("account value history", lambda: pos.import_history(pod, keys["ALPACA_ACCOUNT"], get=account_get or pos.http_get,
+                                                            env=keys).name)
     syms = symbols(pod, now.date())
     step("daily closes", lambda: f"{sum(fetch_bars(pod, syms, keys, get, now).values())} new bars for {len(syms)} tickers")
     snap: dict = {}

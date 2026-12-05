@@ -220,11 +220,15 @@ def test_full_refresh_with_fake_alpaca(pod):
         account_urls.append(url)
         if url.endswith("/v2/account"):
             return b'{"equity": "1000"}'
+        if "/v2/account/portfolio/history" in url:
+            return json.dumps({"timestamp": [1764910800, 1764997200], "equity": [990, 1000],
+                               "profit_loss": [0, 10]}).encode()
         return json.dumps([{"symbol": "FAKEB", "side": "long", "qty": "1", "avg_entry_price": "50",
                             "current_price": "55", "market_value": "55", "unrealized_plpc": "0.1"}]).encode()
     r = market.refresh(pod, keys=KEYS, get=data_get, now=NOW, account_get=account_get)
     assert r["problems"] == [], r
-    assert all(u.split("/v2/")[1] in ("account", "positions") for u in account_urls)
+    assert [u.split("/v2/")[1].split("?")[0] for u in account_urls] == ["account", "positions", "account/portfolio/history"]
+    assert (pod / "data" / "positions" / "history.csv").read_text().count("\n") == 3
     syms = market.symbols(pod, NOW.date())
     assert {"FAKEA", "FAKEB", "SPY", "QQQ"} <= set(syms)      # holdings are priced too
     rows = list(csv.DictReader(open(pod / "data" / "options" / "implied_moves.csv")))

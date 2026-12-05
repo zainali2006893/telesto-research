@@ -45,6 +45,9 @@ DEFAULTS = {
     "fred_series": ["DGS10", "DGS2", "T10Y2Y", "BAMLH0A0HYM2", "BAMLC0A0CM", "NFCI", "WALCL", "RRPONTSYD"],
     "benchmarks": ["SPY", "QQQ"],
     "alpaca_feed": "iex",
+    # Names you already hold skip the step reminders on Today and the NO RULES SHEET alert (Zain, 2026-12-05).
+    # Loss alerts (review / exit lines) still show. Set to false in pod_config.json to bring the reminders back.
+    "held_exception": True,
 }
 SEC_TICKERS = "https://www.sec.gov/files/company_tickers.json"
 SEC_SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik:010d}.json"

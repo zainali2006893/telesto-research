@@ -102,6 +102,10 @@ def test_monitor_uses_positions(tmp_path):
     positions.import_positions(pod, "paper", get=fake_get([]), env=ENV, today=TODAY)
     alerts, gaps, _ = monitor.run(pod, TODAY)
     kinds = {(a.ticker, a.kind) for a in alerts}
+    assert ("FAKEB", "NO RULES SHEET") not in kinds   # held names are exempt by default (held_exception)
+    (pod / "pod_config.json").write_text('{"held_exception": false}')
+    alerts, gaps, _ = monitor.run(pod, TODAY)
+    kinds = {(a.ticker, a.kind) for a in alerts}
     assert ("FAKEB", "NO RULES SHEET") in kinds
     # entry falls back to Alpaca's 41.00: 33.10 is a 19.3% drawdown -> REVIEW, not yet the 20% exit line
     assert ("FAKECO", "REVIEW") in kinds and ("FAKECO", "EXIT LINE") not in kinds
