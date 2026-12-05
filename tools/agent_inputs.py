@@ -64,7 +64,7 @@ SPECS: dict[str, Spec] = {
                ["names/*/notes/", "names/*/memo.md (it argues with you, not your memo)"],
                "desk/sparring/YYYY-MM-DD.md", desk=True),
     "A1": Spec("Radar and hedges", None, [],
-               ["desk/worldview.md", "desk/bottleneck_map.md", "desk/calendar.csv", "desk/x_log.csv",
+               ["desk/worldview.md", "desk/bottleneck_map.md", "desk/calendar.csv", "desk/x_log.csv", "desk/x_accounts.csv",
                 "data/screen/*digest*.md", "LATEST:data/trackers/digest_*.md", "desk/private_marks.csv",
                 "names/*/rules_sheet.md", "names/*/agents/links.md"],
                ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv"],

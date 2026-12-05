@@ -46,7 +46,7 @@ def test_review_line_on_drawdown(pod):
 
 
 def test_kill_on_drawdown(pod):
-    assert kinds(pod, "2027-01-15")[0] == ["EXIT LINE", "REVIEW"]
+    assert kinds(pod, "2027-01-15")[0] == ["EXIT LINE"]   # REVIEW is dropped once the exit line is crossed
 
 
 def test_point_in_time_metrics(pod):
@@ -150,7 +150,7 @@ def test_loser_lines_apply_even_without_rule_rows(pod):
     edit(pod, ("| Status | Watch |", "| Status | Long |"))
     drop_drawdown_rows(pod)
     assert kinds(pod, "2026-12-05")[0] == ["REVIEW"]          # down 17.25%
-    assert kinds(pod, "2027-01-15")[0] == ["EXIT LINE", "REVIEW"]  # down 22.5%
+    assert kinds(pod, "2027-01-15")[0] == ["EXIT LINE"]   # REVIEW is dropped once the exit line is crossed  # down 22.5%
 
 
 def test_risk_line_numbers_can_be_changed(pod):

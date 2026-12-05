@@ -73,7 +73,9 @@ def test_held_name_with_template_sheet_still_gets_loser_lines(pod):
                                               "FAKEA,long,10,100,75,750,5\n")
     alerts, _, _ = monitor.run(pod, D)
     kinds = {a.kind for a in alerts}
-    assert "EXIT LINE" in kinds and "NO RULES SHEET" in kinds and "SHEET PROBLEM" not in kinds
+    assert "EXIT LINE" in kinds and "NO RULES SHEET" not in kinds and "SHEET PROBLEM" not in kinds
+    (pod / "pod_config.json").write_text('{"held_exception": false}')
+    assert "NO RULES SHEET" in {a.kind for a in monitor.run(pod, D)[0]}
     assert dashboard.ALERT_TONE["NO RULES SHEET"] == "warn"
 
 

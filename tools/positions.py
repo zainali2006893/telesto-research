@@ -31,6 +31,7 @@ import datetime as dt
 import json
 import os
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Callable
@@ -42,7 +43,7 @@ import rules_sheet as rs  # noqa: E402
 POD = Path(__file__).resolve().parent.parent
 # Account hosts. Only the two read paths below are ever added to them.
 HOSTS = {"paper": "https://paper-api.alpaca.markets", "live": "https://api.alpaca.markets"}
-READ_PATHS = ("/v2/account", "/v2/positions")
+READ_PATHS = ("/v2/account", "/v2/positions", "/v2/account/portfolio/history")
 FIELDS = ["date", "ticker", "side", "qty", "avg_entry_price", "current_price", "market_value",
           "unrealized_pl_pct", "pct_of_book", "account"]
 ENTRY_TOLERANCE = 2.0   # % gap between Alpaca average cost and the sheet's entry before we say so
@@ -58,11 +59,12 @@ def http_get(url: str, headers: dict) -> bytes:
         return r.read()
 
 
-def read(host: str, path: str, headers: dict, get: Getter) -> object:
-    """The only way this module talks to Alpaca: a GET on one of the two read paths."""
+def read(host: str, path: str, headers: dict, get: Getter, params: dict | None = None) -> object:
+    """The only way this module talks to Alpaca: a GET on one of the read paths."""
     if path not in READ_PATHS:
         raise ValueError(f"positions.py only reads {READ_PATHS}; refused {path}")
-    return json.loads(get(host + path, headers))
+    q = ("?" + urllib.parse.urlencode(params)) if params else ""
+    return json.loads(get(host + path + q, headers))
 
 
 def _f(x) -> float | None:
@@ -97,11 +99,39 @@ def import_positions(pod: Path, account: str = "paper", get: Getter = http_get, 
         })
     out_dir = pod / "data" / "positions"
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "account.json").write_text(json.dumps({   # no extra request: from the /v2/account reply above
+        "date": today.isoformat(), "account": account, "equity": _f(acct.get("equity")),
+        "last_equity": _f(acct.get("last_equity")), "cash": _f(acct.get("cash")),
+        "long_market_value": _f(acct.get("long_market_value")), "short_market_value": _f(acct.get("short_market_value"))},
+        indent=1))
     out = out_dir / f"{today.isoformat()}.csv"
     with open(out, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
         w.writerows(sorted(rows, key=lambda r: r["ticker"]))
+    return out
+
+
+HISTORY_FIELDS = ["date", "equity", "profit_loss"]
+
+
+def import_history(pod: Path, account: str = "paper", get: Getter = http_get, env: dict | None = None) -> Path:
+    """Daily account value since the account opened (GET /v2/account/portfolio/history) -> data/positions/history.csv."""
+    env = env if env is not None else alpaca_keys.load(pod)
+    headers = {"APCA-API-KEY-ID": env["ALPACA_API_KEY_ID"], "APCA-API-SECRET-KEY": env["ALPACA_API_SECRET_KEY"]}
+    h = read(HOSTS[account], "/v2/account/portfolio/history", headers, get, {"period": "all", "timeframe": "1D"})
+    rows = []
+    for ts, eq, pl in zip(h.get("timestamp") or [], h.get("equity") or [], h.get("profit_loss") or []):
+        if eq is None:
+            continue
+        d = dt.datetime.fromtimestamp(int(ts), tz=dt.timezone.utc).date()
+        rows.append({"date": d.isoformat(), "equity": eq, "profit_loss": pl if pl is not None else 0})
+    out = pod / "data" / "positions" / "history.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(out, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS)
+        w.writeheader()
+        w.writerows(rows)
     return out
 
 

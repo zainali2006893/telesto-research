@@ -2,6 +2,14 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Portfolio page, quieter Today, X accounts (2026-12-05)
+- **Portfolio page** (the old Positions tab): account value, today's change, return since the account opened, open P/L, cash and how much is invested. It has a chart of your book against SPY and QQQ over the same days, where money you add or take out doesn't count as return. Below that is every position with P/L and its review/exit prices, and the book shape (themes, beta, pairs that move together), moved here from Today.
+- Today's header shows the book's move today; click it to open Portfolio.
+- **Needs you is clear for names you already hold.** Step reminders and alerts for those 6 are left out of Today for now. Their alerts still show on Monitor and Portfolio. To bring them back, set `"held_exception": false` in pod_config.json.
+- When a name is past the exit line, the Monitor no longer also shows the review alert for it.
+- **X accounts:** your 31 accounts are in `desk/x_accounts.csv` and listed on the Desk page. `python3 tools/xlog.py add URL "summary" TICKERS` logs a post; `follow HANDLE` adds an account. A1 reads both.
+- The refresh also pulls your account's daily value history (read-only) for the chart.
+
 ## Alpaca as the data source (2026-12-05)
 - **One-time setup:** `./pod setup alpaca` saves your keys in `.env`, which only you can read and git ignores. Agents can't read it.
 - **Prices come from Alpaca:** daily closes for your names, holdings, SPY and QQQ, plus today's latest price. This happens when the app opens, every 15 minutes while it's open, with the Refresh now button on Today, in `./pod refresh`, and in daily.sh. The Monitor's loser lines, charts, book risk, beta and correlation now use today's price.

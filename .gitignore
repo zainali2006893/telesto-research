@@ -6,6 +6,7 @@
 !/names/.gitkeep
 /desk/*
 !/desk/README.md
+!/desk/x_accounts.csv
 !/desk/radar/
 /desk/radar/*
 !/desk/radar/.gitkeep

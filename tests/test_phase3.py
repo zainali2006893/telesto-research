@@ -20,6 +20,7 @@ import earnings
 import journal
 import pod_app
 import pod_steps
+import portfolio
 import review
 import variant_table
 
@@ -205,13 +206,13 @@ def test_book_risk_themes_correlation_beta(pod):
     assert r["missing_prices"] == ["FAKEX"]
     assert round(r["book_beta"], 2) == 0.35  # 0.20*1 + 0.15*1
     assert any("move together" in f for f in r["flags"])
-    html = pod_app.risk_card(pod, D(2026, 12, 5))
-    assert "Book risk" in html and "move together" in html
+    html = portfolio.risk_html(pod, D(2026, 12, 5))
+    assert "Book shape" in html and "move together" in html
 
 
 def test_book_risk_theme_flag_and_no_holdings(pod):
     assert book_risk.analyse(pod, D(2026, 12, 5))["holdings"] == []
-    assert pod_app.risk_card(pod, D(2026, 12, 5)) == ""
+    assert portfolio.risk_html(pod, D(2026, 12, 5)) == ""
     pos = pod / "data" / "positions"
     pos.mkdir(parents=True)
     pos.joinpath("2026-12-01.csv").write_text("ticker,side,pct_of_book\nFAKECO,long,35\n")

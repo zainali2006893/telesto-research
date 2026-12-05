@@ -51,6 +51,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import collector  # noqa: E402
 import rules_sheet as rs  # noqa: E402
 import trackers  # noqa: E402
 import positions as pos  # noqa: E402
@@ -307,7 +308,10 @@ def run(pod: Path, as_of: dt.date, warn_days: int = 14) -> tuple[list[Alert], li
         alerts += [x for x in a if x.kind in ("REVIEW", "EXIT LINE", "KILL")]
         checked += 1
     if held:
-        alerts += [Alert(t, k, m) for t, k, m in pos.check(pod, as_of)[1]]
+        quiet = collector.load_config(pod).get("held_exception", True)
+        alerts += [Alert(t, k, m) for t, k, m in pos.check(pod, as_of)[1] if not (quiet and k == "NO RULES SHEET")]
+    exited = {a.ticker for a in alerts if a.kind == "EXIT LINE"}
+    alerts = [a for a in alerts if not (a.kind == "REVIEW" and a.ticker in exited)]   # past the exit line says it all
     alerts.sort(key=lambda x: (ORDER.index(x.kind), x.ticker))
     return alerts, gaps, checked
 

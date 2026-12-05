@@ -14,7 +14,7 @@ Screens (tabs at the top of the page, like the mockup):
     Bear panels    each persona's argument and probability, and whether you have rebutted it yet
     Monitor        today's alerts, data gaps, and past alert files
     Calls          Brier score, calibration chart, open and closed calls
-    Positions      the read-only Alpaca copy (tools/positions.py) next to each rules sheet
+    Portfolio      account value, return vs SPY/QQQ, positions with P/L and loser lines, book shape (tools/portfolio.py)
     Desk           upcoming catalysts, latest A1 radar, A0 sparring log, tracker digest
     Skill evals    the latest skill eval run (tools/skill_eval.py), if any
 
@@ -42,8 +42,11 @@ import positions as pos  # noqa: E402
 import rules_sheet as rs  # noqa: E402
 import score_calls  # noqa: E402
 import base_rates  # noqa: E402
+import collector  # noqa: E402
 import earnings  # noqa: E402
+import portfolio  # noqa: E402
 import review  # noqa: E402
+import xlog  # noqa: E402
 import variant_table  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -264,6 +267,8 @@ def gather(pod: Path, as_of: dt.date) -> dict:
     calls_by_id = {r.get("call_id", ""): r for r in call_rows}
     alerts, gaps, checked = monitor.run(pod, as_of)
     pos_day, pos_findings, pos_table = pos.check(pod, as_of)
+    if collector.load_config(pod).get("held_exception", True):
+        pos_findings = [f for f in pos_findings if f[1] != "NO RULES SHEET"]
     names = []
     for d in sorted(p for p in (pod / "names").glob("*") if p.is_dir()):
         sheet_path = d / "rules_sheet.md"
@@ -327,7 +332,7 @@ def gather(pod: Path, as_of: dt.date) -> dict:
     past_alerts = dated_files(pod / "alerts", as_of)
     evals = dated_files(pod / "evals" / "results", as_of)
     weekly = dated_files(pod / "desk" / "weekly", as_of)
-    return {"as_of": as_of, "names": names, "alerts": alerts, "gaps": gaps, "checked": checked,
+    return {"pod": pod, "as_of": as_of, "names": names, "alerts": alerts, "gaps": gaps, "checked": checked,
             "scored": scored, "call_rows": call_rows, "pos": (pos_day, pos_findings, pos_table),
             "upcoming": upcoming, "radar": radar[:1], "spar": spar[:1], "digest": digest[:1],
             "past_alerts": past_alerts[:14], "evals": evals[:1], "weekly": weekly[:1]}
@@ -362,9 +367,16 @@ th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertic
 .crit{color:var(--crit)}.warn{color:var(--warn)}.good{color:var(--good)}.info{color:var(--info)}
 .tag{color:var(--muted);font-size:11px}code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px}
-.chart{width:100%;max-width:760px;height:auto}.chart .grid{stroke:var(--line);stroke-width:1}
+.chart{width:100%;max-width:760px;height:auto}.chart.wide{max-width:1100px}.chart .grid{stroke:var(--line);stroke-width:1}
 .chart .axis{fill:var(--muted);font-size:11px}.chart .label{fill:var(--ink2);font-size:11px}
 .chart .series{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .series.bench1{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 3}.chart .series.bench2{stroke:var(--info);stroke-width:1.5;stroke-dasharray:2 3}
+.xaccts{display:flex;flex-wrap:wrap;gap:6px 14px;font-weight:600}
+.chart .label.strong{font-weight:700;fill:var(--ink)}
+.riskbar{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.riskbar .lab{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.riskbar .num{text-align:right}
+.riskbar .bar{height:8px;border-radius:6px;background:var(--card2);overflow:hidden}
+.riskbar .bar i{display:block;height:100%;background:var(--accent)}.riskbar.hot .bar i{background:var(--warn)}
 .chart .hit{fill:transparent}.chart .hit:hover{fill:var(--accent);fill-opacity:.25}
 .chart .last{fill:var(--accent);stroke:var(--card);stroke-width:2}
 .chart .ref-entry{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}.chart .ref-warn{stroke:var(--warn);stroke-width:1.5;stroke-dasharray:6 3}
@@ -627,23 +639,29 @@ def render_calls(g: dict) -> str:
     return "".join(out)
 
 
-def render_positions(g: dict) -> str:
-    day, findings, table = g["pos"]
-    if not day:
-        return ('<p class="muted">No positions imported yet. In Terminal: <code>python3 tools/positions.py import</code> '
-                '(read-only: it only reads your Alpaca account and positions).</p>')
-    out = [f"<p>Read-only copy from Alpaca, imported {day.isoformat()}. Prices are from the import, not live.</p>"]
-    if findings:
-        out.append("<ul>" + "".join(f"<li>{pill(k)} <b>{e(t)}</b>: {e(m)}</li>" for t, k, m in findings) + "</ul>")
-    out.append("<div class='scroll'><table><thead><tr><th>Ticker</th><th>Side</th><th>% of book</th><th>Entry (sheet)</th>"
-               "<th>Alpaca avg</th><th>Last</th><th>Review price</th><th>Exit price</th><th>Sheet status</th></tr></thead><tbody>")
-    f = lambda v: f"{v:,.2f}" if isinstance(v, (int, float)) else "-"  # noqa: E731
-    for r in table:
-        ln = r["lines"] or {}
-        out.append(f"<tr><td>{e(r['ticker'])}</td><td>{e(r['side'])}</td><td class='mono'>{f(r['pct_of_book'])}</td><td class='mono'>{f(r['sheet_entry'])}</td>"
-                   f"<td class='mono'>{f(r['avg_entry'])}</td><td class='mono'>{f(r['current'])}</td><td class='mono warn'>{f(ln.get('review_price'))}</td>"
-                   f"<td class='mono crit'>{f(ln.get('exit_price'))}</td><td>{e(r['status'] or 'none')}</td></tr>")
-    out.append("</tbody></table></div><p class='small muted'>Information only. The pod never places, times or sizes a trade.</p>")
+def render_x(pod: Path, links: bool = False) -> str:
+    """links=False on the static page (it never carries outside links); the local app shows them as links."""
+    accts = xlog.accounts(pod)
+    if not accts:
+        return ""
+    c = xlog.counts(pod)
+    items = []
+    for a in sorted(accts, key=lambda r: (-c.get(r["handle"].lower(), (0, ""))[0], r["handle"].lower())):
+        n, last = c.get(a["handle"].lower(), (0, ""))
+        url = a.get("url") or f"https://x.com/{a['handle']}"
+        safe = url if re.match(r"^https://(x|twitter)\.com/[A-Za-z0-9_]{1,15}$", url) else "#"
+        tag = (f"<a href='{e(safe)}' target='_blank' rel='noopener noreferrer'>@{e(a['handle'])}</a>" if links
+               else f"<span>@{e(a['handle'])}</span>")
+        items.append(tag
+                     + (f" <span class='muted small'>{n}</span>" if n else ""))
+    recent = sorted(xlog.log(pod), key=lambda r: r.get("date", ""), reverse=True)[:5]
+    out = [f"<h2>X accounts you follow ({len(accts)})</h2><div class='card'><div class='xaccts'>{' '.join(items)}</div>"]
+    if recent:
+        out.append("<h3>Latest logged posts</h3><ul class='small'>" + "".join(
+            f"<li>{e(r.get('date', ''))} <b>@{e(r.get('account', ''))}</b> {e(r.get('summary', ''))}"
+            f"{' · ' + e(r['tickers']) if r.get('tickers') else ''}</li>" for r in recent) + "</ul>")
+    out.append("<p class='small muted'>List: desk/x_accounts.csv. Log a post: <code>python3 tools/xlog.py add URL "
+               "\"summary\" TICKERS</code>. Numbers are posts logged per account.</p></div>")
     return "".join(out)
 
 
@@ -666,6 +684,7 @@ def render_desk(g: dict) -> str:
             out.append(f"<p class='small muted'>{e(p.name)}</p><div class='card'>{md(read(p))}</div>")
         else:
             out.append(f"<p class='muted'>{empty}</p>")
+    out.append(render_x(g["pod"], links=g.get("x_links", False)))
     return "".join(out)
 
 
@@ -682,7 +701,7 @@ def render(g: dict, demo: bool = False, extra_pages=None, name_extra=None, extra
     The static page this tool writes never has them: it stays read-only, with no buttons or forms."""
     as_of = g["as_of"]
     tabs = [("board", "Idea board"), ("names", "Names"), ("bears", "Bear panels"), ("monitor", "Monitor"),
-            ("calls", "Calls"), ("positions", "Positions"), ("desk", "Desk"), ("evals", "Skill evals")]
+            ("calls", "Calls"), ("positions", "Portfolio"), ("desk", "Desk"), ("evals", "Skill evals")]
     tabs += [(k, label) for k, label, _ in (extra_pages or [])]
     if order:
         rank = {k: i for i, k in enumerate(order)}
@@ -698,7 +717,7 @@ def render(g: dict, demo: bool = False, extra_pages=None, name_extra=None, extra
         "bears": "<h1>Bear panels</h1>" + render_bears(g),
         "monitor": "<h1>Monitor alerts</h1>" + render_monitor(g),
         "calls": "<h1>Call log and calibration</h1>" + render_calls(g),
-        "positions": "<h1>Positions (read-only)</h1>" + render_positions(g),
+        "positions": "<h1>Portfolio</h1>" + portfolio.render(g["pod"], as_of, g["pos"][1], g["pos"][2]),
         "desk": "<h1>Desk</h1>" + render_desk(g),
         "evals": "<h1>Skill evals</h1>" + render_evals(g),
     }
