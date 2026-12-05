@@ -3,9 +3,17 @@
 # Read-only research and alerts. Nothing here places or suggests a trade.
 # Run by hand with:  bash daily.sh
 cd "$(dirname "$0")"
-echo "== Collector =="; python3 tools/collector.py sec --days 30 || echo "(SEC fetch had a problem; carrying on)"
-python3 tools/collector.py xbrl || echo "(SEC XBRL fetch had a problem; carrying on)"
-python3 tools/collector.py macro || echo "(FRED fetch had a problem; carrying on)"
+echo "== Collector =="
+if python3 tools/collector.py sec-ready > /dev/null; then
+  python3 tools/collector.py sec --days 30 || echo "(SEC fetch had a problem; carrying on)"
+  python3 tools/collector.py xbrl || echo "(SEC XBRL fetch had a problem; carrying on)"
+else
+  echo "**********************************************************************"
+  echo "  SEC steps SKIPPED: the SEC contact isn't set."
+  echo "  Run this once:  ./pod setup sec      (your name and email; sent only to sec.gov)"
+  echo "**********************************************************************"
+fi
+python3 tools/collector.py macro || echo "(some FRED series failed after 3 tries; the last saved copies are kept)"
 echo "== Alpaca (read-only: prices, positions, implied moves) =="; python3 tools/market.py refresh || echo "(Alpaca not linked or had a problem: ./pod setup alpaca)"
 echo "== Filer ==";     python3 tools/filer.py || echo "(some files left in inbox/; see reasons above)"
 echo "== Short-side data (FINRA, SEC fails, implied borrow) =="; python3 tools/collector.py short || echo "(short data had a problem; carrying on)"

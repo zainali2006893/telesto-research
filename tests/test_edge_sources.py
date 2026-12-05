@@ -20,7 +20,7 @@ import short_panel
 from conftest import POD
 
 TODAY = dt.date(2026, 12, 5)
-UA = {"sec_user_agent": "Test Person test@example.com"}
+UA = {"sec_user_agent": "Fake Tester fake.tester@fakemail.test"}
 
 
 @pytest.fixture
@@ -306,3 +306,54 @@ def test_panel_insiders_lockups_red_flags_and_citable_numbers(pod):
     _, probs = check_agent_output.check_tracker_tags(line, pod)
     assert probs == []
     assert "buy" not in text.lower() and "sell now" not in text.lower()
+
+
+# ---------------------------------------------------------------- first-run fixes: SEC setup, FRED retries
+
+def test_sec_contact_rejects_missing_and_template_placeholder():
+    assert collector.sec_contact({}) is None
+    assert collector.sec_contact({"sec_user_agent": "Your Name your@email.com"}) is None
+    assert collector.sec_contact({"sec_user_agent": "Fake Tester fake.tester@fakemail.test"})
+    with pytest.raises(SystemExit, match="./pod setup sec"):
+        collector.sec_headers({})
+
+
+def test_setup_sec_writes_config_and_keeps_other_keys(tmp_path):
+    (tmp_path / "pod_config.json").write_text(json.dumps({"alpaca_feed": "iex", "held_exception": ["FAKECO"]}))
+    answers = iter(["Fake Tester", "fake.tester@fakemail.test"])
+    assert collector.setup_sec(tmp_path, ask=lambda _: next(answers), out=lambda *_: None) == 0
+    cfg = json.loads((tmp_path / "pod_config.json").read_text())
+    assert cfg["sec_user_agent"] == "Fake Tester fake.tester@fakemail.test"
+    assert cfg["held_exception"] == ["FAKECO"] and cfg["alpaca_feed"] == "iex"
+    bad = iter(["Fake Tester", "not-an-email"])
+    assert collector.setup_sec(tmp_path, ask=lambda _: next(bad), out=lambda *_: None) == 1
+
+
+def test_sec_ready_exit_code(tmp_path):
+    assert collector.main(["sec-ready", "--pod", str(tmp_path)]) == 1
+    (tmp_path / "pod_config.json").write_text(json.dumps({"sec_user_agent": "Fake Tester fake.tester@fakemail.test"}))
+    assert collector.main(["sec-ready", "--pod", str(tmp_path)]) == 0
+
+
+def test_fred_retries_then_keeps_last_copy_on_failure(tmp_path):
+    tries = {"DGS10": 0, "DGS2": 0}
+
+    def get(url, headers):
+        s = "DGS10" if "DGS10" in url else "DGS2"
+        tries[s] += 1
+        if s == "DGS10" and tries[s] < 3:
+            raise TimeoutError("FAKE slow server")
+        if s == "DGS2":
+            raise TimeoutError("FAKE always down")
+        return b"observation_date,DGS10\n2026-12-01,4.10\n"
+
+    (tmp_path / "data" / "macro").mkdir(parents=True)
+    (tmp_path / "data" / "macro" / "DGS2.csv").write_text("date,value\n2026-11-30,3.9\n")
+    counts = collector.fred_series(tmp_path, {**collector.DEFAULTS, "fred_series": ["DGS10", "DGS2"]}, get=get,
+                                   sleep=lambda _: None)
+    assert counts == {"DGS10": 1, "DGS2": -1} and tries == {"DGS10": 3, "DGS2": 3}
+    assert "3.9" in (tmp_path / "data" / "macro" / "DGS2.csv").read_text()
+
+
+def test_forms_backfill_takes_exactly_the_forms_asked():
+    assert collector.wanted_forms({"sec_forms": ["8-K", "10-Q"], "_only": True}) == {"8-K", "10-Q"}

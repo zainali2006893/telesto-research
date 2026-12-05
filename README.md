@@ -564,5 +564,9 @@ and Form 144 planned sales (with 10b5-1 plan dates), lock-up dates from `desk/ca
 sentences from the prospectus, and filing red flags (late filings, 8-K Item 4.01 auditor change, 4.02
 restatement). The bear panel (A6) reads it; `packet.py` builds both.
 
+**First time:** `./pod setup sec` (your name and email for the SEC, once), then
+`python3 tools/collector.py sec --days 800 --forms 8-K,6-K,10-Q,10-K,20-F` (about 8 quarters of results and
+press releases), `./pod file`, then `bash daily.sh`. After that, daily.sh keeps it up to date.
+
 Not yet tried live (the build machine can't reach SEC or FINRA). Watch the first run on your Mac: the FINRA
 file layout and the Form 144 XML tags are read leniently, and anything unreadable is said out loud, not guessed.

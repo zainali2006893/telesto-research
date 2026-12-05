@@ -22,6 +22,8 @@ Three jobs, each free:
 Usage:
     python tools/collector.py all
     python tools/collector.py sec --days 120     # first run: only filings from the last 120 days
+    python tools/collector.py sec --days 800 --forms 8-K,6-K,10-Q,10-K,20-F   # once: ~8 quarters of results
+    python tools/collector.py setup-sec          # once: your name and email for the SEC (./pod setup sec)
     python tools/collector.py xbrl
     python tools/collector.py short
     python tools/collector.py macro
@@ -75,10 +77,27 @@ ALPACA_BARS = "https://data.alpaca.markets/v2/stocks/bars"
 Getter = Callable[[str, dict], bytes]
 
 
-def http_get(url: str, headers: dict) -> bytes:
+def http_get(url: str, headers: dict, timeout: int = 60) -> bytes:
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
+
+
+def get_with_retries(get: Getter, url: str, headers: dict, tries: int = 3, wait: float = 3.0,
+                     sleep=time.sleep) -> bytes:
+    """Try a slow server a few times (waiting 3s, then 6s) before giving up. A 404 is not retried."""
+    for i in range(tries):
+        try:
+            return get(url, headers)
+        except urllib.error.HTTPError as e:
+            if e.code < 500 and e.code != 429:
+                raise
+            err = e
+        except (OSError, TimeoutError) as e:   # timeouts, dropped connections
+            err = e
+        if i < tries - 1:
+            sleep(wait * (i + 1))
+    raise err
 
 
 def load_config(pod: Path) -> dict:
@@ -104,6 +123,8 @@ def form_family(form: str) -> str:
 
 def wanted_forms(cfg: dict) -> set[str]:
     """Your pod_config.json list plus the built-in list (an old config can't switch new forms off)."""
+    if cfg.get("_only"):   # a one-off --forms run: exactly these
+        return {form_family(f) for f in cfg["sec_forms"]}
     return {form_family(f) for f in list(cfg.get("sec_forms") or []) + DEFAULTS["sec_forms"]}
 
 
@@ -141,11 +162,45 @@ def exhibits(index_html: str) -> list[tuple[str, str]]:
     return out
 
 
+PLACEHOLDER = re.compile(r"(?i)your@email|example\.com|your name")
+SEC_SETUP_HINT = "The SEC needs your name and email on every request. Set it once with: ./pod setup sec"
+
+
+def sec_contact(cfg: dict) -> str | None:
+    """Your 'Name email' for the SEC, or None if missing or still the template's placeholder."""
+    ua = (cfg.get("sec_user_agent") or "").strip()
+    if not re.search(r"\S+@\S+\.\S+", ua) or PLACEHOLDER.search(ua):
+        return None
+    return ua
+
+
 def sec_headers(cfg: dict) -> dict:
-    ua = cfg.get("sec_user_agent", "").strip()
-    if not re.search(r"\S+@\S+", ua):
-        raise SystemExit('Set "sec_user_agent" in pod_config.json to "Your Name your@email" (the SEC requires it).')
+    ua = sec_contact(cfg)
+    if not ua:
+        raise SystemExit(SEC_SETUP_HINT)
     return {"User-Agent": ua, "Accept-Encoding": "identity"}
+
+
+def setup_sec(pod: Path = POD, ask=input, out=print) -> int:
+    """One-time: save your name and email for the SEC in pod_config.json (git ignores that file)."""
+    out("The SEC asks every script that reads EDGAR to say who is calling. Your name and email are sent\n"
+        "only to sec.gov, and are saved in pod_config.json, which git ignores.")
+    name = ask("Your name: ").strip()
+    email = ask("Your email: ").strip()
+    if not name or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or PLACEHOLDER.search(f"{name} {email}"):
+        out("Not saved: give a real name and an email like you@domain.com.")
+        return 1
+    path = pod / "pod_config.json"
+    if path.exists():
+        cfg = json.loads(path.read_text())
+    elif (pod / "templates" / "pod_config.json").exists():
+        cfg = json.loads((pod / "templates" / "pod_config.json").read_text())
+    else:
+        cfg = {}
+    cfg["sec_user_agent"] = f"{name} {email}"
+    path.write_text(json.dumps(cfg, indent=2) + "\n")
+    out(f"Saved to pod_config.json. Next: bash daily.sh (or ./pod daily).")
+    return 0
 
 
 def ticker_ciks(get: Getter, headers: dict) -> dict[str, int]:
@@ -241,12 +296,23 @@ def sec_xbrl(pod: Path, cfg: dict, get: Getter = http_get, today: dt.date | None
 
 # ---------- FRED ----------
 
-def fred_series(pod: Path, cfg: dict, get: Getter = http_get) -> dict[str, int]:
+FRED_HEADERS = {"User-Agent": "Mozilla/5.0 (telesto-research pod; personal research)", "Accept": "text/csv,*/*"}
+
+
+def fred_series(pod: Path, cfg: dict, get: Getter = http_get, sleep=time.sleep) -> dict[str, int]:
+    """One CSV per series. A series that fails (FRED can be slow) keeps its last good file and the rest
+    carry on; failures are listed as -1 in the counts and printed."""
     out_dir = pod / "data" / "macro"
     out_dir.mkdir(parents=True, exist_ok=True)
     counts = {}
     for series in cfg["fred_series"]:
-        text = get(FRED_CSV.format(series=urllib.parse.quote(series)), {"User-Agent": "pod-toolkit"}).decode("utf-8")
+        try:
+            body = get_with_retries(get, FRED_CSV.format(series=urllib.parse.quote(series)), FRED_HEADERS, sleep=sleep)
+        except Exception as e:
+            print(f"  {series}: FRED didn't answer after 3 tries ({e.__class__.__name__}); kept the last saved copy")
+            counts[series] = -1
+            continue
+        text = body.decode("utf-8", "replace")
         rows = list(csv.reader(text.splitlines()))
         if not rows or len(rows[0]) < 2:
             print(f"  {series}: unexpected reply; skipped")
@@ -307,17 +373,28 @@ def alpaca_prices(pod: Path, cfg: dict, get: Getter = http_get, start: str = "20
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("job", choices=["sec", "xbrl", "short", "macro", "prices", "all"])
+    ap.add_argument("job", choices=["sec", "xbrl", "short", "macro", "prices", "all", "setup-sec", "sec-ready"])
     ap.add_argument("--pod", default=str(POD))
     ap.add_argument("--days", type=int, default=120, help="SEC: ignore filings older than this many days")
     ap.add_argument("--start", default="2024-01-01", help="prices: first date to fetch")
+    ap.add_argument("--forms", help="SEC: only these forms this time, e.g. 8-K,6-K,10-Q,10-K (for a history backfill)")
     a = ap.parse_args(argv)
     pod = Path(a.pod)
+    if a.job == "setup-sec":
+        return setup_sec(pod)
     cfg = load_config(pod)
-    if a.job in ("sec", "all"):
-        saved = sec_filings(pod, cfg, days=a.days)
+    if a.job == "sec-ready":
+        print("SEC contact: set" if sec_contact(cfg) else SEC_SETUP_HINT)
+        return 0 if sec_contact(cfg) else 1
+    if a.job in ("sec", "xbrl", "all") and not sec_contact(cfg):
+        print(SEC_SETUP_HINT)
+        if a.job != "all":
+            return 1
+    if a.job in ("sec", "all") and sec_contact(cfg):
+        run_cfg = {**cfg, "sec_forms": a.forms.split(","), "_only": True} if a.forms else cfg
+        saved = sec_filings(pod, run_cfg, days=a.days)
         print(f"SEC: {len(saved)} new filing(s) saved to inbox/. Run tools/filer.py to file them.")
-    if a.job in ("xbrl", "all"):
+    if a.job in ("xbrl", "all") and sec_contact(cfg):
         res = sec_xbrl(pod, cfg)
         print("SEC XBRL: " + ", ".join(f"{k} {v}" for k, v in res.items()))
     if a.job in ("short", "all"):
@@ -325,12 +402,15 @@ def main(argv=None) -> int:
         print("Short data: " + "; ".join(short_panel.fetch(pod, cfg)))
     if a.job in ("macro", "all"):
         counts = fred_series(pod, cfg)
-        print("FRED: " + ", ".join(f"{k} {v} rows" for k, v in counts.items()))
+        print("FRED: " + ", ".join(f"{k} {v} rows" if v >= 0 else f"{k} FAILED" for k, v in counts.items()))
+        failed = any(v < 0 for v in counts.values())
+    else:
+        failed = False
     if a.job in ("prices", "all"):
         import market  # here, not at the top: market imports this module
         r = market.refresh(pod)
         print("Alpaca: " + "; ".join(r["steps"] + r["problems"]))
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
