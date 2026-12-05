@@ -133,6 +133,20 @@ def parse_trigger(text: str) -> tuple[str, str, float] | None:
     return (m.group(1).strip().lower(), m.group(2), v) if v is not None else None
 
 
+def options_move(pod: Path, ticker: str, print_date: str, as_of: dt.date) -> dict | None:
+    """Latest options-implied move saved by tools/market.py for this print, fetched on or before as_of."""
+    p = Path(pod) / "data" / "options" / "implied_moves.csv"
+    if not p.exists():
+        return None
+    best = None
+    with open(p, newline="", encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            if (r.get("ticker", "").upper() == ticker.upper() and r.get("print_date") == print_date
+                    and r.get("fetched", "")[:10] <= as_of.isoformat()):
+                best = r
+    return best
+
+
 def playbook(card: Path, prices_csv: Path | None = None, metrics_csv: Path | None = None,
              as_of: dt.date | None = None, window_days: int = 3) -> dict:
     """The playbook half of the card: implied move vs actual move, and the kill trigger, once reported."""
@@ -150,6 +164,13 @@ def playbook(card: Path, prices_csv: Path | None = None, metrics_csv: Path | Non
         res["problems"].append("no print date on the card")
         return res
     res["print_date"] = pd_.isoformat()
+    res["implied_source"] = "your card" if res["implied"] is not None else ""
+    if res["implied"] is None:
+        row = options_move(name_dir.parent.parent, t, pd_.isoformat(), as_of)
+        if row:
+            res["implied"] = rs.to_number(row.get("implied_move_pct", ""))
+            res["implied_source"] = (f"Alpaca options, {row.get('fetched', '')[:10]}, {row.get('expiry', '')} expiry "
+                                     "(free indicative feed: approximate)")
     trig = parse_trigger(res["trigger_text"]) if res["trigger_text"] else None
     if res["trigger_text"] and not trig:
         res["problems"].append("kill trigger should read: metric, comparison, value (e.g. gross margin < 35%)")
@@ -187,7 +208,7 @@ def playbook(card: Path, prices_csv: Path | None = None, metrics_csv: Path | Non
 def render_playbook(pb: dict) -> str:
     out = ["## Playbook"]
     if pb["implied"] is not None:
-        out.append(f"- Implied move: ±{pb['implied']:g}%")
+        out.append(f"- Implied move: ±{pb['implied']:g}%" + (f" (from {pb['implied_source']})" if pb.get("implied_source") else ""))
     if pb["trigger_text"]:
         out.append(f"- Kill trigger: {pb['trigger_text']}")
     if pb["beats"]:

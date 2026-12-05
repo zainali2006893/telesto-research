@@ -18,7 +18,7 @@ What it checks (`show`, and the Monitor does the same every day):
     It also prints the review and exit PRICES that your Risk line implies, so you can see the lines.
 
 Usage (Terminal, in the pod folder):
-    export ALPACA_API_KEY_ID=...  ALPACA_API_SECRET_KEY=...     (never put keys in a file)
+    ./pod setup alpaca          (once: keys go in .env, which git ignores; or export the two env variables)
     python3 tools/positions.py import            # paper account (default)
     python3 tools/positions.py import --live     # your live account, still read-only
     python3 tools/positions.py show [--as-of DATE]
@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import alpaca_keys  # noqa: E402
 import rules_sheet as rs  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -73,10 +74,10 @@ def _f(x) -> float | None:
 
 def import_positions(pod: Path, account: str = "paper", get: Getter = http_get, env: dict | None = None,
                      today: dt.date | None = None) -> Path:
-    env = env if env is not None else os.environ
+    env = env if env is not None else alpaca_keys.load(pod)
     key, secret = env.get("ALPACA_API_KEY_ID"), env.get("ALPACA_API_SECRET_KEY")
     if not key or not secret:
-        raise SystemExit("Set ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY in Terminal first (never in a file).")
+        raise SystemExit("Alpaca isn't linked yet: run ./pod setup alpaca (or set ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY).")
     headers = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
     host = HOSTS[account]
     acct = read(host, "/v2/account", headers, get)
@@ -199,13 +200,13 @@ def main(argv=None) -> int:
     ap.add_argument("--pod", default=str(POD))
     sub = ap.add_subparsers(dest="cmd", required=True)
     i = sub.add_parser("import", help="read your positions from Alpaca (GET only)")
-    i.add_argument("--live", action="store_true", help="read the live account instead of paper")
+    i.add_argument("--live", action="store_true", help="read the live account (default: ALPACA_ACCOUNT in .env, else paper)")
     s = sub.add_parser("show", help="positions vs rules sheets, with review/exit prices")
     s.add_argument("--as-of")
     a = ap.parse_args(argv)
     pod = Path(a.pod)
     if a.cmd == "import":
-        out = import_positions(pod, "live" if a.live else "paper")
+        out = import_positions(pod, "live" if a.live else alpaca_keys.load(pod)["ALPACA_ACCOUNT"])
         print(f"Saved {out} (private: never publish this file)")
         a.as_of = None
     as_of = dt.date.fromisoformat(a.as_of) if getattr(a, "as_of", None) else dt.date.today()

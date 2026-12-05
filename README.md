@@ -90,8 +90,8 @@ new SEC filings for every watchlist ticker (saved into `inbox/` for the Filer), 
 (10y and 2y yields, the curve, high-yield and investment-grade credit spreads, financial conditions,
 Fed balance sheet) into `data/macro/`, and daily prices from Alpaca's market data service into
 `data/prices/`. Setup: copy `templates/pod_config.json` to `pod_config.json` and put your name and email
-in `sec_user_agent` (the SEC asks every script to identify itself). For prices, set your free Alpaca data
-keys in Terminal: `export ALPACA_API_KEY_ID=...` and `export ALPACA_API_SECRET_KEY=...`. The Collector only
+in `sec_user_agent` (the SEC asks every script to identify itself). For prices, link Alpaca once with
+`./pod setup alpaca` (see section 22). The Collector only
 reads data; it contains no order code (a test checks this). It hasn't been tried against the live
 servers yet (the build machine couldn't reach them), so watch the first run.
 
@@ -494,3 +494,38 @@ Everything here is information only. None of it says what to buy, sell or size.
 What to tune (all at the top of each tool): THEME_MAX 30% and CORR_HIGH 0.8 (book_risk.py); PER_DAY 3 drills
 (drills.py); STALE_METRIC_DAYS 120 and STALE_PRICE_DAYS 7 (dashboard.py). Base rates cover sales growth only so far;
 margin base rates are not in yet.
+
+## 22. Alpaca: prices, positions and implied moves (read-only)
+
+Alpaca is the pod's one source for market data. Link it once:
+
+```
+./pod setup alpaca
+```
+
+It asks for your API key ID, the secret (hidden while you type) and which account the positions copy should read
+(paper or live). The keys go in `.env` in the pod folder, readable only by you. Git ignores that file, the app
+never opens it, and agents are blocked from reading it.
+
+**Where to get the keys:** log in at alpaca.markets. For paper, open the Paper Trading dashboard; for live, open
+the live dashboard. On the right there's an "API Keys" box: press Generate (or Regenerate). The secret is shown
+once, so paste it straight into `./pod setup alpaca`. Either kind of key reads market data. The pod only ever
+reads: prices, quotes, option prices and your positions. There is no order code anywhere (tests check this).
+
+**What it pulls** (`./pod refresh`, and the app does it when it opens and every 15 minutes; daily.sh too):
+- daily closes for every watchlist name, everything you hold, SPY and QQQ -> `data/prices/`
+- the latest price -> today's row in those files, so the Monitor's loser lines, charts and book risk use today's price
+- your positions -> `data/positions/`
+- for prints in the next 21 days: the options-implied move (at-the-money straddle on the first expiry after the
+  print, as a % of the share price) -> `data/options/implied_moves.csv`. Your earnings card uses it when you
+  haven't typed your own; yours always wins.
+
+**What the free plan can't do:**
+- Real-time stock prices come only from the IEX exchange (a small slice of US volume), so an intraday price can
+  lag a little. Daily closes come from the full consolidated feed except the latest 15 minutes.
+- Options use the free "indicative" feed (delayed, adjusted quotes), so the implied move is a rough guide.
+- 200 requests a minute (a refresh uses a handful).
+- No filings, transcripts, estimates or fundamentals. Those still come from SEC (`collector.py sec`) and your
+  Bloomberg / Capital IQ exports.
+
+The Today page shows when prices were last pulled, with a Refresh now button.

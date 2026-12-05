@@ -46,12 +46,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_inputs  # noqa: E402
+import alpaca_keys  # noqa: E402
 import agent_runner  # noqa: E402
 import book_risk  # noqa: E402
 import dashboard  # noqa: E402
 import drills  # noqa: E402
 import filer  # noqa: E402
 import journal  # noqa: E402
+import market  # noqa: E402
 import new_name  # noqa: E402
 import pod_cli  # noqa: E402
 import pod_steps  # noqa: E402
@@ -116,6 +118,7 @@ textarea.txt{font:inherit;width:100%;min-height:54px;padding:6px 8px;border-radi
 background:var(--card2);color:var(--ink)}input.txt.w{width:100%}
 .form p{margin:6px 0}.form label{display:block;font-size:12px;color:var(--muted);margin-top:6px}
 .drill .q{font:500 18px/1.4 var(--serif);margin:6px 0}.drill input.txt{width:80px}
+.dataline{margin-top:14px;color:var(--ink2)}.dataline .run{margin-left:8px;padding:3px 10px;font-size:12px}
 .tickers{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.tickers a{padding:4px 11px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-weight:600;background:var(--card)}
 .new{border-left:3px solid var(--accent);padding-left:10px}
 .riskbar{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
@@ -159,6 +162,7 @@ function saveJournal(t){ var f=function(id){var el=document.getElementById(id+'_
 function answerDrill(id){ var v=document.getElementById('drill_pct').value;
   api('/api/drill',{id:id,pct:v}).then(function(j){ var b=document.getElementById('drillres');
     if(b){b.textContent=j.message;} if(j.ok){ document.activeElement.blur(); setTimeout(function(){refresh(true)},2500);} }); }
+function refreshMarket(){ api('/api/refresh',{}).then(after); }
 function buildWeekly(){ api('/api/weekly',{}).then(after); }
 function markSeen(){ var c=document.querySelector('.namecard.on'); if(c&&location.hash.indexOf('#name-')===0)
   setTimeout(function(){ api('/api/seen',{ticker:c.id.slice(5)}); },1500); }
@@ -197,6 +201,74 @@ def stamp(pod: Path) -> str:
             count += 1
             newest = max(newest, m)
     return f"{newest}-{count}"
+
+
+# ---------- Alpaca refresh: on open, then every 15 minutes ----------
+
+class Refresher:
+    """Pulls prices, positions and implied moves from Alpaca (read-only) in the background, one refresh at a time."""
+
+    def __init__(self, pod: Path):
+        self.pod = pod
+        self.lock = threading.Lock()
+        self.busy = False
+
+    def run_now(self) -> bool:
+        if not self.lock.acquire(blocking=False):
+            return False
+        self.busy = True
+
+        def work():
+            try:
+                market.refresh(self.pod)
+            except Exception as ex:  # never let a network hiccup take the app down
+                market._save_status(self.pod, {"when": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+                                               "linked": True, "steps": [], "problems": [f"refresh failed: {ex}"]})
+            finally:
+                self.busy = False
+                self.lock.release()
+        threading.Thread(target=work, daemon=True).start()
+        return True
+
+    def loop(self, minutes: int = market.REFRESH_MINUTES) -> None:
+        def tick():
+            while True:
+                if alpaca_keys.have(alpaca_keys.load(self.pod)):
+                    self.run_now()
+                time.sleep(minutes * 60)
+        threading.Thread(target=tick, daemon=True).start()
+
+
+_REFRESHERS: dict[str, Refresher] = {}
+
+
+def refresher_for(pod: Path) -> Refresher:
+    key = str(pod)
+    if key not in _REFRESHERS:
+        _REFRESHERS[key] = Refresher(pod)
+    return _REFRESHERS[key]
+
+
+def data_line(pod: Path) -> str:
+    """One line on Today: is Alpaca linked, when were prices last pulled, anything that went wrong."""
+    if not alpaca_keys.have(alpaca_keys.load(pod)):
+        return ("<div class='small dataline'>Prices: Alpaca isn't linked yet. Run <code>./pod setup alpaca</code> once "
+                "in Terminal, then reopen the app.</div>")
+    st = market.last_refresh(pod)
+    busy = refresher_for(pod).busy
+    when = ""
+    if st.get("when"):
+        try:
+            when = dt.datetime.fromisoformat(st["when"]).strftime("%H:%M")
+        except ValueError:
+            when = st["when"]
+    msg = (f"Prices from Alpaca (IEX feed), updated {e(when)}" if when else "Prices from Alpaca: first refresh pending")
+    if busy:
+        msg += " · refreshing…"
+    probs = st.get("problems") or []
+    warn = f" <span class='warn'>· {e(probs[0])}</span>" if probs else ""
+    return (f"<div class='small dataline'>{msg}{warn} <button class='run ghost' onclick='refreshMarket()'>Refresh now</button>"
+            "</div>")
 
 
 # ---------- the queue: one agent at a time ----------
@@ -467,7 +539,7 @@ def drill_card(pod: Path, as_of: dt.date) -> str:
             out.append(f"<p class='muted'>Done for today ({drills.PER_DAY} answered). Back tomorrow.</p>")
         else:
             out.append("<p class='muted'>Nothing to ask yet. Questions come from price history at least 60 days old "
-                       "(the Collector fetches it) and from data/drills/bank.csv (<code>python3 tools/drills.py fetch</code>).</p>")
+                       "(the Alpaca refresh fetches it) and from data/drills/bank.csv (<code>python3 tools/drills.py fetch</code>).</p>")
     else:
         out.append(f"<p><b>{e(q['question'])}</b></p><p class='small muted'>{e(q.get('context', ''))}</p>"
                    "<p>Chance it happened: <input class='txt' id='drill_pct' size='4' inputmode='numeric' placeholder='%'> % "
@@ -510,10 +582,10 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     def stat(v, k):
         return f"<div class='stat'><b>{v}</b><span>{k}</span></div>"
     out = [f"<div class='hero'><h1>{hello}.</h1><div class='sub'>{as_of.strftime('%A %d %B %Y')} · "
-           f"{len(g['names'])} names on the desk</div><div class='stats'>",
+           f"{len(g['names'])} name{'' if len(g['names']) == 1 else 's'} on the desk</div><div class='stats'>",
            stat(len(serious), "alerts to look at"), stat(len(yours), "steps waiting on you"),
            stat(sum(len(a) for _, a in ready), "agent runs ready"), stat(len(soon), "catalysts in 14 days"),
-           stat(len(inbox), "files stuck in inbox"), "</div></div>"]
+           stat(len(inbox), "files stuck in inbox"), "</div>", data_line(pod), "</div>"]
     q = queue_html(pod)
     if q:
         out.append(q)
@@ -928,6 +1000,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "message": "unknown name"})
                 review.mark_seen(self.pod, t)
                 return self._json({"ok": True, "message": ""})
+            if url.path == "/api/refresh":
+                if not alpaca_keys.have(alpaca_keys.load(self.pod)):
+                    return self._json({"ok": False, "message": "Alpaca isn't linked yet: run ./pod setup alpaca in Terminal."})
+                started = refresher_for(self.pod).run_now()
+                return self._json({"ok": True, "message": "Pulling prices from Alpaca…" if started else "Already refreshing."})
             if url.path == "/api/weekly":
                 p = review.save_weekly(self.pod)
                 return self._json({"ok": True, "message": f"Weekly review saved: desk/weekly/{p.name}"})
@@ -994,6 +1071,9 @@ def serve(pod: Path = POD, port: int = 8765, open_browser: bool = True) -> int:
     url = f"http://127.0.0.1:{port}"
     print(f"Telesto Research is running at {url}  (this Mac only).\nLeave this window open while you use it; "
           "close it or press Ctrl+C to stop.")
+    if alpaca_keys.have(alpaca_keys.load(pod)):
+        print("Pulling prices from Alpaca in the background (read-only); again every 15 minutes while this is open.")
+        refresher_for(pod).loop()
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:

@@ -512,7 +512,7 @@ def render_name(n: dict, as_of: dt.date, extra: str = "") -> str:
             pb = earnings.playbook(card, as_of=as_of)
             if pb["print_date"] and pb["print_date"] <= as_of.isoformat():
                 out.append("<div class='card'>" + md(earnings.score_card(card, as_of=as_of)) + "</div>")
-            if pb["move"] is not None or pb["trigger_fired"] is not None or pb["problems"]:
+            if pb["move"] is not None or pb["trigger_fired"] is not None or pb["problems"] or pb["implied"] is not None:
                 out.append("<div class='card'>" + md(earnings.render_playbook(pb)) + "</div>")
         except Exception as ex:  # a half-filled card must not break the page
             out.append(f"<p class='warn small'>Couldn't score this card: {e(str(ex))}</p>")

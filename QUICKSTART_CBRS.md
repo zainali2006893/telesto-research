@@ -22,9 +22,9 @@ folder) and what "done" looks like. If a command prints **BLOCKED**, it tells yo
    cp templates/pod_config.json pod_config.json      # put your name and email in sec_user_agent
    cp templates/trackers.json trackers.json          # the free data you want to follow (examples inside)
    ```
-4. (Optional, free) keys for prices and two trackers. Type these in Terminal, never into a file:
+4. (Optional, free) link Alpaca for prices and positions with `./pod setup alpaca` (README section 22).
+   Keys for two trackers go in Terminal, never into a file:
    ```
-   export ALPACA_API_KEY_ID=...        ALPACA_API_SECRET_KEY=...   # prices (data only)
    export OPENROUTER_API_KEY=...       # token share by lab (free account at openrouter.ai)
    export VAST_API_KEY=...             # GPU rental prices (free account at vast.ai)
    ```

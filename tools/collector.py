@@ -6,9 +6,8 @@ Three jobs, each free:
             The SEC asks every script to say who is calling: put your name and email in
             pod_config.json as "sec_user_agent" (it is only sent to sec.gov).
     macro   FRED series (rates, credit spreads, liquidity) into data/macro/SERIES.csv. No key needed.
-    prices  Daily closes from Alpaca's market DATA service into data/prices/TICKER.csv.
-            Needs your free Alpaca keys in the environment variables ALPACA_API_KEY_ID and
-            ALPACA_API_SECRET_KEY. It only ever calls data.alpaca.markets to READ prices.
+    prices  Same as `./pod refresh` (tools/market.py): daily closes, latest prices, positions and implied
+            moves from Alpaca, read-only. Needs your keys once: ./pod setup alpaca.
             It contains no trading or order code of any kind.
 
 Usage:
@@ -36,6 +35,7 @@ from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import filer  # noqa: E402
+import alpaca_keys  # noqa: E402
 import sector_pack  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -140,10 +140,10 @@ def fred_series(pod: Path, cfg: dict, get: Getter = http_get) -> dict[str, int]:
 
 def alpaca_prices(pod: Path, cfg: dict, get: Getter = http_get, start: str = "2024-01-01",
                   env: dict | None = None) -> dict[str, int]:
-    env = env if env is not None else os.environ
+    env = env if env is not None else alpaca_keys.load(pod)
     key, secret = env.get("ALPACA_API_KEY_ID"), env.get("ALPACA_API_SECRET_KEY")
     if not key or not secret:
-        raise SystemExit("Set ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY (free Alpaca account, market data keys).")
+        raise SystemExit("Alpaca isn't linked yet: run ./pod setup alpaca (or set ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY).")
     headers = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
     bench = set(cfg["benchmarks"])
     if (pod / "sectors" / "core" / "pack.json").exists():
@@ -197,8 +197,9 @@ def main(argv=None) -> int:
         counts = fred_series(pod, cfg)
         print("FRED: " + ", ".join(f"{k} {v} rows" for k, v in counts.items()))
     if a.job in ("prices", "all"):
-        counts = alpaca_prices(pod, cfg, start=a.start)
-        print("Prices: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+        import market  # here, not at the top: market imports this module
+        r = market.refresh(pod)
+        print("Alpaca: " + "; ".join(r["steps"] + r["problems"]))
     return 0
 
 
