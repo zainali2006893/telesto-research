@@ -39,7 +39,9 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 
 ## Tools (all plain Python, no AI, free and open source, run locally)
 - `tools/new_name.py TICKER`: set up a name folder from the templates
-- `tools/collector.py sec|macro|prices|all`: read-only fetch of SEC filings (to inbox/), FRED series, Alpaca market DATA. Never add order endpoints.
+- `tools/collector.py sec|xbrl|short|macro|prices|all`: read-only fetch of SEC filings incl. Form 144 and 8-K press-release exhibits (to inbox/), SEC XBRL facts, short data, FRED series, Alpaca market DATA. Never add order endpoints.
+- `tools/guidance.py names/TICKER|all`: guidance ledger for A4 (press-release guidance word for word vs SEC XBRL actuals; cite-or-drop check of guidance.csv)
+- `tools/short_panel.py fetch|show|all [--save]`: short interest, fails to deliver, implied borrow, insider sales, lock-ups, filing red flags -> packet/short_panel.md and data/trackers/short.csv
 - `daily.sh`: Collector, Filer, Monitor in one go
 - `tools/filer.py [--dry-run]`: label files in inbox/ and store them in the right dated raw folder (uses watchlist.csv)
 - `tools/transcript.py split|compare`: prepared remarks vs Q&A by speaker; KPI terms that appeared or vanished

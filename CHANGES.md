@@ -18,6 +18,12 @@ Fixes are batched: each update arrives as one pull request. After you merge it, 
 - **Still read-only:** every request goes through one door that allows only price, quote and option reads, plus your account and positions. Tests check that no order code exists.
 - Not tried against live Alpaca yet (this machine has no keys). The first `./pod refresh` will show what worked.
 
+## Edge sources (2026-12-05)
+- **The SEC collector no longer misses filings.** It now matches the SEC's new "SCHEDULE 13G" spelling, and adds Form 144 (insider sale notices, filed before the sale), S-8, prospectuses, late-filing notices and amendments. For earnings 8-Ks and 6-Ks it now saves the press release (exhibit 99.1), not just the cover page. New: `collector.py xbrl` saves the SEC's reported numbers for each name.
+- **Guidance ledger for the credibility agent.** `python3 tools/guidance.py names/CBRS` finds management's guidance in every press release, word for word, sets it against what the SEC says they then reported, and checks your guidance.csv (cite or drop). Adjusted ("core", "non-GAAP") guidance waits for the next release, since the SEC only has GAAP numbers.
+- **Short-side panel.** Short interest and days to cover (FINRA), fails to deliver (SEC), a rough borrow cost from Alpaca option prices, insider sales and planned sales, lock-ups, and filing red flags, per name in `packet/short_panel.md`. The numbers also work in rules sheets as `tracker:short:TICKER:days_to_cover` etc. The bear panel reads it.
+- `daily.sh` runs all three. See README section 23. Your `pod_config.json` needs no change.
+
 ## Base functionality pass (2026-12-05)
 - **Blank templates are "not started", not problems.** A rules sheet you haven't filled in yet no longer raises SHEET PROBLEM alerts. The Idea board says "Not started", and the name page shows one calm line instead of empty tables.
 - **No fake "long".** The board only shows a direction once you've started the sheet. New sheets start with Direction blank. Old ones that say "long" from the template are treated as blank until you fill in something real (entry, size, target, a rule, or Status Long/Short).

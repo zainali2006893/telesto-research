@@ -1,10 +1,19 @@
 """Collector: fetches new filings, macro data and prices for every watchlist name. Read-only.
 
 Three jobs, each free:
-    sec     New SEC filings (10-K, 10-Q, 8-K, S-1, Form 4 ...) for each watchlist ticker, from EDGAR.
+    sec     New SEC filings for each watchlist ticker, from EDGAR: 10-K, 10-Q, 8-K, 6-K, 20-F, S-1,
+            prospectuses (424B), Form 4 (insider trades), Form 144 (an insider's notice of a planned
+            sale), S-8, NT 10-Q/10-K (late filing), proxies and 13D/13G ownership filings. Amendments
+            (".../A") come too. For 8-K and 6-K it also saves the press-release exhibits (EX-99.x),
+            because that is where the earnings numbers and guidance are: the 8-K itself is a cover page.
+            Form 4 and Form 144 are saved as the SEC's raw XML so the short-side panel can read them.
             Saved into inbox/ with a clear name, so the Filer dates, labels and locks them.
             The SEC asks every script to say who is calling: put your name and email in
             pod_config.json as "sec_user_agent" (it is only sent to sec.gov).
+    xbrl    The SEC's XBRL "company facts" (every number each company tagged in its 10-Q/10-K) into
+            data/sec/xbrl/TICKER/DATE.json, kept only when it changed. tools/guidance.py reads it for
+            reported actuals. Companies that file 6-K/20-F (e.g. foreign issuers) have little here.
+    short   FINRA short interest and SEC fails-to-deliver (see tools/short_panel.py).
     macro   FRED series (rates, credit spreads, liquidity) into data/macro/SERIES.csv. No key needed.
     prices  Same as `./pod refresh` (tools/market.py): daily closes, latest prices, positions and implied
             moves from Alpaca, read-only. Needs your keys once: ./pod setup alpaca.
@@ -13,6 +22,8 @@ Three jobs, each free:
 Usage:
     python tools/collector.py all
     python tools/collector.py sec --days 120     # first run: only filings from the last 120 days
+    python tools/collector.py xbrl
+    python tools/collector.py short
     python tools/collector.py macro
     python tools/collector.py prices --start 2024-01-01
 
@@ -28,6 +39,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -41,8 +53,9 @@ import sector_pack  # noqa: E402
 POD = Path(__file__).resolve().parent.parent
 DEFAULTS = {
     "sec_user_agent": "",
-    "sec_forms": ["10-K", "10-Q", "8-K", "S-1", "4", "20-F", "6-K", "SC 13D", "SC 13G"],
-    "fred_series": ["DGS10", "DGS2", "T10Y2Y", "BAMLH0A0HYM2", "BAMLC0A0CM", "NFCI", "WALCL", "RRPONTSYD"],
+    "sec_forms": ["10-K", "10-Q", "8-K", "S-1", "4", "20-F", "6-K", "SC 13D", "SC 13G",
+                  "144", "S-8", "424B", "NT 10-Q", "NT 10-K", "DEF 14A"],
+    "fred_series": ["DGS10", "DGS2", "DGS3MO", "T10Y2Y", "BAMLH0A0HYM2", "BAMLC0A0CM", "NFCI", "WALCL", "RRPONTSYD"],
     "benchmarks": ["SPY", "QQQ"],
     "alpaca_feed": "iex",
     # Names you already hold skip the step reminders on Today and the NO RULES SHEET alert (Zain, 2026-12-05).
@@ -52,6 +65,10 @@ DEFAULTS = {
 SEC_TICKERS = "https://www.sec.gov/files/company_tickers.json"
 SEC_SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 SEC_DOC = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{doc}"
+SEC_INDEX = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{dashed}-index.htm"
+SEC_FACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
+EXHIBIT_FORMS = {"8-K", "6-K"}      # forms whose press-release exhibits (EX-99.x) are saved too
+XML_FORMS = {"3", "4", "5", "144"}  # forms saved as the SEC's raw XML (machine-readable), not the web view
 FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}"
 ALPACA_BARS = "https://data.alpaca.markets/v2/stocks/bars"
 
@@ -74,20 +91,77 @@ def load_config(pod: Path) -> dict:
 
 # ---------- SEC ----------
 
-def sec_filings(pod: Path, cfg: dict, get: Getter = http_get, days: int = 120,
-                today: dt.date | None = None, pause: float = 0.15) -> list[str]:
+def form_family(form: str) -> str:
+    """One name per kind of form, so old and new SEC spellings match: 'SCHEDULE 13G/A' -> 'SC 13G',
+    '10-K/A' -> '10-K', '424B4' -> '424B'. Used on both your config list and the SEC's form names."""
+    f = re.sub(r"\s+", " ", form.strip().upper())
+    f = re.sub(r"/A$", "", f)
+    f = re.sub(r"^SCHEDULE ", "SC ", f)
+    if re.fullmatch(r"424B\d*", f):
+        return "424B"
+    return f
+
+
+def wanted_forms(cfg: dict) -> set[str]:
+    """Your pod_config.json list plus the built-in list (an old config can't switch new forms off)."""
+    return {form_family(f) for f in list(cfg.get("sec_forms") or []) + DEFAULTS["sec_forms"]}
+
+
+def safe_label(form: str) -> str:
+    """A form name that is safe in a file name ('SCHEDULE 13G/A' -> 'SCHEDULE 13G-A')."""
+    if form == "4":
+        return "FORM 4"
+    if form == "144" or form == "144/A":
+        return "FORM " + form.replace("/", "-")
+    return re.sub(r"[^A-Za-z0-9 .\-]", "-", form)
+
+
+def raw_xml_doc(doc: str) -> str:
+    """EDGAR lists Form 4/144 as a styled web view ('xslF345X05/form4.xml'); the raw XML is the same
+    file name without the style folder."""
+    return doc.split("/", 1)[1] if doc.lower().startswith("xsl") and "/" in doc else doc
+
+
+EXHIBIT_ROW = re.compile(r'(?is)<tr[^>]*>(.*?)</tr>')
+CELL = re.compile(r'(?is)<td[^>]*>(.*?)</td>')
+HREF = re.compile(r'(?i)href="([^"]+)"')
+
+
+def exhibits(index_html: str) -> list[tuple[str, str]]:
+    """(exhibit type, file name) for every EX-99.x document in a filing's index page."""
+    out = []
+    for row in EXHIBIT_ROW.findall(index_html):
+        cells = CELL.findall(row)
+        if len(cells) < 4:
+            continue
+        typ = re.sub(r"<[^>]+>", "", cells[3]).strip().upper()
+        link = HREF.search(cells[2])
+        if link and re.fullmatch(r"EX-99(\.\d+)?[A-Z]?", typ):
+            out.append((typ, link.group(1).rsplit("/", 1)[-1]))
+    return out
+
+
+def sec_headers(cfg: dict) -> dict:
     ua = cfg.get("sec_user_agent", "").strip()
     if not re.search(r"\S+@\S+", ua):
         raise SystemExit('Set "sec_user_agent" in pod_config.json to "Your Name your@email" (the SEC requires it).')
-    headers = {"User-Agent": ua, "Accept-Encoding": "identity"}
+    return {"User-Agent": ua, "Accept-Encoding": "identity"}
+
+
+def ticker_ciks(get: Getter, headers: dict) -> dict[str, int]:
+    return {row["ticker"].upper(): int(row["cik_str"]) for row in json.loads(get(SEC_TICKERS, headers)).values()}
+
+
+def sec_filings(pod: Path, cfg: dict, get: Getter = http_get, days: int = 120,
+                today: dt.date | None = None, pause: float = 0.15) -> list[str]:
+    headers = sec_headers(cfg)
     today = today or dt.date.today()
     watch = filer.load_watchlist(pod / "watchlist.csv")
     state_path = pod / "data" / "sec" / "seen.json"
     state_path.parent.mkdir(parents=True, exist_ok=True)
     seen = set(json.loads(state_path.read_text())) if state_path.exists() else set()
-    tick_map = {row["ticker"].upper(): int(row["cik_str"])
-                for row in json.loads(get(SEC_TICKERS, headers)).values()}
-    wanted = {f.upper() for f in cfg["sec_forms"]}
+    tick_map = ticker_ciks(get, headers)
+    wanted = wanted_forms(cfg)
     cutoff = today - dt.timedelta(days=days)
     (pod / "inbox").mkdir(exist_ok=True)
     saved = []
@@ -101,21 +175,68 @@ def sec_filings(pod: Path, cfg: dict, get: Getter = http_get, days: int = 120,
         for i, acc in enumerate(recent["accessionNumber"]):
             form = recent["form"][i].upper()
             filed = dt.date.fromisoformat(recent["filingDate"][i])
-            if form not in wanted or acc in seen or filed < cutoff:
+            if form_family(form) not in wanted or acc in seen or filed < cutoff:
                 continue
             doc = recent["primaryDocument"][i]
-            url = SEC_DOC.format(cik=cik, acc=acc.replace("-", ""), doc=doc)
+            if form_family(form) in XML_FORMS:
+                doc = raw_xml_doc(doc)
+            acc_dir = acc.replace("-", "")
             time.sleep(pause)
-            body = get(url, headers)
-            label = "FORM 4" if form == "4" else form
+            body = get(SEC_DOC.format(cik=cik, acc=acc_dir, doc=doc), headers)
+            label = safe_label(form)
             period = recent.get("reportDate", [""] * len(recent["form"]))[i] or filed.isoformat()
             ext = Path(doc).suffix or ".htm"
-            name = f"{ticker} SEC {label} period {period} filed {filed.isoformat()} {acc}{ext}"
-            (pod / "inbox" / name).write_bytes(body)
+            stem = f"{ticker} SEC {label} period {period} filed {filed.isoformat()} {acc}"
+            (pod / "inbox" / f"{stem}{ext}").write_bytes(body)
+            saved.append(f"{stem}{ext}")
+            if form_family(form) in EXHIBIT_FORMS:
+                time.sleep(pause)
+                try:
+                    index = get(SEC_INDEX.format(cik=cik, acc=acc_dir, dashed=acc), headers).decode("utf-8", "replace")
+                except Exception as e:  # the filing itself is saved; say what's missing and carry on
+                    print(f"  {ticker} {acc}: couldn't read the exhibit list ({e.__class__.__name__}); exhibits not saved")
+                    index = ""
+                for typ, fname in exhibits(index):
+                    time.sleep(pause)
+                    ex_body = get(SEC_DOC.format(cik=cik, acc=acc_dir, doc=fname), headers)
+                    ex_name = f"{stem} {typ}{Path(fname).suffix or '.htm'}"
+                    (pod / "inbox" / ex_name).write_bytes(ex_body)
+                    saved.append(ex_name)
             seen.add(acc)
-            saved.append(name)
     state_path.write_text(json.dumps(sorted(seen), indent=0))
     return saved
+
+
+# ---------- SEC XBRL company facts ----------
+
+def sec_xbrl(pod: Path, cfg: dict, get: Getter = http_get, today: dt.date | None = None,
+             pause: float = 0.15) -> dict[str, str]:
+    """Save each name's XBRL company facts to data/sec/xbrl/TICKER/DATE.json when it changed.
+    Returns ticker -> 'saved', 'unchanged' or the reason it was skipped."""
+    headers = sec_headers(cfg)
+    today = today or dt.date.today()
+    tick_map = ticker_ciks(get, headers)
+    out = {}
+    for ticker in filer.load_watchlist(pod / "watchlist.csv"):
+        cik = tick_map.get(ticker)
+        if cik is None:
+            out[ticker] = "not on EDGAR"
+            continue
+        time.sleep(pause)
+        try:
+            body = get(SEC_FACTS.format(cik=cik), headers)
+        except urllib.error.HTTPError as e:
+            out[ticker] = f"no XBRL facts (SEC said {e.code})"
+            continue
+        folder = pod / "data" / "sec" / "xbrl" / ticker
+        folder.mkdir(parents=True, exist_ok=True)
+        prev = sorted(folder.glob("*.json"))
+        if prev and prev[-1].read_bytes() == body:
+            out[ticker] = "unchanged"
+            continue
+        (folder / f"{today.isoformat()}.json").write_bytes(body)
+        out[ticker] = "saved"
+    return out
 
 
 # ---------- FRED ----------
@@ -186,7 +307,7 @@ def alpaca_prices(pod: Path, cfg: dict, get: Getter = http_get, start: str = "20
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("job", choices=["sec", "macro", "prices", "all"])
+    ap.add_argument("job", choices=["sec", "xbrl", "short", "macro", "prices", "all"])
     ap.add_argument("--pod", default=str(POD))
     ap.add_argument("--days", type=int, default=120, help="SEC: ignore filings older than this many days")
     ap.add_argument("--start", default="2024-01-01", help="prices: first date to fetch")
@@ -196,6 +317,12 @@ def main(argv=None) -> int:
     if a.job in ("sec", "all"):
         saved = sec_filings(pod, cfg, days=a.days)
         print(f"SEC: {len(saved)} new filing(s) saved to inbox/. Run tools/filer.py to file them.")
+    if a.job in ("xbrl", "all"):
+        res = sec_xbrl(pod, cfg)
+        print("SEC XBRL: " + ", ".join(f"{k} {v}" for k, v in res.items()))
+    if a.job in ("short", "all"):
+        import short_panel
+        print("Short data: " + "; ".join(short_panel.fetch(pod, cfg)))
     if a.job in ("macro", "all"):
         counts = fred_series(pod, cfg)
         print("FRED: " + ", ".join(f"{k} {v} rows" for k, v in counts.items()))

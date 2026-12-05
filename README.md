@@ -529,3 +529,40 @@ reads: prices, quotes, option prices and your positions. There is no order code 
   Bloomberg / Capital IQ exports.
 
 The Today page shows when prices were last pulled, with a Refresh now button.
+
+## 23. Edge sources: fuller SEC filings, the guidance ledger, the short-side panel
+
+All free, all mechanical (no AI), all information only. `daily.sh` runs them.
+
+**SEC collector, fuller.** `collector.py sec` now also brings in Form 144 (an insider's notice of a planned
+sale, filed *before* the sale), S-8, prospectuses (424B), late-filing notices (NT 10-Q / NT 10-K), proxies and
+amendments. It matches the SEC's newer spelling "SCHEDULE 13G" (the old list asked for "SC 13G" and missed them).
+For every 8-K and 6-K it also saves the press-release exhibits (EX-99.x): the 8-K itself is only a cover
+page, and the numbers and guidance live in the exhibit. Form 4 and 144 come as the SEC's raw XML. An older
+`pod_config.json` list can't switch these off: the built-in list is always added.
+`collector.py xbrl` saves each name's SEC XBRL "company facts" (every number tagged in its 10-Q/10-K) into
+`data/sec/xbrl/TICKER/DATE.json`, only when it changed. Foreign filers on 6-K/20-F (e.g. NBIS) have little there.
+
+**Guidance ledger (for A4).** `python3 tools/guidance.py names/CBRS` writes into `names/CBRS/packet/`:
+`actuals_xbrl.csv` (reported quarters, dated the day filed; Q4 = full year minus Q1-Q3), `guidance_found.csv`
+(every guidance line in the press releases, word for word, with the range, period, metric and GAAP/adjusted
+basis read from it), `guidance_draft.csv` (the same in guidance.csv format, GAAP actuals filled in) and
+`guidance_check.md`. Copy the rows you accept into `guidance.csv`; it now takes three more columns
+`basis,quote,actual_source`. The check is cite-or-drop: every row's quote must be word for word in the raw file
+it names, low/high must appear in the quote, and a GAAP actual must match the SEC's number. Adjusted guidance
+("non-GAAP", "core") stays pending until the next release, because XBRL only has GAAP numbers. Two guesses it
+says it makes: a period without "fiscal" is read as that calendar year, and a line counts as guidance when it
+sits under an Outlook/Guidance heading or uses words like "expects".
+
+**Short-side panel.** `collector.py short` (or `short_panel.py fetch`) downloads FINRA short interest (twice a
+month, ~7 business days after settlement) and SEC fails-to-deliver (twice a month) into `data/short/`, and
+works out a rough implied borrow cost from Alpaca option prices (put-call parity; includes any dividend yield).
+Each number becomes a row in `data/trackers/short.csv`, dated the day it arrived, so rules can use it
+(`| review | tracker:short:CBRS:days_to_cover | > | 5 | 2027-03-31 |`) and agents can cite it.
+`python3 tools/short_panel.py all --save` writes `names/*/packet/short_panel.md`: positioning, Form 4 sales
+and Form 144 planned sales (with 10b5-1 plan dates), lock-up dates from `desk/calendar.csv` and lock-up
+sentences from the prospectus, and filing red flags (late filings, 8-K Item 4.01 auditor change, 4.02
+restatement). The bear panel (A6) reads it; `packet.py` builds both.
+
+Not yet tried live (the build machine can't reach SEC or FINRA). Watch the first run on your Mac: the FINRA
+file layout and the Form 144 XML tags are read leniently, and anything unreadable is said out loud, not guessed.
