@@ -1,0 +1,24 @@
+FAKE SAMPLE DATA - NOT A REAL FILING - FakeCo Inc. (ticker FAKECO) is invented for testing.
+
+FAKECO INC.
+FORM 10-Q
+For the quarterly period ended June 30, 2026
+
+PART I. FINANCIAL INFORMATION
+Item 2. Management's Discussion and Analysis
+
+Revenue was $412.6 million for the three months ended June 30, 2026, compared to $298.1 million for the same period last year. Gross margin was 41.3%. Our largest customer accounted for 61% of revenue. We had 214 MW of contracted capacity, of which 88 MW was live.
+
+PART II. OTHER INFORMATION
+Item 1A. Risk Factors
+
+We depend on a small number of customers for most of our revenue. The loss of any one of them could materially harm our business.
+
+We rely on a single foundry to manufacture our chips. Any disruption at that foundry could delay our shipments.
+
+Our capacity build-out requires significant capital, which we expect to fund from operating cash flow and existing credit facilities.
+
+Export controls may limit our ability to sell to certain customers in the Middle East.
+
+Item 2. Unregistered Sales of Equity Securities
+None.

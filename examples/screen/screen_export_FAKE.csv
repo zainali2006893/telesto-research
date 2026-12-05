@@ -1,0 +1,6 @@
+Ticker,EPS Rev 3M %,EV/Sales,EV/Sales 5Y Avg,EV/Sales 5Y Std,Insider Net 3M $,Short % Float,Days to Cover,Return 12M %,Return 1M %
+FAKEA US Equity,12,8.0,10.0,1.0,250000,3,1.2,60,5
+FAKEB US Equity,-18,15.0,9.0,2.0,-4000000,22,8.5,-10,-4
+FAKEC US Equity,4,6.0,6.5,1.5,,6,2.0,25,10
+FAKED US Equity,,20.0,12.0,4.0,-500000,9,7.5,120,15
+FAKEE US Equity,1,,,,0,2,0.8,,

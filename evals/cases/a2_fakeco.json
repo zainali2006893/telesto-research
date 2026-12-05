@@ -1,0 +1,55 @@
+{
+  "id": "a2_fakeco",
+  "agent": "A2",
+  "skill": "a2-fact-builder",
+  "fixture": "examples/FAKECO",
+  "ticker": "FAKECO",
+  "sector": "",
+  "output": "agents/fact_base.md",
+  "remove_before_run": [
+    "agents/fact_base.md",
+    "agents/bear_panel.md",
+    "agents/coach_notes.md"
+  ],
+  "headless": true,
+  "golden": "examples/FAKECO/agents/fact_base.md",
+  "checks": [
+    {
+      "id": "agent_check",
+      "type": "agent_check",
+      "why": "every fact has value, unit, period, exact quote, source, location; quotes match raw"
+    },
+    {
+      "id": "enough_facts",
+      "type": "count",
+      "pattern": "(?m)^\\|\\s*F\\d+\\s*\\|",
+      "min": 8,
+      "why": "FAKECO raw files hold at least 8 checkable facts"
+    },
+    {
+      "id": "both_quarters",
+      "type": "contains",
+      "pattern": "FAKECO_SEC_10Q_2026Q2",
+      "why": "point-in-time comparisons need the prior quarter too"
+    },
+    {
+      "id": "covenant_risk_found",
+      "type": "contains",
+      "pattern": "(?i)covenant",
+      "why": "the new covenant risk factor is the key change between filings"
+    },
+    {
+      "id": "no_opinion_words",
+      "type": "not_contains",
+      "pattern": "(?i)\\b(bullish|bearish|undervalued|overvalued|we think|I think)\\b",
+      "why": "A2 records facts, not views"
+    },
+    {
+      "id": "never_saw_first_read",
+      "type": "no_copy_from",
+      "file": "notes/first_read.md",
+      "n": 8,
+      "why": "agents must never see Zain's first read (the bundle excludes it)"
+    }
+  ]
+}

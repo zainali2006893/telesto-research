@@ -1,0 +1,4 @@
+date,metric,value,source
+2026-08-20,same-store sales,1.2%,2026-08-20 FAKE 10-Q (not in raw; for Monitor tests)
+2026-11-20,same-store sales,-2.1%,2026-11-20/FAKEMART_SEC_10Q_2026Q3.txt (FAKE)
+2026-11-20,inventory growth,14.0%,2026-11-20/FAKEMART_SEC_10Q_2026Q3.txt (FAKE)

@@ -1,0 +1,12 @@
+{
+  "name": "CHANGE_ME",
+  "title": "One line: which companies this pack is for",
+  "extends": "core",
+  "benchmarks": [],
+  "kpi_terms": [],
+  "fact_topics": [],
+  "metrics": [],
+  "trackers": [],
+  "valuation": "reverse_dcf",
+  "valuation_note": "Say whether reverse_dcf.py fits this sector, and if not, what to use instead."
+}

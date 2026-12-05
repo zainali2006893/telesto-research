@@ -1,0 +1,7 @@
+period,metric,given_on,low,high,actual,source
+2026Q1,revenue $m,2026-02-20,250,270,268,FAKE
+2026Q2,revenue $m,2026-05-07,380,400,412.6,FAKE
+2026Q3,revenue $m,2026-08-05,900,1000,1034.2,FAKE
+2026Q2,gross margin,2026-05-07,42%,44%,41.3%,FAKE
+2026Q3,gross margin,2026-08-05,40%,,38.4%,FAKE
+2026Q4,revenue $m,2026-11-04,1300,1400,,FAKE

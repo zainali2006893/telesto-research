@@ -1,0 +1,15 @@
+{
+  "_note": "FAKE example config for the screener test",
+  "screen_columns": {
+    "ticker": "Ticker",
+    "eps_rev_3m": "EPS Rev 3M %",
+    "ev_sales": "EV/Sales",
+    "ev_sales_5y_avg": "EV/Sales 5Y Avg",
+    "ev_sales_5y_std": "EV/Sales 5Y Std",
+    "insider_net_3m": "Insider Net 3M $",
+    "short_pct_float": "Short % Float",
+    "days_to_cover": "Days to Cover",
+    "ret_12m": "Return 12M %",
+    "ret_1m": "Return 1M %"
+  }
+}

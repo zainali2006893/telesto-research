@@ -1,0 +1,9 @@
+#!/bin/bash
+# The pod's single command. Examples:
+#   ./pod                start the Telesto Research app (opens your browser); same as ./pod app
+#   ./pod run CBRS       walk the 12 steps for CBRS, stopping at each step that is yours
+#   ./pod status CBRS    where CBRS stands
+#   ./pod agent A2 CBRS  run one agent (gate first, your files guarded, output checked)
+#   ./pod file           file inbox/ into raw/
+# Research only. Nothing here places, times, sizes or suggests a trade.
+cd "$(dirname "$0")" && exec python3 tools/pod_cli.py "$@"

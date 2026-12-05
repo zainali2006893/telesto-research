@@ -1,0 +1,8 @@
+{"data": [
+ {"date": "2026-12-01", "model_permaslug": "fakelab/fake-large-2026", "total_tokens": "600"},
+ {"date": "2026-12-01", "model_permaslug": "otherlab/cheap", "total_tokens": "300"},
+ {"date": "2026-12-01", "model_permaslug": "other", "total_tokens": "100"},
+ {"date": "2026-12-02", "model_permaslug": "fakelab/fake-large-2026", "total_tokens": "500"},
+ {"date": "2026-12-02", "model_permaslug": "otherlab/cheap", "total_tokens": "400"},
+ {"date": "2026-12-02", "model_permaslug": "other", "total_tokens": "100"}
+], "meta": {"as_of": "2026-12-03T00:00:00Z", "version": "1", "start_date": "2026-12-01", "end_date": "2026-12-02"}}

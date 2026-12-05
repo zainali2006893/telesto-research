@@ -1,0 +1,41 @@
+FAKE SAMPLE DATA - NOT A REAL TRANSCRIPT - all people and quotes are invented.
+
+FakeCo Inc., Q2 2026 Earnings Call, Aug 05, 2026
+
+Company Participants
+Jane Example - Chief Executive Officer
+Sam Sample - Chief Financial Officer
+
+Presentation
+
+Operator
+Good afternoon and welcome to the FakeCo second quarter call.
+
+Jane Example
+Chief Executive Officer
+Thank you. Our dedicated capacity business grew strongly. Dedicated capacity is now most of our backlog, and dedicated capacity pricing held firm. Token throughput per rack improved again.
+
+Sam Sample
+Chief Financial Officer
+Gross margin was 41.3%. We expect gross margin to stay above 40% for the rest of the year. Gross margin guidance is unchanged.
+
+Question and Answer
+
+Operator
+Our first question comes from Alex Analyst.
+
+Alex Analyst
+Sample Securities LLC
+How should we think about customer concentration?
+
+Jane Example
+Chief Executive Officer
+Our largest customer remains important, and we are adding new names every quarter.
+
+Pat Probe
+Fake Capital Partners, Research Division
+Can you update us on gross margin guidance?
+
+Sam Sample
+Chief Financial Officer
+Yes. Gross margin guidance is unchanged and we remain confident.

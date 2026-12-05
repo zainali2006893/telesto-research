@@ -1,0 +1,5 @@
+# All free and open source. Install with:  python3 -m pip install -r requirements.txt
+pytest
+openpyxl   # only needed to read .xlsx exports
+pypdf      # only needed to read .pdf files
+matplotlib # only needed for Substack exhibit charts (tools/exhibits.py); without it you get tables

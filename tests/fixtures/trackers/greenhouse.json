@@ -1,0 +1,6 @@
+{"jobs": [
+ {"id": 1, "title": "GPU Infrastructure Engineer", "updated_at": "2026-11-30T10:00:00-05:00", "first_published": "2026-11-30T10:00:00-05:00", "location": {"name": "FAKE City"}},
+ {"id": 2, "title": "Enterprise Sales Lead", "updated_at": "2026-11-29T10:00:00-05:00", "first_published": "2026-11-29T10:00:00-05:00", "location": {"name": "FAKE City"}},
+ {"id": 3, "title": "Sales Engineer, Inference", "updated_at": "2026-11-28T10:00:00-05:00", "first_published": "2026-11-28T10:00:00-05:00", "location": {"name": "FAKE City"}},
+ {"id": 4, "title": "Wholesale Analyst", "updated_at": "2026-11-28T10:00:00-05:00", "first_published": "2026-11-28T10:00:00-05:00", "location": {"name": "FAKE City"}}
+], "meta": {"total": 4}}

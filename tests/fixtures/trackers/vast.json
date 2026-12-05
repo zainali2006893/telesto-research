@@ -1,0 +1,5 @@
+{"offers": [
+ {"id": 1, "gpu_name": "FAKE GPU", "num_gpus": 1, "dph_total": 2.0},
+ {"id": 2, "gpu_name": "FAKE GPU", "num_gpus": 8, "dph_total": 20.0},
+ {"id": 3, "gpu_name": "FAKE GPU", "num_gpus": 2, "dph_total": 6.0}
+]}

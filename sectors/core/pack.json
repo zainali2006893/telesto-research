@@ -1,0 +1,172 @@
+{
+  "name": "core",
+  "title": "Core (every company, any sector)",
+  "extends": null,
+  "benchmarks": [
+    "SPY",
+    "QQQ"
+  ],
+  "kpi_terms": [
+    "guidance",
+    "visibility",
+    "pricing",
+    "demand",
+    "headwind",
+    "tailwind",
+    "competition",
+    "inventory",
+    "margin",
+    "backlog",
+    "churn",
+    "macro",
+    "one-time",
+    "buyback",
+    "dilution"
+  ],
+  "fact_topics": [
+    "revenue and unit economics",
+    "customers and concentration",
+    "contracts and backlog",
+    "capital spending and capacity",
+    "debt and covenants",
+    "supply chain",
+    "related parties",
+    "dilution and share supply",
+    "accounting changes"
+  ],
+  "metrics": [
+    {
+      "metric": "revenue",
+      "why": "the top line, as reported"
+    },
+    {
+      "metric": "gross margin",
+      "why": "pricing power and cost of delivery"
+    },
+    {
+      "metric": "operating margin",
+      "why": "scale and discipline"
+    },
+    {
+      "metric": "free cash flow",
+      "why": "what is actually left over"
+    },
+    {
+      "metric": "net debt",
+      "why": "how much room the balance sheet gives"
+    },
+    {
+      "metric": "diluted shares",
+      "why": "share supply"
+    }
+  ],
+  "trackers": [
+    "wikipedia",
+    "google_trends",
+    "jobs",
+    "polymarket",
+    "kalshi",
+    "form_d",
+    "private_marks"
+  ],
+  "valuation": "reverse_dcf",
+  "valuation_note": "tools/reverse_dcf.py (revenue growth x margin) fits most operating companies. It does NOT fit banks or insurers, REITs, pre-revenue biotech or commodity producers: their pack says what to use.",
+  "base_rates": {
+    "sales_growth": {
+      "what": "Share of companies (%) whose sales grew at each annual rate (CAGR), by bucket. 'from' is the bucket's lower edge in % a year (null = below -25).",
+      "source": "Mauboussin & Callahan, The Base Rate Book (Credit Suisse, 26 Sep 2016), Exhibits 2 and 4, pp. 22-25. Top 1,000 global companies by market cap, 1950-2015, inflation-adjusted, incl. dead companies. Checked 2026-12-05.",
+      "buckets_from": [
+        null,
+        -25,
+        -20,
+        -15,
+        -10,
+        -5,
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        45
+      ],
+      "tables": {
+        "3y_all": [
+          0.6,
+          0.4,
+          1.0,
+          2.2,
+          5.2,
+          13.2,
+          25.2,
+          21.3,
+          12.3,
+          6.7,
+          3.9,
+          2.3,
+          1.5,
+          1.0,
+          0.7,
+          2.5
+        ],
+        "5y_all": [
+          0.3,
+          0.3,
+          0.7,
+          1.6,
+          4.2,
+          12.9,
+          28.8,
+          24.2,
+          12.6,
+          6.0,
+          3.1,
+          1.9,
+          1.0,
+          0.7,
+          0.5,
+          1.3
+        ],
+        "3y_sales_over_25bn": [
+          1.6,
+          0.8,
+          2.0,
+          3.8,
+          9.0,
+          19.8,
+          26.9,
+          18.2,
+          9.1,
+          4.3,
+          2.2,
+          1.1,
+          0.4,
+          0.4,
+          0.2,
+          0.3
+        ],
+        "3y_sales_over_50bn": [
+          2.0,
+          0.8,
+          2.3,
+          4.2,
+          10.7,
+          21.4,
+          26.5,
+          16.9,
+          9.2,
+          3.2,
+          1.6,
+          0.7,
+          0.1,
+          0.3,
+          0.1,
+          0.0
+        ]
+      }
+    }
+  }
+}

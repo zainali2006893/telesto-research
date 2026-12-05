@@ -1,0 +1,309 @@
+"""Agent inputs: builds the ONLY file an agent is allowed to read, after asking the Gatekeeper.
+
+No AI. Each agent (A0 to A9) has a fixed list of inputs from the spec. This tool:
+  1. asks the Gatekeeper whether the agent's step may start, and stops if it is BLOCKED;
+  2. copies the allowed files (and nothing else) into one bundle, file by file, with headers;
+  3. lists what it left out on purpose (e.g. the bear panel never sees your notes).
+
+The agent skill then reads only the bundle. That is how "only its own inputs" is enforced
+in practice: the agent is told to read one file, and that file was built by a script.
+
+Per-name agents write the bundle to   names/TICKER/agents/inputs/<AGENT>.md
+Desk agents (A0, A1) write it to      desk/inputs/<AGENT>.md
+
+--as-of DATE keeps only raw folders and data dated on or before DATE (point in time).
+
+Every bundle also carries the sector packs (sectors/core + the name's pack from the "sector" column
+of watchlist.csv). Desk agents get core plus every pack used in the watchlist. A glob starting with
+"LATEST:" keeps only the newest matching file (e.g. the latest tracker digest).
+
+Usage:
+    python tools/agent_inputs.py A6 names/CBRS
+    python tools/agent_inputs.py A2 names/CBRS --also names/MSFT     # add a customer's raw filings
+    python tools/agent_inputs.py A1                                  # desk agent: no name needed
+    python tools/agent_inputs.py --list                              # what each agent may read
+Exit code 0 = bundle built, 1 = blocked or missing something.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import io
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gatekeeper  # noqa: E402
+import rules_sheet as rs  # noqa: E402
+import sector_pack  # noqa: E402
+from rawtext import UnreadableFile, read_text  # noqa: E402
+
+POD = Path(__file__).resolve().parent.parent
+MAX_FILE_CHARS = 60_000  # a very long file is cut, with a note saying so
+
+
+@dataclass
+class Spec:
+    name: str
+    step: str | None             # Gatekeeper step that must be allowed (None = no per-name step)
+    reads: list[str]             # globs, relative to the name folder (or the pod for desk agents)
+    pod_reads: list[str] = field(default_factory=list)   # globs relative to the pod folder
+    never: list[str] = field(default_factory=list)       # said out loud in the bundle
+    writes: str = ""
+    desk: bool = False
+
+
+SPECS: dict[str, Spec] = {
+    "A0": Spec("Sparring partner", None, [],
+               ["desk/worldview.md", "desk/bottleneck_map.md", "desk/calendar.csv", "desk/sparring/*.md",
+                "names/*/rules_sheet.md", "names/*/agents/post_mortem.md",
+                "LATEST:data/trackers/digest_*.md"],
+               ["names/*/notes/", "names/*/memo.md (it argues with you, not your memo)"],
+               "desk/sparring/YYYY-MM-DD.md", desk=True),
+    "A1": Spec("Radar and hedges", None, [],
+               ["desk/worldview.md", "desk/bottleneck_map.md", "desk/calendar.csv", "desk/x_log.csv",
+                "data/screen/*digest*.md", "LATEST:data/trackers/digest_*.md", "desk/private_marks.csv",
+                "names/*/rules_sheet.md", "names/*/agents/links.md"],
+               ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv"],
+               "desk/radar/YYYY-MM-DD.md", desk=True),
+    "A2": Spec("Fact builder", "fact_base", ["raw/**/*", "packet/risk_factor_diff.md"], [],
+               ["notes/ (your first read)", "thesis.md", "estimates.csv", "memo.md", "other agents' notes"],
+               "agents/fact_base.md"),
+    "A3": Spec("Variant analyst", "variant",
+               ["packet/packet.md", "agents/fact_base.md", "estimates.csv", "reverse_dcf.json"], [],
+               ["notes/", "memo.md", "agents/bear_panel.md"], "agents/variant_note.md"),
+    "A4": Spec("Credibility analyst", "fact_base",
+               ["raw/**/*TRANSCRIPT*", "raw/**/*CALL*", "raw/**/*SEC*", "guidance.csv",
+                "packet/transcripts/*.csv"], [],
+               ["notes/", "thesis.md", "estimates.csv", "memo.md", "notes/credibility_mine.md (until you have written it)"],
+               "agents/credibility_card.md"),
+    "A5": Spec("Expression analyst", "variant",
+               ["agents/variant_note.md", "rules_sheet.md", "raw/**/*CIQ*", "raw/**/*BBG*", "packet/packet.md"], [],
+               ["notes/", "memo.md", "estimates.csv (the variant note already carries what it needs)"],
+               "agents/expression_note.md"),
+    "A6": Spec("Bear panel", "bear_panel", ["thesis.md", "agents/fact_base.md"], ["data/macro/*.csv"],
+               ["notes/ (your first read)", "estimates.csv", "agents/variant_note.md", "memo.md",
+                "agents/coach_notes.md", "other personas' output"],
+               "agents/bear_panel.md"),
+    "A7": Spec("Synthesis coach", "memo", ["notes/**/*.md", "thesis.md", "memo.md", "agents/coach_notes.md"], [],
+               ["raw/ (it coaches the writing, it does not do research)", "agents/variant_note.md"],
+               "agents/coach_notes.md"),
+    "A8": Spec("Post-mortem", None, ["memo.md", "rules_sheet.md", "check_reports/*.md", "notes/journal.md"],
+               ["calls/call_log.csv", "data/prices/{T}.csv", "data/prices/SPY.csv", "alerts/*.md"],
+               ["notes/ written after the call closed"], "agents/post_mortem.md"),
+    "A9": Spec("Link hunter", "fact_base", ["thesis.md", "rules_sheet.md", "agents/links.md", "trackers/*.csv"],
+               ["desk/worldview.md", "desk/bottleneck_map.md", "data/macro/*.csv",
+                "LATEST:data/trackers/digest_*.md", "desk/private_marks.csv"],
+               ["agents/fact_base.md (A9 must not leak hypotheses into it, and does not need it)", "memo.md"],
+               "agents/links.md"),
+}
+
+DATE_DIR = re.compile(r"(?:^|/)(\d{4}-\d{2}-\d{2})(?:/|$)")
+SKIP_PARTS = {"inputs", "check_reports_old"}
+
+
+def _dated(rel: str) -> dt.date | None:
+    m = DATE_DIR.search(rel) or re.search(r"(\d{4}-\d{2}-\d{2})", Path(rel).name)
+    try:
+        return dt.date.fromisoformat(m.group(1)) if m else None
+    except ValueError:
+        return None
+
+
+def _filter_rows_as_of(text: str, as_of: dt.date) -> str:
+    """For CSVs with a 'date' (or open_date) column, drop rows after as_of."""
+    rows = list(csv.reader(io.StringIO(text)))
+    if not rows:
+        return text
+    head = [h.strip().lower() for h in rows[0]]
+    col = next((head.index(c) for c in ("date", "open_date", "given_on") if c in head), None)
+    if col is None:
+        return text
+    keep = [rows[0]]
+    for r in rows[1:]:
+        try:
+            if dt.date.fromisoformat(r[col].strip()[:10]) <= as_of:
+                keep.append(r)
+        except (ValueError, IndexError):
+            keep.append(r)
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows(keep)
+    return out.getvalue()
+
+
+def collect(base: Path, globs: list[str], as_of: dt.date | None, ticker: str = "") -> list[Path]:
+    found: list[Path] = []
+    for g in globs:
+        g = g.replace("{T}", ticker)
+        latest = g.startswith("LATEST:")
+        g = g[len("LATEST:"):] if latest else g
+        matches = sorted(base.glob(g))
+        if latest:
+            matches = [p for p in matches if not (as_of and _dated(p.relative_to(base).as_posix())
+                                                  and _dated(p.relative_to(base).as_posix()) > as_of)][-1:]
+        for p in matches:
+            if not p.is_file() or p.name.startswith(".") or p.name == ".gitkeep":
+                continue
+            rel = p.relative_to(base).as_posix()
+            if any(part in SKIP_PARTS for part in Path(rel).parts):
+                continue
+            if "/notes/" in "/" + rel and "notes" not in g:
+                continue
+            if as_of and _dated(rel) and _dated(rel) > as_of:
+                continue
+            if p not in found:
+                found.append(p)
+    return found
+
+
+def _read(p: Path, as_of: dt.date | None) -> str:
+    if p.suffix.lower() == ".csv":
+        text = p.read_text(encoding="utf-8-sig", errors="replace")
+        if as_of:
+            text = _filter_rows_as_of(text, as_of)
+    else:
+        try:
+            text = read_text(p)
+        except UnreadableFile as e:
+            return f"(could not read: {e})"
+    if len(text) > MAX_FILE_CHARS:
+        text = text[:MAX_FILE_CHARS] + f"\n\n(CUT: file is {len(text):,} characters; read the rest from the file itself)"
+    return text
+
+
+def closed_call(name_dir: Path, pod: Path) -> tuple[bool, str]:
+    """A8 may start only when the name's call has closed."""
+    sheet = name_dir / "rules_sheet.md"
+    if sheet.exists() and rs.parse(sheet).get("status").lower() == "closed":
+        return True, "rules sheet status is Closed"
+    log = pod / "calls" / "call_log.csv"
+    if log.exists():
+        with open(log, newline="", encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                if row.get("ticker", "").upper() == name_dir.name.upper() and row.get("close_date", "").strip():
+                    return True, f"call {row.get('call_id')} closed {row.get('close_date')}"
+    return False, "no closed call for this name (set status Closed or fill close_date in calls/call_log.csv)"
+
+
+def allowed(agent: str, name_dir: Path | None, pod: Path) -> tuple[bool, str]:
+    spec = SPECS[agent]
+    if spec.desk:
+        return True, "desk agent (no per-name gate)"
+    if name_dir is None or not name_dir.exists():
+        return False, "give the name folder, e.g. names/CBRS"
+    res = gatekeeper.evaluate(name_dir)
+    if not res["fact_base"][0]:
+        return False, res["fact_base"][1]
+    if agent == "A8":
+        return closed_call(name_dir, pod)
+    if agent == "A5" and not (name_dir / "agents" / "variant_note.md").exists():
+        return False, "A5 needs agents/variant_note.md (run A3 first)"
+    if agent == "A7":
+        # Before drafting: needs the bear panel answered. After drafting: memo must exist.
+        ok, why = res["memo"]
+        return ok, why
+    ok, why = res[spec.step]
+    return ok, why
+
+
+def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.date | None = None,
+          also: list[Path] | None = None) -> tuple[bool, str, Path | None]:
+    """Returns (ok, message, bundle path)."""
+    agent = agent.upper()
+    if agent not in SPECS:
+        return False, f"unknown agent {agent}; use one of {', '.join(SPECS)}", None
+    spec = SPECS[agent]
+    ok, why = allowed(agent, name_dir, pod)
+    if not ok:
+        return False, f"BLOCKED: {agent} {spec.name} may not start: {why}", None
+
+    ticker = name_dir.name if name_dir else ""
+    files: list[tuple[str, Path]] = []
+    if name_dir is not None and not spec.desk:
+        files += [(f"{ticker}/" + p.relative_to(name_dir).as_posix(), p)
+                  for p in collect(name_dir, spec.reads, as_of, ticker)]
+    files += [(p.relative_to(pod).as_posix(), p) for p in collect(pod, spec.pod_reads, as_of, ticker)]
+    if agent == "A2":
+        for extra in also or []:
+            files += [(f"{extra.name}/" + p.relative_to(extra).as_posix(), p)
+                      for p in collect(extra, ["raw/**/*"], as_of)]
+
+    pack_text, pack_label = "", ""
+    if not (pod / "sectors" / "core" / "pack.json").exists():
+        pass
+    elif spec.desk:
+        packs = [sector_pack.load(None, pod)] + [sector_pack.load(x, pod) for x in sector_pack.sectors_in_watchlist(pod)
+                                                 if (pod / "sectors" / x / "pack.json").exists()]
+        seen, md = [], []
+        for m in packs:
+            for name, text in m["md"]:
+                if name not in seen:
+                    seen.append(name)
+                    md.append((name, text))
+        pack_text = sector_pack.bundle_text({"packs": seen, "md": md})
+        pack_label = "sectors/" + " + ".join(seen)
+    else:
+        merged = sector_pack.for_ticker(ticker, pod)
+        pack_text = sector_pack.bundle_text(merged)
+        pack_label = "sectors/" + " + ".join(merged["packs"])
+
+    if spec.desk:
+        out = pod / "desk" / "inputs" / f"{agent}.md"
+        writes = spec.writes
+    else:
+        out = name_dir / "agents" / "inputs" / f"{agent}.md"
+        writes = f"{ticker}/{spec.writes}"
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    when = as_of.isoformat() if as_of else "today (everything on file)"
+    lines = [f"# Inputs for {agent} {spec.name}" + (f": {ticker}" if ticker else ""), "",
+             f"Built {dt.datetime.now():%Y-%m-%d %H:%M} by tools/agent_inputs.py. Point in time: {when}.",
+             f"Gatekeeper: allowed ({why}).", f"Write your output to: {writes}", "",
+             "Read ONLY what is in this file. Everything you need is here; anything else is off limits.", "",
+             "## Deliberately left out", ""]
+    lines += [f"- {n}" for n in spec.never] or ["- nothing"]
+    lines += ["", "## Files included", ""]
+    lines += [f"- {label}" for label, _ in files] or ["- (none found: say so and stop)"]
+    if pack_text:
+        lines += [f"- {pack_label} (sector briefing: background for your questions, never a cited fact)"]
+        lines += ["", f"===== FILE: {pack_label} =====", pack_text.rstrip(), f"===== END: {pack_label} ====="]
+    for label, p in files:
+        lines += ["", f"===== FILE: {label} =====", _read(p, as_of).rstrip(), f"===== END: {label} ====="]
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    msg = f"{agent} {spec.name}: {len(files)} file(s) bundled into {out}"
+    if not files:
+        msg += " (WARNING: nothing to read)"
+    return True, msg, out
+
+
+def render_list() -> str:
+    lines = ["| Agent | Gate | Reads | Never sees | Writes |", "|---|---|---|---|---|"]
+    for k, s in SPECS.items():
+        gate = s.step or ("closed call" if k == "A8" else "none (desk)")
+        reads = ", ".join(s.reads + s.pod_reads)
+        lines.append(f"| {k} {s.name} | {gate} | {reads} | {'; '.join(s.never)} | {s.writes} |")
+    return "\n".join(lines)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("agent", nargs="?")
+    ap.add_argument("name_dir", nargs="?")
+    ap.add_argument("--as-of", help="YYYY-MM-DD: only what was known on that date")
+    ap.add_argument("--also", action="append", default=[], help="A2 only: another name's folder (customer/supplier)")
+    ap.add_argument("--list", action="store_true")
+    a = ap.parse_args(argv)
+    if a.list or not a.agent:
+        print(render_list())
+        return 0
+    as_of = dt.date.fromisoformat(a.as_of) if a.as_of else None
+    ok, msg, _ = build(a.agent, Path(a.name_dir) if a.name_dir else None, POD, as_of, [Path(x) for x in a.also])
+    print(msg)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

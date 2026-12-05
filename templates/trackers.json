@@ -1,0 +1,59 @@
+{
+  "_note": "Copy to the pod folder as trackers.json. Every entry below is an EXAMPLE: replace them with what you want to track. 'tickers' links a series to names on your watchlist (the digest groups by ticker). Delete any section you don't want. Keys starting with _ are ignored.",
+  "wikipedia": {
+    "days": 60,
+    "articles": [
+      {"article": "Cerebras_Systems", "tickers": ["CBRS"]},
+      {"article": "Nvidia", "tickers": ["NVDA"]}
+    ]
+  },
+  "jobs": [
+    {"company": "Anthropic", "ats": "greenhouse", "board": "anthropic", "keywords": ["sales", "inference", "GPU"], "tickers": ["ANT"]},
+    {"_example": "Lever boards: ats lever, board = the name in jobs.lever.co/<board>. Ashby: ats ashby, board = jobs.ashbyhq.com/<board>."}
+  ],
+  "huggingface": {
+    "top_n": 100,
+    "authors": [
+      {"author": "meta-llama", "tickers": ["META"]},
+      {"author": "Qwen", "tickers": []},
+      {"author": "deepseek-ai", "tickers": []}
+    ],
+    "models": []
+  },
+  "openrouter_prices": {
+    "authors": [
+      {"author": "anthropic", "tickers": ["ANT"]},
+      {"author": "openai", "tickers": []},
+      {"author": "google", "tickers": ["GOOG"]}
+    ],
+    "models": []
+  },
+  "openrouter_usage": {
+    "_needs": "free OpenRouter key in OPENROUTER_API_KEY",
+    "days": 30,
+    "authors": [
+      {"author": "anthropic", "tickers": ["ANT"]},
+      {"author": "openai", "tickers": []},
+      {"author": "google", "tickers": ["GOOG"]}
+    ]
+  },
+  "gpu_prices": {
+    "_needs": "free Vast.ai key in VAST_API_KEY. GPU names must match Vast's spelling: check the first run's raw file.",
+    "gpus": [
+      {"gpu": "H100 SXM", "tickers": []},
+      {"gpu": "H200", "tickers": []},
+      {"gpu": "B200", "tickers": []}
+    ]
+  },
+  "polymarket": [
+    {"_example": "slug = the last part of the market's URL on polymarket.com", "slug": "replace-with-a-market-slug", "tickers": []}
+  ],
+  "kalshi": [
+    {"_example": "ticker = the market ticker shown on kalshi.com", "ticker": "REPLACE-WITH-MARKET-TICKER", "tickers": []}
+  ],
+  "form_d": {
+    "_note": "Private companies' Form D filings. Find the CIK by searching the company on sec.gov/edgar (the 10-digit number).",
+    "days": 730,
+    "companies": []
+  }
+}

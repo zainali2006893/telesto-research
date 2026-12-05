@@ -1,0 +1,48 @@
+# Telesto Research: the CODE lives in this repo. Zain's RESEARCH stays on his Mac.
+# House rule 8: Bloomberg / Capital IQ data never goes in a repo, even a private one.
+
+# --- Research and personal files (never commit) ---
+/names/*
+!/names/.gitkeep
+/desk/*
+!/desk/README.md
+!/desk/radar/
+/desk/radar/*
+!/desk/radar/.gitkeep
+!/desk/sparring/
+/desk/sparring/*
+!/desk/sparring/.gitkeep
+/data/*
+!/data/prices/
+/data/prices/*
+!/data/prices/.gitkeep
+/inbox/*
+!/inbox/.gitkeep
+/alerts/*
+!/alerts/.gitkeep
+/calls/
+/runs/
+/positions/
+/dashboard/
+/watchlist.csv
+/pod_config.json
+/trackers.json
+*.bbg
+
+# --- Secrets ---
+.env
+.env.*
+*.key
+*.pem
+*secret*
+*credentials*
+
+# --- Build junk ---
+__pycache__/
+*.pyc
+.pytest_cache/
+*.zip
+.DS_Store
+.claude/
+.venv/
+venv/

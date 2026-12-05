@@ -1,0 +1,7 @@
+call_id,ticker,status,direction,style,open_date,confidence_pct,horizon_months,catalyst_date,thesis,close_date,outcome,brier,notes
+F01,FAKEA,Closed,long,directional,2025-01-10,70,3,2025-02-20,FAKE: capacity ramp beats,2025-04-10,right,,FAKE SAMPLE ROW
+F02,FAKEB,Closed,short,pair,2025-02-01,60,3,2025-03-15,FAKE: margin squeeze,2025-05-01,wrong,,FAKE SAMPLE ROW
+F03,FAKEC,Closed,long,directional,2025-03-05,80,6,2025-05-01,FAKE: contract win,2025-09-05,right,,FAKE SAMPLE ROW
+F04,FAKED,Closed,short,directional,2025-04-01,90,3,2025-05-10,FAKE: lockup supply,2025-07-01,wrong,,FAKE SAMPLE ROW
+F05,FAKEE,Closed,long,directional,2025-05-01,55,3,2025-06-15,FAKE: guidance raise,2025-08-01,right,,FAKE SAMPLE ROW
+F06,FAKECO,Watch,long,directional,2026-11-10,65,3,2027-02-25,FAKE: inference demand > supply,,,,FAKE SAMPLE ROW

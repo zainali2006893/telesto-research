@@ -1,0 +1,44 @@
+{
+  "_note": "Copy to the pod folder as pod_config.json and fill in sec_user_agent. Keys for Alpaca go in environment variables, never in this file.",
+  "sec_user_agent": "Your Name your@email.com",
+  "sec_forms": [
+    "10-K",
+    "10-Q",
+    "8-K",
+    "S-1",
+    "4",
+    "20-F",
+    "6-K",
+    "SC 13D",
+    "SC 13G"
+  ],
+  "fred_series": [
+    "DGS10",
+    "DGS2",
+    "T10Y2Y",
+    "BAMLH0A0HYM2",
+    "BAMLC0A0CM",
+    "NFCI",
+    "WALCL",
+    "RRPONTSYD"
+  ],
+  "benchmarks": [
+    "SPY",
+    "QQQ"
+  ],
+  "_benchmarks_note": "Sector ETFs (e.g. SMH for semis) are added automatically from each name's sector pack.",
+  "alpaca_feed": "iex",
+  "screen_columns": {
+    "ticker": "ticker",
+    "eps_rev_3m": "eps_rev_3m",
+    "ev_sales": "ev_sales",
+    "ev_sales_5y_avg": "ev_sales_5y_avg",
+    "ev_sales_5y_std": "ev_sales_5y_std",
+    "insider_net_3m": "insider_net_3m",
+    "short_pct_float": "short_pct_float",
+    "days_to_cover": "days_to_cover",
+    "ret_12m": "ret_12m",
+    "ret_1m": "ret_1m"
+  },
+  "_screen_note": "Right-hand side: the column names in YOUR export. Left-hand side: don't change."
+}

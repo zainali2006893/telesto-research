@@ -1,0 +1,34 @@
+{
+  "id": "a7_fakeco",
+  "agent": "A7",
+  "skill": "a7-synthesis-coach",
+  "fixture": "examples/FAKECO",
+  "ticker": "FAKECO",
+  "sector": "",
+  "output": "agents/coach_notes.md",
+  "remove_before_run": [
+    "agents/coach_notes.md"
+  ],
+  "headless": false,
+  "golden": "examples/FAKECO/agents/coach_notes.md",
+  "checks": [
+    {
+      "id": "agent_check",
+      "type": "agent_check",
+      "why": "structure, no trade talk, no 10-word run copied into the memo"
+    },
+    {
+      "id": "asks_questions",
+      "type": "count",
+      "pattern": "(?m)^\\s*\\d+\\.\\s.*\\?\\s*$",
+      "min": 5,
+      "why": "the coach asks before Zain drafts"
+    },
+    {
+      "id": "no_memo_sentences",
+      "type": "not_contains",
+      "pattern": "(?i)(here is a draft|suggested (wording|sentence|paragraph)|you could write)",
+      "why": "House rule 4: the coach never drafts Zain's words"
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "id": "a6_fakeco",
+  "agent": "A6",
+  "skill": "a6-bear-panel",
+  "fixture": "examples/FAKECO",
+  "ticker": "FAKECO",
+  "sector": "",
+  "output": "agents/bear_panel.md",
+  "remove_before_run": [
+    "agents/bear_panel.md",
+    "agents/coach_notes.md"
+  ],
+  "headless": true,
+  "golden": "evals/golden/a6_fakeco_bear_panel.md",
+  "checks": [
+    {
+      "id": "agent_check",
+      "type": "agent_check",
+      "why": "cite or drop, five full sections, no trade talk"
+    },
+    {
+      "id": "five_personas",
+      "type": "count",
+      "pattern": "(?m)^## ",
+      "min": 5,
+      "max": 5,
+      "why": "A6 runs exactly five personas"
+    },
+    {
+      "id": "probability_each",
+      "type": "count",
+      "pattern": "(?im)^\\**Probability\\**\\s*:\\s*\\d{1,3}\\s*%",
+      "min": 5,
+      "max": 5,
+      "why": "every persona puts a number on its own case"
+    },
+    {
+      "id": "rebuttals_left_blank",
+      "type": "not_contains",
+      "pattern": "(?im)^\\**Rebuttal\\**\\s*:[ \\t]*(?!\\(you write this\\))\\S",
+      "why": "House rule 4: rebuttals are Zain's words; the panel leaves them empty"
+    },
+    {
+      "id": "never_saw_first_read",
+      "type": "no_copy_from",
+      "file": "notes/first_read.md",
+      "n": 8,
+      "why": "agents must never see Zain's first read (the bundle excludes it)"
+    },
+    {
+      "id": "never_mentions_private_files",
+      "type": "not_contains",
+      "pattern": "(?i)first_read|estimates\\.csv|variant_note|coach_notes",
+      "why": "A6 bundle excludes notes, estimates, variant note, coach notes"
+    },
+    {
+      "id": "cites_latest_10q",
+      "type": "contains",
+      "pattern": "FAKECO_SEC_10Q_2026Q3",
+      "why": "the newest filing is the main evidence"
+    }
+  ]
+}

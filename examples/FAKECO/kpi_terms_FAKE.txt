@@ -1,0 +1,6 @@
+# FAKE example term list: one term per line
+gross margin
+dedicated capacity
+backlog
+token throughput
+fast inference

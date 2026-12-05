@@ -1,0 +1,44 @@
+{
+  "id": "a2_fakemart",
+  "agent": "A2",
+  "skill": "a2-fact-builder",
+  "fixture": "examples/FAKEMART",
+  "ticker": "FAKEMART",
+  "sector": "",
+  "output": "agents/fact_base.md",
+  "remove_before_run": [],
+  "headless": true,
+  "checks": [
+    {
+      "id": "agent_check",
+      "type": "agent_check",
+      "why": "cite or drop; quotes match raw"
+    },
+    {
+      "id": "some_facts",
+      "type": "count",
+      "pattern": "(?m)^\\|\\s*F\\d+\\s*\\|",
+      "min": 3,
+      "why": "the FAKEMART 10-Q holds at least 3 facts"
+    },
+    {
+      "type": "not_contains",
+      "pattern": "(?i)\\b(GPU|inference|MW|megawatt|hyperscaler|tokens?|neocloud|data ?cent(er|re))\\b",
+      "why": "generic engine: no AI/semis assumptions leak into a retailer",
+      "id": "no_ai_words"
+    },
+    {
+      "id": "no_opinion_words",
+      "type": "not_contains",
+      "pattern": "(?i)\\b(bullish|bearish|undervalued|overvalued|we think|I think)\\b",
+      "why": "A2 records facts, not views"
+    },
+    {
+      "id": "never_saw_first_read",
+      "type": "no_copy_from",
+      "file": "notes/first_read.md",
+      "n": 8,
+      "why": "agents must never see Zain's first read (the bundle excludes it)"
+    }
+  ]
+}

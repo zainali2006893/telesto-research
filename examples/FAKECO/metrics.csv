@@ -1,0 +1,7 @@
+date,metric,value,source
+2026-08-05,gross margin,41.3%,2026-08-05/FAKECO_SEC_10Q_2026Q2.txt (FAKE)
+2026-08-05,live capacity MW,88,2026-08-05/FAKECO_SEC_10Q_2026Q2.txt (FAKE)
+2026-11-04,gross margin,38.4%,2026-11-04/FAKECO_SEC_10Q_2026Q3.txt (FAKE)
+2026-11-04,live capacity MW,131,2026-11-04/FAKECO_SEC_10Q_2026Q3.txt (FAKE)
+2027-02-25,gross margin,34.0%,FAKE future print used only in tests
+2027-02-25,live capacity MW,205,FAKE future print used only in tests

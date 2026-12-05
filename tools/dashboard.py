@@ -1,0 +1,745 @@
+"""Dashboard: one read-only web page that shows the whole pod at a glance. No AI, no trading.
+
+It reads the pod's files and writes ONE self-contained HTML file you open in your browser
+(double-click it, or `open dashboard/index.html` on a Mac). Nothing is sent anywhere, and the
+page has no buttons, forms or order controls of any kind: it only shows what the files say.
+Re-run it whenever you want a fresh view (daily.sh does it for you at the end).
+
+Screens (tabs at the top of the page, like the mockup):
+    Idea board     every name by status (Radar, Watch, Long, Short, Avoid, Closed), your one-line call,
+                   confidence from the call log, and how many Monitor alerts it has today
+    Name pages     one per name: status, price chart with entry / review / exit / target lines,
+                   rules with the latest value next to each, Gatekeeper steps, earnings cards,
+                   your thesis, agent outputs
+    Bear panels    each persona's argument and probability, and whether you have rebutted it yet
+    Monitor        today's alerts, data gaps, and past alert files
+    Calls          Brier score, calibration chart, open and closed calls
+    Positions      the read-only Alpaca copy (tools/positions.py) next to each rules sheet
+    Desk           upcoming catalysts, latest A1 radar, A0 sparring log, tracker digest
+    Skill evals    the latest skill eval run (tools/skill_eval.py), if any
+
+Usage:
+    python3 tools/dashboard.py                    # writes dashboard/index.html, as of today
+    python3 tools/dashboard.py --as-of 2027-01-15 # what it would have shown on that date
+    python3 tools/dashboard.py --demo             # FAKE sample data only -> dashboard/demo.html
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import html
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gatekeeper  # noqa: E402
+import monitor  # noqa: E402
+import positions as pos  # noqa: E402
+import rules_sheet as rs  # noqa: E402
+import score_calls  # noqa: E402
+import base_rates  # noqa: E402
+import earnings  # noqa: E402
+import review  # noqa: E402
+import variant_table  # noqa: E402
+
+POD = Path(__file__).resolve().parent.parent
+STATUSES = ["Radar", "Watch", "Long", "Short", "Avoid", "Closed"]
+STATUS_COLOR = {"Radar": "#A39CBD", "Watch": "#C4A8FF", "Long": "#93A6FF", "Short": "#F5B454",
+                "Avoid": "#A39CBD", "Closed": "#A39CBD"}
+ALERT_TONE = {"EXIT LINE": "crit", "KILL": "crit", "NO RULES SHEET": "crit", "OVER SIZE": "warn",
+              "AVERAGED DOWN": "crit", "REVIEW": "warn", "STATUS CHECK": "warn", "ENTRY CHECK": "info",
+              "TRADE SPENT": "warn", "SIGNPOST MISSED": "warn", "WATCH EXPIRED": "warn",
+              "INVESTMENT CHECK": "good", "UPGRADE": "good", "TARGET": "good", "DEADLINE SOON": "info",
+              "SIGNPOST HIT": "good", "RULE EXPIRED": "info", "SHEET PROBLEM": "info"}
+e = html.escape
+STALE_METRIC_DAYS = 120   # a reported number older than this is shown faded (it predates the last quarter)
+STALE_PRICE_DAYS = 7      # a last price older than this is flagged
+
+
+def mark_svg(size: int = 30) -> str:
+    """The Telesto mark: white concentric rings (drawn, so the page needs no image files)."""
+    rings = "".join(f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="#F4F1EA" stroke-width="3.2"/>'
+                    for r in range(46, 5, -6))
+    return (f'<svg width="{size}" height="{size}" viewBox="0 0 100 100" aria-hidden="true">{rings}'
+            '<circle cx="50" cy="50" r="2.6" fill="#F4F1EA"/></svg>')
+
+
+MARK_SVG = mark_svg()
+FAVICON = "data:image/svg+xml," + __import__("urllib.parse").parse.quote(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="18" fill="#1E1438"/>'
+    + mark_svg(100).split(">", 1)[1].replace("</svg>", "") + "</svg>")
+
+
+# ---------- small readers ----------
+
+def read(p: Path) -> str:
+    try:
+        return p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def rows(p: Path) -> list[dict]:
+    if not p.exists():
+        return []
+    with open(p, newline="", encoding="utf-8-sig") as f:
+        return list(csv.DictReader(f))
+
+
+def dated_files(folder: Path, as_of: dt.date, pattern: str = "*.md") -> list[tuple[dt.date, Path]]:
+    """Files whose name holds a date on or before as_of, newest first."""
+    out = []
+    for p in folder.glob(pattern):
+        m = re.search(r"(\d{4}-\d{2}-\d{2})", p.name)
+        if m:
+            try:
+                d = dt.date.fromisoformat(m.group(1))
+            except ValueError:
+                continue
+            if d <= as_of:
+                out.append((d, p))
+    return sorted(out, reverse=True)
+
+
+def one_liner(thesis_text: str) -> str:
+    """The first line of your own words under 'The call in one sentence' (shown as you wrote it)."""
+    text = re.sub(r"(?s)<!--.*?-->", "", thesis_text)
+    m = re.search(r"(?im)^#+\s*the call in one sentence\s*$\n+(.+)", text)
+    if m:
+        return m.group(1).strip()
+    for line in text.splitlines():
+        s = line.strip()
+        if s and not s.startswith("#") and not s.lower().startswith("date"):
+            return s
+    return ""
+
+
+# ---------- tiny markdown to HTML (headings, tables, lists, paragraphs, bold, code) ----------
+
+def inline(s: str) -> str:
+    s = e(s)
+    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
+    s = re.sub(r"\[(src|mine|calc|skip|macro|tracker|mark)(:[^\]]*)?\]", r'<span class="tag">[\1\2]</span>', s)
+    return s
+
+
+def md(text: str) -> str:
+    text = re.sub(r"(?s)<!--.*?-->", "", text)
+    out, para, table, lst = [], [], [], []
+
+    def flush():
+        nonlocal para, table, lst
+        if para:
+            out.append("<p>" + " ".join(inline(x) for x in para) + "</p>")
+        if table:
+            body = [r for r in table if not re.fullmatch(r"\|?[\s:|-]+\|?", r)]
+            cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in body]
+            if cells:
+                h = "".join(f"<th>{inline(c)}</th>" for c in cells[0])
+                b = "".join("<tr>" + "".join(f"<td>{inline(c)}</td>" for c in r) + "</tr>" for r in cells[1:])
+                out.append(f'<div class="scroll"><table><thead><tr>{h}</tr></thead><tbody>{b}</tbody></table></div>')
+        if lst:
+            out.append("<ul>" + "".join(f"<li>{inline(x)}</li>" for x in lst) + "</ul>")
+        para, table, lst = [], [], []
+
+    for line in text.splitlines():
+        s = line.strip()
+        if not s:
+            flush()
+        elif s.startswith("|"):
+            if para or lst:
+                flush()
+            table.append(s)
+        elif re.match(r"^#{1,6}\s", s):
+            flush()
+            level = min(len(s) - len(s.lstrip("#")) + 1, 5)
+            out.append(f"<h{level}>{inline(s.lstrip('#').strip())}</h{level}>")
+        elif re.match(r"^([-*+]|\d+[.)])\s+", s):
+            if para or table:
+                flush()
+            lst.append(re.sub(r"^([-*+]|\d+[.)])\s+", "", s))
+        else:
+            if table or lst:
+                flush()
+            para.append(s)
+    flush()
+    return "\n".join(out)
+
+
+# ---------- charts (inline SVG, single series, reference lines labelled directly) ----------
+
+def price_chart(prices, lines: dict[str, float], w: int = 640, h: int = 220) -> str:
+    if len(prices) < 2:
+        return '<p class="muted">Not enough prices yet for a chart (data/prices/TICKER.csv).</p>'
+    pad_l, pad_r, pad_t, pad_b = 48, 120, 12, 26
+    vals = [c for _, c in prices] + [v for v in lines.values() if v]
+    lo, hi = min(vals), max(vals)
+    if hi == lo:
+        hi += 1
+    lo, hi = lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.06
+    d0, d1 = prices[0][0], prices[-1][0]
+    span = max((d1 - d0).days, 1)
+    x = lambda d: pad_l + (d - d0).days / span * (w - pad_l - pad_r)  # noqa: E731
+    y = lambda v: pad_t + (hi - v) / (hi - lo) * (h - pad_t - pad_b)  # noqa: E731
+    parts = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="Price since {d0.isoformat()} with entry, review, exit and target lines" class="chart">']
+    for frac in (0, 0.5, 1):  # recessive grid
+        v = lo + (hi - lo) * frac
+        parts.append(f'<line x1="{pad_l}" x2="{w - pad_r}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
+                     f'<text x="{pad_l - 6}" y="{y(v) + 4:.1f}" class="axis" text-anchor="end">{v:,.2f}</text>')
+    styles = {"Entry": "ref-entry", "Review": "ref-warn", "Exit": "ref-crit", "Target": "ref-good"}
+    placed = []
+    for name, v in lines.items():
+        if not v:
+            continue
+        yy = y(v)
+        ly = yy + 4
+        while any(abs(ly - p) < 13 for p in placed):  # keep direct labels from colliding
+            ly += 13
+        placed.append(ly)
+        parts.append(f'<line x1="{pad_l}" x2="{w - pad_r}" y1="{yy:.1f}" y2="{yy:.1f}" class="{styles.get(name, "ref-entry")}"/>'
+                     f'<text x="{w - pad_r + 6}" y="{ly:.1f}" class="label">{e(name)} {v:,.2f}</text>')
+    pts = " ".join(f"{x(d):.1f},{y(c):.1f}" for d, c in prices)
+    parts.append(f'<polyline points="{pts}" class="series"/>')
+    for d, c in prices:  # hover targets bigger than the mark
+        parts.append(f'<circle cx="{x(d):.1f}" cy="{y(c):.1f}" r="7" class="hit"><title>{d.isoformat()}: {c:,.2f}</title></circle>')
+    dl, cl = prices[-1]
+    parts.append(f'<circle cx="{x(dl):.1f}" cy="{y(cl):.1f}" r="4" class="last"/>')
+    parts.append(f'<text x="{pad_l}" y="{h - 6}" class="axis">{d0.isoformat()}</text>'
+                 f'<text x="{w - pad_r}" y="{h - 6}" class="axis" text-anchor="end">{dl.isoformat()}</text></svg>')
+    return "".join(parts)
+
+
+def calibration_chart(buckets: list[dict], w: int = 360, h: int = 300) -> str:
+    if not buckets:
+        return '<p class="muted">No closed calls yet, so no calibration chart.</p>'
+    pad = 40
+    x = lambda v: pad + v / 100 * (w - 2 * pad)  # noqa: E731
+    y = lambda v: h - pad - v / 100 * (h - 2 * pad)  # noqa: E731
+    parts = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="Calibration: stated confidence against hit rate" class="chart small">']
+    for v in (0, 50, 100):
+        parts.append(f'<line x1="{x(0)}" x2="{x(100)}" y1="{y(v)}" y2="{y(v)}" class="grid"/>'
+                     f'<text x="{x(0) - 6}" y="{y(v) + 4}" class="axis" text-anchor="end">{v}%</text>'
+                     f'<text x="{x(v)}" y="{h - pad + 16}" class="axis" text-anchor="middle">{v}%</text>')
+    parts.append(f'<line x1="{x(0)}" y1="{y(0)}" x2="{x(100)}" y2="{y(100)}" class="ref-entry"/>'
+                 f'<text x="{x(100) - 4}" y="{y(100) + 30}" class="label" text-anchor="end">well calibrated</text>')
+    for b in buckets:
+        r = 5 + min(b["n"], 10)
+        parts.append(f'<circle cx="{x(b["avg_conf"]):.1f}" cy="{y(b["hit_rate"]):.1f}" r="{r}" class="dot">'
+                     f'<title>{b["range"]}: said {b["avg_conf"]:.0f}%, right {b["hit_rate"]:.0f}% of {b["n"]} call(s)</title></circle>')
+    parts.append(f'<text x="{w / 2}" y="{h - 4}" class="axis" text-anchor="middle">How sure you said you were</text>'
+                 f'<text x="12" y="{h / 2}" class="axis" transform="rotate(-90 12 {h / 2})" text-anchor="middle">How often you were right</text></svg>')
+    return "".join(parts)
+
+
+# ---------- gather ----------
+
+def bear_points(text: str) -> list[dict]:
+    out = []
+    for m in re.finditer(r"(?ms)^##\s+(.+?)\n(.*?)(?=^##\s|\Z)", re.sub(r"(?s)<!--.*?-->", "", text)):
+        body = m.group(2)
+        field = lambda n: (re.search(rf"(?im)^\**{n}\**\s*:\s*(.*)$", body) or [None, ""])[1].strip()  # noqa: E731
+        reb = field("Rebuttal")
+        out.append({"persona": m.group(1).strip(), "argument": field("Argument"), "probability": field("Probability"),
+                    "test": field("Falsification test"), "rebuttal": reb,
+                    "rebutted": len(re.sub(r"\(you write this\)", "", reb, flags=re.I).split()) >= 5})
+    return out
+
+
+def gather(pod: Path, as_of: dt.date) -> dict:
+    calls_path = pod / "calls" / "call_log.csv"
+    call_rows = rows(calls_path)
+    scored = score_calls.score(call_rows, as_of) if call_rows else None
+    calls_by_id = {r.get("call_id", ""): r for r in call_rows}
+    alerts, gaps, checked = monitor.run(pod, as_of)
+    pos_day, pos_findings, pos_table = pos.check(pod, as_of)
+    names = []
+    for d in sorted(p for p in (pod / "names").glob("*") if p.is_dir()):
+        sheet_path = d / "rules_sheet.md"
+        sheet = rs.parse(sheet_path) if sheet_path.exists() else None
+        t = (sheet.ticker if sheet else d.name).upper()
+        status = (sheet.get("status").title() if sheet else "") or "Radar"
+        prices = monitor.load_prices(pod / "data" / "prices" / f"{t}.csv", as_of)
+        metrics = monitor.load_metrics(d / "metrics.csv", as_of)
+        call = calls_by_id.get(sheet.get("linked call_id")) if sheet else None
+        if not call:
+            call = next((r for r in reversed(call_rows) if r.get("ticker", "").upper() == t), None)
+        lines = {}
+        if sheet:
+            entry = sheet.number("entry price")
+            short = sheet.get("direction").lower() == "short" or status == "Short"
+            if entry:
+                lv = pos.lines_for(sheet, entry, short)
+                lines = {"Entry": entry, "Review": lv["review_price"], "Exit": lv["exit_price"]}
+            if sheet.number("target price"):
+                lines["Target"] = sheet.number("target price")
+        rules = []
+        if sheet:
+            values = {**metrics, **monitor.derived(sheet, prices, as_of)}
+            for r in sheet.rules:
+                v = values.get(r.metric)
+                rules.append({"rule": r, "latest": f"{v[1]:g} ({v[0].isoformat()})" if v else "no data",
+                              "met": bool(v) and rs.compare(v[1], r.comparison, r.value),
+                              "stale": bool(v) and (as_of - v[0]).days > STALE_METRIC_DAYS})
+        try:
+            gate = gatekeeper.evaluate(d)
+        except Exception as ex:  # a half-written folder must not break the page
+            gate = {"error": (False, f"Gatekeeper could not read this folder: {ex}")}
+        names.append({
+            "ticker": t, "dir": d, "sheet": sheet, "status": status if status in STATUSES else "Radar",
+            "thesis": one_liner(read(d / "thesis.md")), "thesis_md": read(d / "thesis.md"),
+            "call": call, "prices": prices, "lines": lines, "rules": rules, "gate": gate,
+            "alerts": [a for a in alerts if a.ticker.upper() == t],
+            "bear": bear_points(read(d / "agents" / "bear_panel.md")),
+            "agents": sorted(p.name for p in (d / "agents").glob("*.md")) if (d / "agents").exists() else [],
+            "cards": sorted((d / "earnings_cards").glob("*.md")) if (d / "earnings_cards").exists() else [],
+            "check_reports": dated_files(d / "check_reports", as_of),
+            "metrics": metrics,
+        })
+    upcoming = []
+    for r in rows(pod / "desk" / "calendar.csv"):
+        try:
+            day = dt.date.fromisoformat((r.get("date") or "")[:10])
+        except ValueError:
+            continue
+        if as_of <= day <= as_of + dt.timedelta(days=60):
+            upcoming.append((day, r.get("ticker", ""), r.get("event", ""), r.get("what_it_tests", "")))
+    for n in names:
+        if n["sheet"] and n["sheet"].date("main catalyst date") and n["status"] in ("Watch", "Long", "Short"):
+            day = n["sheet"].date("main catalyst date")
+            if day >= as_of:
+                upcoming.append((day, n["ticker"], "Main catalyst (rules sheet)", ""))
+    upcoming.sort()
+    radar = dated_files(pod / "desk" / "radar", as_of)
+    spar = [x for x in dated_files(pod / "desk" / "sparring", as_of) if "review" not in x[1].name]
+    digest = dated_files(pod / "data" / "trackers", as_of, "digest_*.md")
+    past_alerts = dated_files(pod / "alerts", as_of)
+    evals = dated_files(pod / "evals" / "results", as_of)
+    weekly = dated_files(pod / "desk" / "weekly", as_of)
+    return {"as_of": as_of, "names": names, "alerts": alerts, "gaps": gaps, "checked": checked,
+            "scored": scored, "call_rows": call_rows, "pos": (pos_day, pos_findings, pos_table),
+            "upcoming": upcoming, "radar": radar[:1], "spar": spar[:1], "digest": digest[:1],
+            "past_alerts": past_alerts[:14], "evals": evals[:1], "weekly": weekly[:1]}
+
+
+# ---------- render ----------
+
+CSS = """
+:root{--bg:#120D22;--card:#1B1533;--card2:#221B3E;--line:#2F2754;--ink:#F4F1EA;--ink2:#D9D3E6;--muted:#A39CBD;
+--accent:#93A6FF;--good:#4FD1A5;--warn:#F5B454;--crit:#FF6B72;--info:#AEB8D6;--brand-red:#D2444F;
+--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+--grad:linear-gradient(90deg,#0F1923 0%,#262A45 25%,#3E2E4B 50%,#682E47 75%,#B53544 100%);color-scheme:dark}
+*{box-sizing:border-box}a{color:var(--accent)}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,sans-serif}
+header.top{position:sticky;top:0;z-index:3;background:rgba(18,13,34,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px 24px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+header.top:after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:3px;background:var(--grad)}
+.brand{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--ink)}.brand svg{flex:none}
+.brand .wm{font:500 20px/1.1 var(--serif);letter-spacing:.01em}header.top .sub{color:var(--muted);font-size:12px}
+nav.tabs{display:flex;flex-wrap:wrap;gap:4px}nav.tabs a{padding:6px 10px;border-radius:8px;color:var(--ink2);text-decoration:none;font-weight:500}
+nav.tabs a:hover{background:var(--card2);color:var(--ink)}nav.tabs a.on{background:var(--ink);color:#1E1438}
+main{padding:20px 24px;max-width:1440px;margin:0 auto}section.page{display:none}section.page.on{display:block}
+h1{font:500 28px/1.2 var(--serif);margin:0 0 12px}h2{font:500 20px/1.3 var(--serif);margin:22px 0 8px}h3{font-size:15px;margin:14px 0 6px}h4,h5{font-size:14px;margin:10px 0 4px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.tile,.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.tile .k{font-size:12px;color:var(--muted)}.tile .v{font:600 22px/1.3 'JetBrains Mono',ui-monospace,monospace;margin-top:4px}
+.board{display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:12px;min-width:1060px}
+.col h3{font-size:13px;letter-spacing:.03em;margin:0 0 8px}.col .card{margin-bottom:10px;display:block;color:var(--ink);text-decoration:none}
+.col a.card:hover{border-color:var(--accent)}.row{display:flex;justify-content:space-between;gap:8px}
+.muted{color:var(--muted)}.small{font-size:12px}.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--card);margin:6px 0}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{font-size:12px;color:var(--muted);font-weight:600}
+.pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.crit{color:var(--crit)}.warn{color:var(--warn)}.good{color:var(--good)}.info{color:var(--info)}
+.tag{color:var(--muted);font-size:11px}code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px}
+.chart{width:100%;max-width:760px;height:auto}.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .axis{fill:var(--muted);font-size:11px}.chart .label{fill:var(--ink2);font-size:11px}
+.chart .series{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .hit{fill:transparent}.chart .hit:hover{fill:var(--accent);fill-opacity:.25}
+.chart .last{fill:var(--accent);stroke:var(--card);stroke-width:2}
+.chart .ref-entry{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}.chart .ref-warn{stroke:var(--warn);stroke-width:1.5;stroke-dasharray:6 3}
+.chart .ref-crit{stroke:var(--crit);stroke-width:1.5}.chart .ref-good{stroke:var(--good);stroke-width:1.5;stroke-dasharray:2 3}
+.chart .dot{fill:var(--accent);fill-opacity:.8;stroke:var(--card);stroke-width:2}
+.banner{background:#3A2A12;color:#F5C77A;border:1px solid #5A4220;border-radius:8px;padding:8px 12px;font-weight:600;margin-bottom:12px}
+.chart.small{max-width:420px}.namecard{scroll-margin-top:90px;margin-bottom:28px;padding-bottom:12px;border-bottom:2px solid var(--line)}
+.stale{opacity:.5}.namecard{display:none}.namecard.on{display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}.chips a{padding:5px 12px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-weight:600;background:var(--card)}
+.chips a.on{background:var(--ink);color:#1E1438 !important;border-color:var(--ink)}
+footer{color:var(--muted);font-size:12px;padding:16px 24px;text-align:center}
+"""
+
+JS = """
+function show(keep){var first=document.querySelector('nav.tabs a');var def=first?first.getAttribute('href').slice(1):'board';
+var id=(location.hash||'#'+def).slice(1);var isName=id.indexOf('name-')===0;var pg=(document.getElementById(id)||isName)?id:def;
+if(isName&&!document.getElementById(id))pg='names';
+document.querySelectorAll('section.page').forEach(function(s){s.classList.toggle('on',s.id===pg||(isName&&s.id==='names'))});
+document.querySelectorAll('nav.tabs a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+pg||(isName&&a.getAttribute('href')==='#names'))});
+var cards=document.querySelectorAll('.namecard');var want=isName?id:(cards[0]?cards[0].id:'');
+cards.forEach(function(c){c.classList.toggle('on',c.id===want)});
+document.querySelectorAll('.chips a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+want)});
+if(keep!==true)setTimeout(function(){window.scrollTo(0,0)},0);}
+if('scrollRestoration' in history)history.scrollRestoration='manual';
+window.addEventListener('hashchange',show);document.addEventListener('DOMContentLoaded',show);
+"""
+
+
+def pill(kind: str) -> str:
+    return f'<span class="pill {ALERT_TONE.get(kind, "info")}">{e(kind)}</span>'
+
+
+def tile(k: str, v: str, tone: str = "") -> str:
+    return f'<div class="tile"><div class="k">{e(k)}</div><div class="v {tone}">{v}</div></div>'
+
+
+def render_board(g: dict) -> str:
+    names, s = g["names"], g["scored"]
+    open_calls = len(s["open"]) if s else 0
+    brier = f'{s["overall"]["brier"]:.2f}' if s and s["overall"] else "-"
+    failing = sum(1 for n in names if n["gate"].get("log_call") and not n["gate"]["log_call"][0]
+                  and "Checker" in n["gate"]["log_call"][1])
+    nxt = g["upcoming"][0] if g["upcoming"] else None
+    nxt_txt = f'<span style="font:600 14px/1.4 Inter,system-ui,sans-serif">{e(nxt[1])} {e(nxt[2])}<br>{nxt[0].strftime("%d %b")}</span>' if nxt else "-"
+    serious = sum(1 for a in g["alerts"] if ALERT_TONE.get(a.kind) in ("crit", "warn"))
+    out = ['<div class="tiles">', tile("Open calls", str(open_calls)),
+           tile("Monitor alerts today", str(len(g["alerts"])), "warn" if serious else ""),
+           tile("Memos failing the Checker", str(failing), "warn" if failing else ""),
+           tile("Brier score (closed calls)", brier), tile("Next catalyst", nxt_txt), "</div>"]
+    out.append('<div class="scroll"><div class="board">')
+    for st in STATUSES:
+        group = [n for n in names if n["status"] == st]
+        closed_calls = []
+        if st == "Closed" and s:
+            closed_calls = s["closed"][-5:]
+        count = len(group) + (len(closed_calls) if st == "Closed" else 0)
+        out.append(f'<div class="col"><h3 style="color:{STATUS_COLOR[st]}">{st.upper()} <span class="muted">· {count}</span></h3>')
+        for n in group:
+            conf = n["call"].get("confidence_pct", "") if n["call"] else ""
+            conf = f'<span class="mono small">{e(conf)}%</span>' if conf else ""
+            direction = n["sheet"].get("direction") if n["sheet"] else ""
+            worst = sorted(n["alerts"], key=lambda a: monitor.ORDER.index(a.kind))
+            note = (f'<div class="small {ALERT_TONE.get(worst[0].kind, "info")}" style="font-weight:600;margin-top:6px">'
+                    f'{len(worst)} alert(s): {e(worst[0].kind)}</div>') if worst else '<div class="small muted" style="margin-top:6px">All rules quiet</div>'
+            out.append(f'<a class="card" href="#name-{e(n["ticker"])}"><div class="row"><b>{e(n["ticker"])}</b>{conf}</div>'
+                       f'<div class="small muted">{e(direction)}</div>'
+                       f'<div class="small" style="margin-top:4px">{e(n["thesis"][:160])}</div>{note}</a>')
+        for c in closed_calls:
+            out.append(f'<div class="card"><div class="row"><b>{e(c.get("ticker", ""))} {e(c.get("direction", ""))}</b>'
+                       f'<span class="mono small">{c["_conf"]:.0f}%</span></div><div class="small muted">'
+                       f'{"Right" if c["_out"] else "Wrong"} · Brier {c["_brier"]:.2f}</div></div>')
+        if not group and not closed_calls:
+            out.append('<div class="card small muted" style="border-style:dashed">None.</div>')
+        out.append("</div>")
+    out.append("</div></div>")
+    return "".join(out)
+
+
+def render_name(n: dict, as_of: dt.date, extra: str = "") -> str:
+    t, sheet = n["ticker"], n["sheet"]
+    out = [f'<div class="namecard" id="name-{e(t)}"><h1>{e(t)} <span class="pill" style="color:{STATUS_COLOR[n["status"]]}">{e(n["status"])}</span></h1>']
+    if n["thesis"]:
+        out.append(f'<p><b>Your call:</b> {e(n["thesis"])}</p>')
+    dr = review.drift(n["dir"], as_of)
+    if dr:
+        out.append(f"<p class='warn small'><b>Thesis drift.</b> {e(dr)}</p>")
+    if extra:
+        out.append(extra)
+    if n["alerts"]:
+        out.append("<h3>Monitor alerts today</h3><ul>" + "".join(f"<li>{pill(a.kind)} {e(a.message)}</li>" for a in n["alerts"]) + "</ul>")
+    out.append('<div class="grid2"><div>')
+    out.append("<h3>Price, with your lines</h3>" + price_chart(n["prices"], n["lines"]))
+    if n["prices"] and n["lines"].get("Entry"):
+        last = n["prices"][-1][1]
+        entry = n["lines"]["Entry"]
+        short = sheet and (sheet.get("direction").lower() == "short" or n["status"] == "Short")
+        move = (entry - last) / entry * 100 if short else (last - entry) / entry * 100
+        age = (as_of - n["prices"][-1][0]).days
+        out.append(f'<p class="small">Last {last:,.2f} on {n["prices"][-1][0].isoformat()}'
+                   + (f' <span class="warn">({age} days old: run the collector)</span>' if age > STALE_PRICE_DAYS else '')
+                   + f': <b>{move:+.1f}%</b> from entry. '
+                   f'Drawdown is measured from entry, never from the high.</p>')
+    out.append("</div><div>")
+    if sheet:
+        keep = ["direction", "style", "pair other leg", "entry date", "entry price", "position size (% of book)",
+                "target price", "horizon", "main catalyst date", "linked call_id"]
+        trs = "".join(f"<tr><td>{e(k.capitalize())}</td><td>{e(sheet.get(k))}</td></tr>" for k in keep if sheet.get(k))
+        out.append(f"<h3>Rules sheet: status</h3><table><tbody>{trs}</tbody></table>")
+    out.append("</div></div>")
+    if n["rules"]:
+        out.append("<h3>Rules, with the latest value</h3><div class='scroll'><table><thead><tr><th>Type</th><th>Rule</th>"
+                   "<th>Deadline</th><th>Latest</th><th>Fired?</th></tr></thead><tbody>")
+        for r in n["rules"]:
+            rule = r["rule"]
+            out.append(f"<tr><td>{e(rule.type)}</td><td>{e(rule.metric_text)} {e(rule.comparison)} {e(rule.value_text)}</td>"
+                       f"<td>{e(rule.deadline.isoformat() if rule.deadline else 'any time')}</td><td class='mono small{' stale' if r.get('stale') else ''}'>{e(r['latest'])}{' · old' if r.get('stale') else ''}</td>"
+                       f"<td>{'<b>yes</b>' if r['met'] else 'no'}</td></tr>")
+        out.append("</tbody></table></div>")
+    if sheet and sheet.problems:
+        out.append("<p class='warn small'>Rules too vague to check: " + e("; ".join(sheet.problems)) + "</p>")
+    out.append(f"<details id='gk-{e(t)}'><summary><b>Gatekeeper: which steps may start</b></summary><table><thead><tr><th>Step</th><th>Allowed</th><th>Why</th></tr></thead><tbody>")
+    for step in gatekeeper.STEPS:
+        if step in n["gate"]:
+            ok, why = n["gate"][step]
+            out.append(f"<tr><td>{e(step)}</td><td class='{'good' if ok else 'warn'}'>{'yes' if ok else 'BLOCKED'}</td><td>{e(why)}</td></tr>")
+    out.append("</tbody></table></details>")
+    if n["metrics"]:
+        out.append("<h3>Latest reported numbers (metrics.csv)</h3><table><thead><tr><th>Metric</th><th>Value</th><th>Public on</th><th>Source</th></tr></thead><tbody>")
+        for k, (d, v, src) in sorted(n["metrics"].items()):
+            old = (as_of - d).days > STALE_METRIC_DAYS
+            out.append(f"<tr{' class=stale' if old else ''}><td>{e(k)}</td><td class='mono'>{v:g}</td><td>{d.isoformat()}"
+                       f"{' · ' + str((as_of - d).days) + ' days old' if old else ''}</td><td class='small'>{e(src)}</td></tr>")
+        out.append("</tbody></table>")
+    out.append(render_numbers(n, as_of))
+    for card in n["cards"]:
+        if card.stem.endswith("_score"):
+            continue
+        out.append(f"<h3>Earnings card: {e(card.stem)}</h3>" + md(read(card)))
+        try:
+            pb = earnings.playbook(card, as_of=as_of)
+            if pb["print_date"] and pb["print_date"] <= as_of.isoformat():
+                out.append("<div class='card'>" + md(earnings.score_card(card, as_of=as_of)) + "</div>")
+            if pb["move"] is not None or pb["trigger_fired"] is not None or pb["problems"]:
+                out.append("<div class='card'>" + md(earnings.render_playbook(pb)) + "</div>")
+        except Exception as ex:  # a half-filled card must not break the page
+            out.append(f"<p class='warn small'>Couldn't score this card: {e(str(ex))}</p>")
+    if n["check_reports"]:
+        d, p = n["check_reports"][0]
+        verdict = "PASS" if "PASS" in read(p)[:400] else "see report"
+        out.append(f"<p class='small'>Latest Checker report: {e(p.name)} ({verdict})</p>")
+    if n["agents"]:
+        out.append("<p class='small'>Agent outputs: " + ", ".join(f"<code>{e(a)}</code>" for a in n["agents"]) + "</p>")
+    if n["thesis_md"]:
+        out.append(f"<details><summary>Your thesis (thesis.md)</summary>{md(n['thesis_md'])}</details>")
+    out.append("</div>")
+    return "".join(out)
+
+
+def render_numbers(n: dict, as_of: dt.date) -> str:
+    """Your numbers vs the Street (scored after the print) and the base rate for your growth."""
+    try:
+        vt = variant_table.table(n["dir"], as_of)
+        br = base_rates.check(n["dir"], n["dir"].parent.parent)
+    except Exception as ex:  # a half-filled estimates file must not break the page
+        return f"<p class='warn small'>Couldn't compare your numbers: {e(str(ex))}</p>"
+    if not vt["rows"]:
+        return ""
+    out = ["<h3>Your numbers vs the Street</h3><div class='scroll'><table><thead><tr><th>Metric</th><th>Period</th>"
+           "<th>Yours</th><th>Street</th><th>Gap</th><th>Actual</th><th>Closer</th></tr></thead><tbody>"]
+    for r in vt["rows"]:
+        gap = f"{r['gap_pct']:+.1f}%" if r["gap_pct"] is not None else ""
+        wide = " <span class='pill warn'>widest gap</span>" if r["widest"] else ""
+        out.append(f"<tr><td>{e(r['metric'])}{wide}</td>"
+                   f"<td>{e(r['period'])}</td><td class='mono'>{r['yours']:g}</td>"
+                   f"<td class='mono'>{'' if r['street'] is None else format(r['street'], 'g')}</td><td class='mono'>{gap}</td>"
+                   f"<td class='mono'>{'' if r['actual'] is None else format(r['actual'], 'g')}</td>"
+                   f"<td class='{'good' if r['closer'] == 'you' else 'warn' if r['closer'] == 'Street' else ''}'>{e(r['closer'])}</td></tr>")
+    out.append("</tbody></table></div>")
+    src = vt["source"] or "no consensus file yet (consensus.csv, or a BBG EE export in raw/)"
+    score = f" So far you were closer {vt['you_closer']} of {vt['scored']} time(s)." if vt["scored"] else ""
+    out.append(f"<p class='small muted'>Street numbers: {e(src)}. Private licensed data: never publish.{score}</p>")
+    for r in br["rows"]:
+        tone = {"common": "good", "unusual": "warn", "rare": "crit"}[r["verdict"]]
+        out.append(f"<p class='small'><b>Base rate:</b> your revenue path ({r['from']} to {r['to']}) is "
+                   f"<b>{r['growth_pct']:.0f}% a year</b>. Of {e(r['table'])}, <b class='{tone}'>{r['share_pct']:g}%</b> grew "
+                   f"sales at least about that fast over 3 years ({r['verdict']}). "
+                   f"<span class='muted'>{e(br['source'])}</span></p>")
+    if not br["rows"] and br["problems"]:
+        out.append(f"<p class='small muted'>Base rate: {e(br['problems'][0])}.</p>")
+    return "".join(out)
+
+
+def render_bears(g: dict) -> str:
+    out = []
+    for n in g["names"]:
+        if not n["bear"]:
+            continue
+        done = sum(b["rebutted"] for b in n["bear"])
+        out.append(f'<h2><a href="#name-{e(n["ticker"])}">{e(n["ticker"])}</a> <span class="muted small">{done} of {len(n["bear"])} rebutted</span></h2><div class="grid2">')
+        for b in n["bear"]:
+            state = '<span class="pill good">rebutted</span>' if b["rebutted"] else '<span class="pill warn">needs your rebuttal</span>'
+            out.append(f'<div class="card"><div class="row"><b>{e(b["persona"])}</b><span class="mono">{e(b["probability"])}</span></div>'
+                       f'<p>{inline(b["argument"])}</p><p class="small"><b>Falsification test:</b> {inline(b["test"])}</p>'
+                       f'<p class="small">{state} {inline(b["rebuttal"]) if b["rebutted"] else ""}</p></div>')
+        out.append("</div>")
+    return "".join(out) or '<p class="muted">No bear panels yet (names/TICKER/agents/bear_panel.md).</p>'
+
+
+def render_monitor(g: dict) -> str:
+    out = [f'<p>Checked {g["checked"]} open idea(s) (Watch, Long, Short) as of {g["as_of"].isoformat()}. '
+           'Alerts are information only. Every decision is yours.</p>']
+    if g["alerts"]:
+        out.append("<table><thead><tr><th>Alert</th><th>Ticker</th><th>What fired</th></tr></thead><tbody>")
+        out += [f"<tr><td>{pill(a.kind)}</td><td><a href='#name-{e(a.ticker)}'>{e(a.ticker)}</a></td><td>{e(a.message)}</td></tr>" for a in g["alerts"]]
+        out.append("</tbody></table>")
+    else:
+        out.append("<p class='good'>No alerts. Nothing fired.</p>")
+    if g["gaps"]:
+        out.append("<h3>Data gaps (rules that couldn't be checked)</h3><ul>" + "".join(f"<li>{e(x)}</li>" for x in g["gaps"]) + "</ul>")
+    if g["past_alerts"]:
+        out.append("<h3>Past alert files</h3><ul>" + "".join(f"<li><code>alerts/{e(p.name)}</code></li>" for _, p in g["past_alerts"]) + "</ul>")
+    return "".join(out)
+
+
+def render_calls(g: dict) -> str:
+    s = g["scored"]
+    if not s:
+        return '<p class="muted">No calls logged yet (calls/call_log.csv).</p>'
+    o = s["overall"]
+    out = ['<div class="tiles">', tile("Closed calls", str(o["n"]) if o else "0"),
+           tile("Brier score", f'{o["brier"]:.3f}' if o else "-"),
+           tile("Hit rate", f'{o["hit_rate"]:.0f}%' if o else "-"),
+           tile("Calibration", f'<span style="font:600 15px/1.4 Inter,system-ui,sans-serif">{e(score_calls.verdict(o))}</span>' if o else "-"),
+           tile("Open calls", str(len(s["open"]))), "</div>",
+           '<p class="small muted">Brier: 0 is perfect, 0.25 is coin-flip level. The chart puts each confidence band at how sure you '
+           'said you were (across) against how often you were right (up); on the dashed line is well calibrated, below it is overconfident.</p>',
+           '<div class="grid2"><div>', calibration_chart(s["buckets"]), "</div><div>"]
+    if s["buckets"]:
+        out.append("<table><thead><tr><th>Confidence</th><th>Calls</th><th>Said</th><th>Right</th><th>Brier</th></tr></thead><tbody>")
+        out += [f"<tr><td>{b['range']}</td><td>{b['n']}</td><td>{b['avg_conf']:.0f}%</td><td>{b['hit_rate']:.0f}%</td><td>{b['brier']:.3f}</td></tr>" for b in s["buckets"]]
+        out.append("</tbody></table>")
+    for key in ("direction", "style"):
+        groups = {k: v for k, v in s["by"].get(key, {}).items() if v}
+        if groups:
+            out.append(f"<h4>By {key}</h4><table><tbody>" + "".join(
+                f"<tr><td>{e(k)}</td><td>{v['n']} call(s)</td><td>Brier {v['brier']:.3f}</td><td>{e(score_calls.verdict(v))}</td></tr>" for k, v in groups.items()) + "</tbody></table>")
+    out.append("</div></div>")
+    if s["overdue"]:
+        out.append("<h3 class='warn'>Past their horizon with no outcome</h3><ul>" + "".join(f"<li>{e(x)}</li>" for x in s["overdue"]) + "</ul>")
+    cols = ["call_id", "ticker", "status", "direction", "style", "open_date", "confidence_pct", "horizon_months", "catalyst_date", "close_date", "outcome", "thesis"]
+    out.append("<h3>Every call</h3><div class='scroll'><table><thead><tr>" + "".join(f"<th>{c}</th>" for c in cols) + "</tr></thead><tbody>")
+    for r in g["call_rows"]:
+        out.append("<tr>" + "".join(f"<td>{e(r.get(c) or '')}</td>" for c in cols) + "</tr>")
+    out.append("</tbody></table></div>")
+    return "".join(out)
+
+
+def render_positions(g: dict) -> str:
+    day, findings, table = g["pos"]
+    if not day:
+        return ('<p class="muted">No positions imported yet. In Terminal: <code>python3 tools/positions.py import</code> '
+                '(read-only: it only reads your Alpaca account and positions).</p>')
+    out = [f"<p>Read-only copy from Alpaca, imported {day.isoformat()}. Prices are from the import, not live.</p>"]
+    if findings:
+        out.append("<ul>" + "".join(f"<li>{pill(k)} <b>{e(t)}</b>: {e(m)}</li>" for t, k, m in findings) + "</ul>")
+    out.append("<div class='scroll'><table><thead><tr><th>Ticker</th><th>Side</th><th>% of book</th><th>Entry (sheet)</th>"
+               "<th>Alpaca avg</th><th>Last</th><th>Review price</th><th>Exit price</th><th>Sheet status</th></tr></thead><tbody>")
+    f = lambda v: f"{v:,.2f}" if isinstance(v, (int, float)) else "-"  # noqa: E731
+    for r in table:
+        ln = r["lines"] or {}
+        out.append(f"<tr><td>{e(r['ticker'])}</td><td>{e(r['side'])}</td><td class='mono'>{f(r['pct_of_book'])}</td><td class='mono'>{f(r['sheet_entry'])}</td>"
+                   f"<td class='mono'>{f(r['avg_entry'])}</td><td class='mono'>{f(r['current'])}</td><td class='mono warn'>{f(ln.get('review_price'))}</td>"
+                   f"<td class='mono crit'>{f(ln.get('exit_price'))}</td><td>{e(r['status'] or 'none')}</td></tr>")
+    out.append("</tbody></table></div><p class='small muted'>Information only. The pod never places, times or sizes a trade.</p>")
+    return "".join(out)
+
+
+def render_desk(g: dict) -> str:
+    out = ["<h2>Next 60 days</h2>"]
+    if g["upcoming"]:
+        out.append("<table><thead><tr><th>Date</th><th>Ticker</th><th>Event</th><th>What it tests</th></tr></thead><tbody>")
+        out += [f"<tr><td>{d.isoformat()}</td><td>{e(t)}</td><td>{e(ev)}</td><td>{e(w)}</td></tr>" for d, t, ev, w in g["upcoming"]]
+        out.append("</tbody></table>")
+    else:
+        out.append("<p class='muted'>Nothing in desk/calendar.csv or the rules sheets' catalyst dates for the next 60 days.</p>")
+    for title, items, empty in (("Latest weekly review", g.get("weekly", []), "No weekly review yet (built on Sundays by daily.sh, "
+                                 "or: python3 tools/review.py weekly)."),
+                                ("Latest A1 radar", g["radar"], "No radar yet (desk/radar/)."),
+                                ("Latest A0 sparring log", g["spar"], "No sparring log yet (desk/sparring/)."),
+                                ("Tracker digest", g["digest"], "No tracker digest yet (python3 tools/trackers.py digest --save).")):
+        out.append(f"<h2>{title}</h2>")
+        if items:
+            d, p = items[0]
+            out.append(f"<p class='small muted'>{e(p.name)}</p><div class='card'>{md(read(p))}</div>")
+        else:
+            out.append(f"<p class='muted'>{empty}</p>")
+    return "".join(out)
+
+
+def render_evals(g: dict) -> str:
+    if not g["evals"]:
+        return ('<p class="muted">No skill eval run yet. In Terminal: <code>python3 tools/skill_eval.py grade-all --save</code></p>')
+    d, p = g["evals"][0]
+    return f"<p class='small muted'>{e(p.name)}</p><div class='card'>{md(read(p))}</div>"
+
+
+def render(g: dict, demo: bool = False, extra_pages=None, name_extra=None, extra_head: str = "",
+           footer: str = "", order=None) -> str:
+    """extra_pages / name_extra / extra_head are used only by the local app (tools/pod_app.py).
+    The static page this tool writes never has them: it stays read-only, with no buttons or forms."""
+    as_of = g["as_of"]
+    tabs = [("board", "Idea board"), ("names", "Names"), ("bears", "Bear panels"), ("monitor", "Monitor"),
+            ("calls", "Calls"), ("positions", "Positions"), ("desk", "Desk"), ("evals", "Skill evals")]
+    tabs += [(k, label) for k, label, _ in (extra_pages or [])]
+    if order:
+        rank = {k: i for i, k in enumerate(order)}
+        tabs.sort(key=lambda kv: rank.get(kv[0], len(rank)))
+    nav = "".join(f'<a href="#{k}">{v}</a>' for k, v in tabs)
+    banner = '<div class="banner">Demo: FAKE sample data only (made-up companies)</div>' if demo else ""
+    chips = "".join(f'<a href="#name-{e(n["ticker"])}" style="color:{STATUS_COLOR[n["status"]]}">{e(n["ticker"])}</a>' for n in g["names"])
+    names_html = (f'<h1>Names</h1><nav class="chips" aria-label="Pick a name">{chips}</nav>' if g["names"] else "") + \
+        "".join(render_name(n, as_of, name_extra(n) if name_extra else "") for n in g["names"]) or '<p class="muted">No names yet. Start one with tools/new_name.py TICKER.</p>'
+    pages = {
+        "board": "<h1>Idea board</h1>" + render_board(g),
+        "names": names_html,
+        "bears": "<h1>Bear panels</h1>" + render_bears(g),
+        "monitor": "<h1>Monitor alerts</h1>" + render_monitor(g),
+        "calls": "<h1>Call log and calibration</h1>" + render_calls(g),
+        "positions": "<h1>Positions (read-only)</h1>" + render_positions(g),
+        "desk": "<h1>Desk</h1>" + render_desk(g),
+        "evals": "<h1>Skill evals</h1>" + render_evals(g),
+    }
+    for k, _, html_ in extra_pages or []:
+        pages[k] = html_
+    body = "".join(f'<section class="page" id="{k}">{pages[k]}</section>' for k, _ in tabs)
+    return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>Telesto Research · {as_of.isoformat()}</title><link rel="icon" href="{FAVICON}"><style>{CSS}</style><script>{JS}</script>{extra_head}</head><body>'
+            f'<header class="top"><a class="brand" href="#{tabs[0][0]}">{MARK_SVG}<div><div class="wm">Telesto Research</div><div class="sub">As of {as_of.strftime("%A %d %B %Y")} · research only, no trading</div></div></a>'
+            f'<nav class="tabs" aria-label="Pod screens">{nav}</nav></header><main>{banner}{body}</main>'
+            + (f'<footer>{footer}</footer>' if footer else
+               '<footer>Built by tools/dashboard.py from the pod\'s files. Read-only: trades happen in Alpaca, by you.</footer>')
+            + '</body></html>\n')
+
+
+def demo_pod(tmp: Path) -> Path:
+    """A throwaway pod made only of the FAKE examples, so you can see every screen filled in."""
+    pod = tmp / "pod"
+    for name in ("FAKECO", "FAKEMART"):
+        shutil.copytree(POD / "examples" / name, pod / "names" / name)
+    (pod / "data" / "prices").mkdir(parents=True)
+    shutil.copy(POD / "examples" / "prices" / "FAKECO.csv", pod / "data" / "prices" / "FAKECO.csv")
+    (pod / "calls").mkdir()
+    shutil.copy(POD / "examples" / "FAKECO" / "call_log_FAKE.csv", pod / "calls" / "call_log.csv")
+    for sub in ("sectors", "templates"):
+        shutil.copytree(POD / sub, pod / sub)
+    return pod
+
+
+def build(pod: Path, as_of: dt.date, out: Path, demo: bool = False) -> Path:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(render(gather(pod, as_of), demo=demo), encoding="utf-8")
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--pod", default=str(POD))
+    ap.add_argument("--as-of", help="YYYY-MM-DD (default today)")
+    ap.add_argument("--out", help="output file (default dashboard/index.html, or dashboard/demo.html with --demo)")
+    ap.add_argument("--demo", action="store_true", help="build from the FAKE examples only")
+    a = ap.parse_args(argv)
+    pod = Path(a.pod)
+    if a.demo:
+        as_of = dt.date.fromisoformat(a.as_of) if a.as_of else dt.date(2026, 12, 4)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = build(demo_pod(Path(tmp)), as_of, Path(a.out) if a.out else pod / "dashboard" / "demo.html", demo=True)
+    else:
+        as_of = dt.date.fromisoformat(a.as_of) if a.as_of else dt.date.today()
+        out = build(pod, as_of, Path(a.out) if a.out else pod / "dashboard" / "index.html")
+    print(f"Dashboard written: {out}\nOpen it in your browser (on a Mac: open {out}).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

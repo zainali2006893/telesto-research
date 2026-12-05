@@ -1,0 +1,396 @@
+"""Agent runner: runs one agent skill through Claude Code on your Mac, behind every gate. No trading.
+
+The pod app and `./pod run` both use this. For one agent on one name it:
+  1. asks the Gatekeeper (via tools/agent_inputs.py, which also builds the agent's input bundle).
+     BLOCKED means Claude is never started and nothing is used from your Pro plan;
+  2. takes a fingerprint of YOUR files (notes/, thesis.md, estimates.csv, memo.md, rules_sheet.md,
+     desk/worldview.md, desk/bottleneck_map.md, calls/call_log.csv) and of raw/;
+  3. runs Claude Code headless with your normal Pro login:
+        claude -p "/<skill> TICKER" --permission-mode acceptEdits --allowedTools "Bash(python3 tools/*)"
+               --disallowedTools <Edit rules for all your files> <Read rules for files this agent must not see>
+     (e.g. the bear panel is refused any read of notes/, estimates.csv, memo.md and the variant note);
+  4. afterwards puts back any of your files the agent changed (the agent's version is kept in
+     runs/<id>/quarantine/ so you can see what happened) and flags the run;
+  5. runs tools/check_agent_output.py on the agent's output and records PASS or FAIL.
+
+Every run is saved in runs/<id>/ : run.json (what happened), log.txt (readable progress) and
+events.jsonl (Claude Code's raw stream). Only one agent runs at a time, to go easy on your weekly limit.
+
+A0 (sparring) and A7 (synthesis coach) are conversations, so they are not run headless: the app
+opens them in Terminal (or prints the command) instead.
+
+Usage:
+    python3 tools/agent_runner.py A2 CBRS            # gate, run, guard, check
+    python3 tools/agent_runner.py A1                 # desk agent
+    python3 tools/agent_runner.py A6 CBRS --dry-run  # show the gate result and the exact command only
+Set POD_CLAUDE to use a different claude binary (tests use a fake one).
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_inputs  # noqa: E402
+import check_agent_output  # noqa: E402
+import gatekeeper  # noqa: E402
+import raw_guard  # noqa: E402
+
+POD = Path(__file__).resolve().parent.parent
+SKILLS = {"A0": "a0-sparring-partner", "A1": "a1-radar-hedges", "A2": "a2-fact-builder",
+          "A3": "a3-variant-analyst", "A4": "a4-credibility-analyst", "A5": "a5-expression-analyst",
+          "A6": "a6-bear-panel", "A7": "a7-synthesis-coach", "A8": "a8-post-mortem", "A9": "a9-link-hunter"}
+INTERACTIVE = {"A0", "A7"}          # conversations: opened in Terminal, never run headless
+TIMEOUT_S = 45 * 60
+
+# Your files, per name and for the desk. Agents may never change them (house rule 4).
+YOURS_PER_NAME = ["notes/**", "thesis.md", "estimates.csv", "memo.md", "rules_sheet.md"]
+YOURS_DESK = ["desk/worldview.md", "desk/bottleneck_map.md", "desk/private_marks.csv", "calls/call_log.csv",
+              "watchlist.csv"]
+# What each agent may not even read (on top of "read the bundle only"). Paths relative to the name folder.
+NO_READ = {
+    "A0": ["notes/**", "memo.md"], "A1": ["notes/**", "memo.md", "estimates.csv"],
+    "A2": ["notes/**", "thesis.md", "estimates.csv", "memo.md"],
+    "A3": ["notes/**", "memo.md", "agents/bear_panel.md"],
+    "A4": ["notes/**", "thesis.md", "estimates.csv", "memo.md"],
+    "A5": ["notes/**", "memo.md", "estimates.csv"],
+    "A6": ["notes/**", "estimates.csv", "memo.md", "agents/variant_note.md", "agents/coach_notes.md",
+           "agents/expression_note.md"],
+    "A7": ["raw/**", "agents/variant_note.md"],
+    "A8": [], "A9": ["memo.md", "agents/fact_base.md"],
+}
+
+
+class Busy(Exception):
+    pass
+
+
+def claude_bin() -> str | None:
+    return os.environ.get("POD_CLAUDE") or shutil.which("claude")
+
+
+def ensure_skills(pod: Path) -> None:
+    """Claude Code finds skills in .claude/skills; link it to skills/ once (README setup step)."""
+    link = pod / ".claude" / "skills"
+    if link.exists() or link.is_symlink():
+        return
+    link.parent.mkdir(exist_ok=True)
+    try:
+        link.symlink_to(Path("..") / "skills", target_is_directory=True)
+    except OSError:
+        shutil.copytree(pod / "skills", link)
+
+
+def output_path(agent: str, ticker: str | None, pod: Path, day: dt.date | None = None) -> Path:
+    spec = agent_inputs.SPECS[agent]
+    w = spec.writes.replace("YYYY-MM-DD", (day or dt.date.today()).isoformat())
+    return pod / w if spec.desk else pod / "names" / ticker / w
+
+
+def disallowed(agent: str, ticker: str | None) -> list[str]:
+    """Permission rules for --disallowedTools. Paths are relative to the pod folder (Claude's working dir)."""
+    rules = [f"Edit(./names/*/{p})" for p in YOURS_PER_NAME + ["raw/**"]]
+    rules += [f"Edit(./{p})" for p in YOURS_DESK]
+    rules += [f"Read(./names/*/{p})" for p in NO_READ.get(agent, [])]
+    seen, out = set(), []
+    for r in rules:
+        if r not in seen:
+            seen.add(r)
+            out.append(r)
+    return out
+
+
+def command(agent: str, ticker: str | None, extra: str = "") -> list[str]:
+    prompt = f"/{SKILLS[agent]}" + (f" {ticker}" if ticker else "") + (f" {extra}" if extra else "")
+    return [claude_bin() or "claude", "-p", prompt, "--permission-mode", "acceptEdits",
+            "--allowedTools", "Bash(python3 tools/*)",
+            "--disallowedTools", *disallowed(agent, ticker),
+            "--output-format", "stream-json", "--verbose"]
+
+
+def interactive_command(agent: str, ticker: str | None, pod: Path = POD) -> str:
+    prompt = f"/{SKILLS[agent]}" + (f" {ticker}" if ticker else "")
+    rules = " ".join(shlex.quote(r) for r in disallowed(agent, ticker))
+    return f"cd {shlex.quote(str(pod))} && claude {shlex.quote(prompt)} --disallowedTools {rules}"
+
+
+# ---------- guarding your files ----------
+
+def _yours(pod: Path) -> list[Path]:
+    out = []
+    for d in sorted((pod / "names").glob("*")):
+        if not d.is_dir():
+            continue
+        for p in YOURS_PER_NAME:
+            out += [q for q in d.glob(p) if q.is_file()]
+    out += [pod / p for p in YOURS_DESK if (pod / p).is_file()]
+    return out
+
+
+def snapshot(pod: Path) -> dict[str, bytes]:
+    return {p.relative_to(pod).as_posix(): p.read_bytes() for p in _yours(pod)}
+
+
+def restore(pod: Path, before: dict[str, bytes], quarantine: Path) -> list[str]:
+    """Put your files back exactly as they were. Returns what had changed."""
+    changed = []
+    now = {p.relative_to(pod).as_posix(): p for p in _yours(pod)}
+    for rel, p in now.items():
+        if rel not in before or p.read_bytes() != before[rel]:
+            q = quarantine / rel
+            q.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, q)
+            changed.append(rel + (" (new file, moved out)" if rel not in before else " (changed, put back)"))
+            if rel in before:
+                p.write_bytes(before[rel])
+            else:
+                p.unlink()
+    for rel, data in before.items():
+        if rel not in now:
+            (pod / rel).parent.mkdir(parents=True, exist_ok=True)
+            (pod / rel).write_bytes(data)
+            changed.append(rel + " (deleted, put back)")
+    return changed
+
+
+def raw_state(pod: Path) -> dict[str, str]:
+    out = {}
+    for d in (pod / "names").glob("*/raw"):
+        for p in d.rglob("*"):
+            if p.is_file():
+                out[p.relative_to(pod).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return out
+
+
+# ---------- runs ----------
+
+def runs_dir(pod: Path) -> Path:
+    return pod / "runs"
+
+
+def list_runs(pod: Path, limit: int = 30) -> list[dict]:
+    out = []
+    for p in sorted(runs_dir(pod).glob("*/run.json"), reverse=True)[:limit]:
+        try:
+            out.append(json.loads(p.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def _save(run_dir: Path, rec: dict) -> None:
+    tmp = run_dir / "run.json.tmp"
+    tmp.write_text(json.dumps(rec, indent=2), encoding="utf-8")
+    tmp.replace(run_dir / "run.json")
+
+
+def _readable(event: dict) -> list[str]:
+    """One stream-json event -> short readable lines for log.txt."""
+    out = []
+    t = event.get("type")
+    if t == "assistant":
+        for b in (event.get("message") or {}).get("content", []) or []:
+            if b.get("type") == "text" and b.get("text", "").strip():
+                out.append(b["text"].strip())
+            elif b.get("type") == "tool_use":
+                inp = b.get("input") or {}
+                what = inp.get("command") or inp.get("file_path") or inp.get("description") or ""
+                out.append(f"  [{b.get('name')}] {str(what)[:200]}")
+    elif t == "result":
+        out.append(f"== Claude finished: {event.get('subtype', '')} ==")
+    elif t == "system" and event.get("subtype") == "permission_denied":
+        out.append(f"  [refused by the pod's rules] {json.dumps(event)[:200]}")
+    return out
+
+
+def _lock(pod: Path) -> Path:
+    lock = runs_dir(pod) / ".running"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        age = time.time() - lock.stat().st_mtime
+        if age < TIMEOUT_S + 300:
+            raise Busy(f"another agent is running ({lock.read_text(errors='ignore').strip()}); one at a time")
+        lock.unlink()  # stale lock from a crash
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    os.write(fd, str(os.getpid()).encode())
+    os.close(fd)
+    return lock
+
+
+def running(pod: Path) -> bool:
+    return (runs_dir(pod) / ".running").exists()
+
+
+def gate(agent: str, ticker: str | None, pod: Path = POD) -> tuple[bool, str]:
+    """Gatekeeper answer without building anything (used to grey out buttons)."""
+    agent = agent.upper()
+    if agent not in SKILLS:
+        return False, f"unknown agent {agent}"
+    spec = agent_inputs.SPECS[agent]
+    if spec.desk:
+        return True, "desk agent (no per-name gate)"
+    if not ticker:
+        return False, "pick a name"
+    return agent_inputs.allowed(agent, pod / "names" / ticker, pod)
+
+
+def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None = None,
+          dry_run: bool = False, on_line=None) -> dict:
+    """Gate, run, guard, check. Returns the run record (also saved as runs/<id>/run.json)."""
+    agent = agent.upper()
+    ticker = ticker.upper() if ticker else None
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    rid = f"{stamp}_{agent}" + (f"_{ticker}" if ticker else "")
+    rec = {"id": rid, "agent": agent, "agent_name": agent_inputs.SPECS[agent].name if agent in agent_inputs.SPECS else "",
+           "ticker": ticker or "", "started": dt.datetime.now().isoformat(timespec="seconds"),
+           "status": "", "message": "", "gatekeeper": "", "check": "", "problems": [], "your_files_changed": [],
+           "raw_changed": [], "output": "", "command": "", "exit_code": None, "ended": ""}
+    say = on_line or (lambda s: None)
+
+    def finish(status: str, message: str, run_dir: Path | None = None) -> dict:
+        rec["status"], rec["message"] = status, message
+        rec["ended"] = dt.datetime.now().isoformat(timespec="seconds")
+        if run_dir is not None:
+            _save(run_dir, rec)
+        say(f"{status.upper()}: {message}")
+        return rec
+
+    if agent not in SKILLS:
+        return finish("blocked", f"unknown agent {agent}")
+    spec = agent_inputs.SPECS[agent]
+    name_dir = None if spec.desk else pod / "names" / (ticker or "")
+    if not spec.desk and (not ticker or not name_dir.exists()):
+        return finish("blocked", f"names/{ticker}/ doesn't exist")
+    if agent in INTERACTIVE:
+        return finish("interactive", "this agent is a conversation; open it in Terminal with: "
+                      + interactive_command(agent, ticker, pod))
+
+    # 1. Gatekeeper first, every time.
+    if name_dir is not None:
+        gk = gatekeeper.evaluate(name_dir)
+        step = spec.step
+        rec["gatekeeper"] = (f"{step}: {'ALLOWED' if gk[step][0] else 'BLOCKED'} ({gk[step][1]})" if step
+                             else "no per-name step")
+    ok, msg, bundle = agent_inputs.build(agent, name_dir, pod, as_of)
+    rec["gatekeeper"] = (rec["gatekeeper"] + " | " if rec["gatekeeper"] else "") + msg
+    say(msg)
+    if not ok:
+        return finish("blocked", msg)
+    cmd = command(agent, ticker)
+    rec["command"] = " ".join(shlex.quote(c) for c in cmd)
+    if dry_run:
+        return finish("dry-run", "gate passed; command not run")
+    if not claude_bin():
+        return finish("failed", "Claude Code is not installed or not on PATH. Install it, run `claude` once to "
+                      "sign in with your Pro plan, then try again.")
+
+    try:
+        lock = _lock(pod)
+    except Busy as ex:
+        return finish("busy", str(ex))
+    run_dir = runs_dir(pod) / rid
+    run_dir.mkdir(parents=True, exist_ok=True)
+    rec["status"] = "running"
+    _save(run_dir, rec)
+    try:
+        ensure_skills(pod)
+        before, raw_before = snapshot(pod), raw_state(pod)
+        out_path = output_path(agent, ticker, pod)
+        out_before = out_path.read_bytes() if out_path.exists() else None
+        log = open(run_dir / "log.txt", "w", encoding="utf-8")
+        events = open(run_dir / "events.jsonl", "w", encoding="utf-8")
+        log.write(f"$ {rec['command']}\n\n")
+        log.flush()
+        try:
+            proc = subprocess.Popen(cmd, cwd=pod, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, text=True, bufsize=1)
+            deadline = time.time() + TIMEOUT_S
+            for line in proc.stdout:
+                events.write(line)
+                try:
+                    lines = _readable(json.loads(line))
+                except ValueError:
+                    lines = [line.rstrip()] if line.strip() else []
+                for s in lines:
+                    log.write(s + "\n")
+                    say(s)
+                log.flush()
+                if time.time() > deadline:
+                    proc.terminate()
+                    log.write("== stopped: took longer than the time limit ==\n")
+                    break
+            rec["exit_code"] = proc.wait(timeout=60)
+        finally:
+            log.close()
+            events.close()
+
+        # 4. Guard: your files back as they were; raw must be untouched.
+        rec["your_files_changed"] = restore(pod, before, run_dir / "quarantine")
+        raw_after = raw_state(pod)
+        rec["raw_changed"] = sorted(k for k in set(raw_before) | set(raw_after) if raw_before.get(k) != raw_after.get(k))
+
+        # 5. Check the output.
+        rec["output"] = out_path.relative_to(pod).as_posix()
+        if not out_path.exists() or (out_before is not None and out_path.read_bytes() == out_before):
+            rec["check"] = "NO OUTPUT"
+            rec["problems"] = [f"the agent did not write {rec['output']}"]
+        else:
+            memo = (name_dir / "memo.md") if (agent == "A7" and name_dir) else None
+            probs = check_agent_output.check(agent, out_path, memo=memo if memo and memo.exists() else None, pod=pod)
+            rec["check"] = "PASS" if not probs else "FAIL"
+            rec["problems"] = probs
+        flags = []
+        if rec["your_files_changed"]:
+            flags.append(f"the agent touched {len(rec['your_files_changed'])} of your files; they were put back")
+        if rec["raw_changed"]:
+            flags.append("raw/ changed during the run: run raw_guard verify")
+        if rec["exit_code"] not in (0, None):
+            status = "failed"
+            msg = f"Claude Code stopped with exit code {rec['exit_code']} (see log)"
+        else:
+            status = "finished"
+            msg = f"output check: {rec['check']}"
+        return finish(status, "; ".join([msg] + flags), run_dir)
+    except Exception as ex:  # never leave a run marked as running
+        return finish("failed", f"{ex.__class__.__name__}: {ex}", run_dir)
+    finally:
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("agent")
+    ap.add_argument("ticker", nargs="?")
+    ap.add_argument("--pod", default=str(POD))
+    ap.add_argument("--as-of")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args(argv)
+    rec = start(a.agent, a.ticker, Path(a.pod), dt.date.fromisoformat(a.as_of) if a.as_of else None,
+                a.dry_run, on_line=print)
+    if rec.get("command") and a.dry_run:
+        print(rec["command"])
+    for p in rec.get("problems", []):
+        print(f"  - {p}")
+    for p in rec.get("your_files_changed", []):
+        print(f"  ! {p}")
+    return 0 if rec["status"] in ("finished", "dry-run") and rec.get("check") in ("PASS", "") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
