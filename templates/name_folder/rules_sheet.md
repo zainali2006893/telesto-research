@@ -16,7 +16,7 @@ The system never places, times or suggests a trade. These rules only raise alert
 |---|---|
 | Ticker | TICKER |
 | Status | Watch |
-| Direction | long |
+| Direction | |
 | Style | directional |
 | Pair other leg | |
 | Entry date | |

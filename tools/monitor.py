@@ -271,8 +271,8 @@ def run(pod: Path, as_of: dt.date, warn_days: int = 14) -> tuple[list[Alert], li
     pos_day, held = pos.load_latest(pod, as_of)   # read-only Alpaca import, if you have run it
     for sheet_path in sorted((pod / "names").glob("*/rules_sheet.md")):
         sheet = rs.parse(sheet_path)
-        if sheet.get("status").lower() not in CHECKED:
-            continue
+        if sheet.get("status").lower() not in CHECKED or not sheet.started:
+            continue  # an untouched template is "not started", not a problem
         checked += 1
         prices = load_prices(pod / "data" / "prices" / f"{sheet.ticker}.csv", as_of)
         p = held.get(sheet.ticker.upper())
@@ -288,6 +288,24 @@ def run(pod: Path, as_of: dt.date, warn_days: int = 14) -> tuple[list[Alert], li
         a, g = check_sheet(sheet, prices, metrics, as_of, warn_days)
         alerts += a
         gaps += g
+    # Safety net: a position you hold whose sheet isn't Long/Short yet still gets the house loser lines,
+    # measured from Alpaca's average cost, so real money is never unwatched while the sheet is being written.
+    for t, p in sorted(held.items()):
+        sp = pod / "names" / t / "rules_sheet.md"
+        if sp.exists() and rs.parse(sp).get("status").lower() in ("long", "short"):
+            continue
+        avg = pos._f(p.get("avg_entry_price"))
+        if not avg:
+            continue
+        side = (p.get("side") or "long").lower()
+        stand_in = rs.Sheet(path=sp, status={"ticker": t, "status": side, "direction": side, "entry price": str(avg)})
+        prices = load_prices(pod / "data" / "prices" / f"{t}.csv", as_of)
+        last = pos._f(p.get("current_price"))
+        if last and (not prices or prices[-1][0] < pos_day):
+            prices = prices + [(pos_day, last)]
+        a, _ = check_sheet(stand_in, prices, {}, as_of, warn_days)
+        alerts += [x for x in a if x.kind in ("REVIEW", "EXIT LINE", "KILL")]
+        checked += 1
     if held:
         alerts += [Alert(t, k, m) for t, k, m in pos.check(pod, as_of)[1]]
     alerts.sort(key=lambda x: (ORDER.index(x.kind), x.ticker))
