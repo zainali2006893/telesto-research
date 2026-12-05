@@ -2,6 +2,8 @@
 
 Builds names/TICKER/packet/ with:
     packet.md                   the summary (below)
+    guidance_check.md (+ csvs)  the guidance ledger from tools/guidance.py (built today only)
+    short_panel.md              the short-side panel from tools/short_panel.py
     transcripts/<call>.csv      every transcript split into turns (prepared vs Q&A, by speaker)
     risk_factor_diff.md         what changed in risk factors between the two latest 10-Q/10-K filings
 
@@ -29,9 +31,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import earnings  # noqa: E402
 import filing_diff  # noqa: E402
 import gatekeeper  # noqa: E402
+import guidance  # noqa: E402
 import monitor  # noqa: E402
 import rules_sheet as rs  # noqa: E402
 import sector_pack  # noqa: E402
+import short_panel  # noqa: E402
 import transcript as tr  # noqa: E402
 from rawtext import UnreadableFile, raw_files, read_text  # noqa: E402
 
@@ -129,6 +133,13 @@ def build(name_dir: str | Path, pod: Path | None = None, as_of: dt.date | None =
     # Guidance and earnings cards
     for g in sorted(d.glob("guidance*.csv")):
         L += earnings.guidance(g).replace("# Guidance accuracy", "## Guidance accuracy").splitlines() + [""]
+    if as_of >= dt.date.today():  # the ledger reads everything on file, so only for a packet built today
+        check = guidance.build(d, pod)
+        L += ["## Guidance ledger (press releases + SEC XBRL)", ""]
+        L += [x for x in check.splitlines()[4:] if x.startswith("- ")][:3]
+        L += ["", "Full ledger, draft rows and the cite-or-drop check: packet/guidance_check.md", ""]
+    (out_dir / "short_panel.md").write_text(short_panel.render(d, pod, as_of), encoding="utf-8")
+    L += ["Short-side panel (short interest, insider selling, lock-ups, red flags): packet/short_panel.md", ""]
     for card in sorted((d / "earnings_cards").glob("*.md")) if (d / "earnings_cards").exists() else []:
         if card.stem.endswith("_score"):
             continue

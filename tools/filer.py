@@ -3,7 +3,7 @@
 No AI. It reads the file name and the start of the file and applies fixed rules:
     ticker  a ticker or company name from watchlist.csv (must match exactly one name)
     source  SEC, TRANSCRIPT, BBG (Bloomberg), CIQ (Capital IQ), RELEASE, XLOG
-    type    e.g. 10Q, 10K, 8K, S1, FORM4, 13F, EE, ANR, HDS, OMON, SPLC, SI, CALL, LETTER, SLIDES
+    type    e.g. 10Q, 10K, 8K, EX99 (press release), S1, FORM4, FORM144, 424B, 13G, EE, ANR, HDS, OMON, SPLC, SI, CALL, LETTER, SLIDES
     period  e.g. 2026Q3 or FY2026 from the name, or the SEC "period ended" date (2026-09-30)
 
 It then moves the file to  names/TICKER/raw/<today>/TICKER_SOURCE_TYPE[_PERIOD]__<original name>
@@ -33,8 +33,12 @@ from rawtext import UnreadableFile, read_text  # noqa: E402
 POD = Path(__file__).resolve().parent.parent
 SNIFF_CHARS = 5000
 
-SEC_FORMS = [("10-Q", "10Q"), ("10-K", "10K"), ("8-K", "8K"), ("S-1", "S1"), ("20-F", "20F"),
-             ("6-K", "6K"), ("DEF 14A", "PROXY"), ("13F", "13F"), ("SC 13D", "13D"), ("SC 13G", "13G")]
+# Order matters: the first match wins ("EX-99" before "8-K", so a press-release exhibit is labelled EX99;
+# "NT 10-Q" before "10-Q", so a late-filing notice isn't taken for the report itself).
+SEC_FORMS = [("EX-99", "EX99"), ("NT 10-Q", "NT10Q"), ("NT 10-K", "NT10K"),
+             ("10-Q", "10Q"), ("10-K", "10K"), ("8-K", "8K"), ("S-1", "S1"), ("S-8", "S8"), ("20-F", "20F"),
+             ("6-K", "6K"), ("DEF 14A", "PROXY"), ("13F", "13F"), ("SC 13D", "13D"), ("SC 13G", "13G"),
+             ("SCHEDULE 13D", "13D"), ("SCHEDULE 13G", "13G")]
 BBG_CODES = ["EE", "ANR", "HDS", "OMON", "SPLC", "SI", "FA", "DES", "RV", "WACC"]
 
 
@@ -116,6 +120,10 @@ def _from_name(fname: str) -> tuple[str, str] | None:
             return "SEC", code
     if "FORM4" in codes:
         return "SEC", "FORM4"
+    if "FORM144" in codes:
+        return "SEC", "FORM144"
+    if any(re.fullmatch(r"424B\d", c) for c in codes):
+        return "SEC", "424B"
     for word, code in [("shareholder letter", "LETTER"), ("letter to shareholders", "LETTER"),
                        ("presentation", "SLIDES"), ("slides", "SLIDES"), ("press release", "PR")]:
         if word in lname:
@@ -126,7 +134,7 @@ def _from_name(fname: str) -> tuple[str, str] | None:
 def _from_text(head: str) -> tuple[str, str] | None:
     lhead = head.lower()
     hits = []  # (position in text, source, type): the earliest mention wins
-    for form, code in SEC_FORMS + [("4", "FORM4")]:
+    for form, code in SEC_FORMS + [("4", "FORM4"), ("144", "FORM144")]:
         m = re.search(r"\bform\s+" + re.escape(form.lower()) + r"(?![a-z0-9-])", lhead)
         if m:
             hits.append((m.start(), "SEC", code))

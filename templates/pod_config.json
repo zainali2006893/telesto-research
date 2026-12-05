@@ -10,11 +10,18 @@
     "20-F",
     "6-K",
     "SC 13D",
-    "SC 13G"
+    "SC 13G",
+    "144",
+    "S-8",
+    "424B",
+    "NT 10-Q",
+    "NT 10-K",
+    "DEF 14A"
   ],
   "fred_series": [
     "DGS10",
     "DGS2",
+    "DGS3MO",
     "T10Y2Y",
     "BAMLH0A0HYM2",
     "BAMLC0A0CM",
@@ -40,5 +47,6 @@
     "ret_12m": "ret_12m",
     "ret_1m": "ret_1m"
   },
-  "_screen_note": "Right-hand side: the column names in YOUR export. Left-hand side: don't change."
+  "_screen_note": "Right-hand side: the column names in YOUR export. Left-hand side: don't change.",
+  "_sec_forms_note": "Amendments (/A) and the new 'SCHEDULE 13G' spelling are matched automatically. Forms built into tools/collector.py are always collected, even if this list is older."
 }

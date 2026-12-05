@@ -30,10 +30,13 @@ sub-scores out of 10 (guidance, candour, capital allocation), each with its reas
 ## Inputs (only these)
 
     python3 tools/agent_inputs.py A4 names/<TICKER>
-    -> names/<TICKER>/agents/inputs/A4.md   (transcripts, filings, guidance.csv, packet/transcripts/*.csv)
+    -> names/<TICKER>/agents/inputs/A4.md   (transcripts, filings and press releases, guidance.csv,
+       packet/guidance_check.md + guidance_draft.csv + actuals_xbrl.csv, packet/transcripts/*.csv)
 
 Mechanical helpers to run first:
-`python3 tools/earnings.py guidance names/<TICKER>/guidance.csv` (hits and misses) and
+`python3 tools/guidance.py names/<TICKER>` (the guidance ledger: management's exact guidance words from
+each press release, SEC-reported actuals, and the cite-or-drop check of guidance.csv; rebuild the bundle
+after it), `python3 tools/earnings.py guidance names/<TICKER>/guidance.csv` (hits and misses) and
 `python3 tools/transcript.py compare OLD NEW --terms names/<TICKER>/kpi_terms.txt` (KPIs that appeared
 or vanished). Paste their tables; do not recompute them by hand.
 
@@ -56,6 +59,9 @@ or vanished). Paste their tables; do not recompute them by hand.
 ## Evaluation rules: be strict
 
 - A flag without a verbatim quote is deleted. Cite or drop.
+- Score guidance only from guidance.csv rows that pass guidance.py's check. Draft rows are leads, not
+  facts. Adjusted ("non-GAAP", "core") guidance is scored against the next release's own adjusted
+  figure, never against a GAAP number; say which basis each score uses.
 - Score from the record, not the tone. Confident language is not credibility; hitting guidance is.
 - One quarter's miss is a data point; a pattern needs 3 or more quarters. Say which it is.
 - Separate the three scores. A great capital allocator who dodges questions gets two different scores.
