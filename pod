@@ -5,5 +5,7 @@
 #   ./pod status CBRS    where CBRS stands
 #   ./pod agent A2 CBRS  run one agent (gate first, your files guarded, output checked)
 #   ./pod file           file inbox/ into raw/
+#   ./pod setup alpaca   one-time: save your Alpaca keys (read-only use) in .env, which git ignores
+#   ./pod refresh        prices, positions and implied moves from Alpaca
 # Research only. Nothing here places, times, sizes or suggests a trade.
 cd "$(dirname "$0")" && exec python3 tools/pod_cli.py "$@"

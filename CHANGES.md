@@ -2,6 +2,14 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Alpaca as the data source (2026-12-05)
+- **One-time setup:** `./pod setup alpaca` saves your keys in `.env`, which only you can read and git ignores. Agents can't read it.
+- **Prices come from Alpaca:** daily closes for your names, holdings, SPY and QQQ, plus today's latest price. This happens when the app opens, every 15 minutes while it's open, with the Refresh now button on Today, in `./pod refresh`, and in daily.sh. The Monitor's loser lines, charts, book risk, beta and correlation now use today's price.
+- **Positions refresh automatically** from the account you chose (paper or live). Read-only, as before.
+- **Implied move filled in for you:** for prints in the next 21 days, the earnings playbook shows the options-implied move from Alpaca's free options feed (approximate). A number you type on the card always wins.
+- **Still read-only:** every request goes through one door that allows only price, quote and option reads, plus your account and positions. Tests check that no order code exists.
+- Not tried against live Alpaca yet (this machine has no keys). The first `./pod refresh` will show what worked.
+
 ## Base functionality pass (2026-12-05)
 - **Blank templates are "not started", not problems.** A rules sheet you haven't filled in yet no longer raises SHEET PROBLEM alerts. The Idea board says "Not started", and the name page shows one calm line instead of empty tables.
 - **No fake "long".** The board only shows a direction once you've started the sheet. New sheets start with Direction blank. Old ones that say "long" from the template are treated as blank until you fill in something real (entry, size, target, a rule, or Status Long/Short).

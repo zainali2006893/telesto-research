@@ -106,6 +106,9 @@ def main(argv=None) -> int:
     a_ag.add_argument("ticker", nargs="?")
     sub.add_parser("file", help="file inbox/ into raw/")
     sub.add_parser("daily", help="run daily.sh")
+    a_set = sub.add_parser("setup", help="one-time setup: ./pod setup alpaca")
+    a_set.add_argument("what", choices=["alpaca"])
+    sub.add_parser("refresh", help="prices, latest quotes, positions and implied moves from Alpaca (read-only)")
     a = ap.parse_args(argv)
     pod = Path(a.pod)
     if a.cmd is None:  # plain ./pod, or a double-click in Finder: start the app
@@ -134,6 +137,17 @@ def main(argv=None) -> int:
         for orig, why in rejected:
             print(f"  left in inbox: {orig}: {why}")
         return 1 if rejected else 0
+    if a.cmd == "setup":
+        import alpaca_keys
+        return alpaca_keys.setup(pod)
+    if a.cmd == "refresh":
+        import market
+        r = market.refresh(pod)
+        for line in r["steps"]:
+            print("ok    " + line)
+        for line in r["problems"]:
+            print("note  " + line)
+        return 0 if r["linked"] and not r["problems"] else 1
     if a.cmd == "daily":
         return subprocess.call(["bash", str(pod / "daily.sh")])
     return 1

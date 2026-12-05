@@ -103,6 +103,7 @@ def disallowed(agent: str, ticker: str | None) -> list[str]:
     rules = [f"Edit(./names/*/{p})" for p in YOURS_PER_NAME + ["raw/**"]]
     rules += [f"Edit(./{p})" for p in YOURS_DESK]
     rules += [f"Read(./names/*/{p})" for p in NO_READ.get(agent, [])]
+    rules += ["Read(./.env)", "Edit(./.env)", "Read(./data/positions/**)"]  # keys and your account: never for agents
     seen, out = set(), []
     for r in rules:
         if r not in seen:

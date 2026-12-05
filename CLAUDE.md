@@ -59,6 +59,7 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 - `tools/sector_pack.py list|show TICKER|check`: which sector briefing a name gets; check a new pack
 - `tools/trackers.py run|digest|import-trends|add|add-mark|marks`: free alternative data (Wikipedia views, Google Trends imports, job postings, Hugging Face downloads, OpenRouter prices and token share, GPU rental prices, Polymarket, Kalshi, Form D, private company marks). Rules can use them as metric `tracker:<series>`.
 - `tools/dashboard.py [--as-of DATE] [--demo]`: one read-only HTML page of the whole pod (idea board, name pages, bear panels, Monitor, calls, positions, desk, skill evals). No buttons or forms, ever.
+- `./pod refresh` / `tools/market.py refresh`: Alpaca is the market data source (read-only): daily closes (SIP, IEX fallback), latest prices (IEX), positions, and options-implied moves (free indicative feed) for prints in the next 21 days. Every request goes through `market.get_json`, which allows only the read paths in READ_PATHS. The app runs it on open and every 15 minutes; daily.sh runs it too. Alpaca has no filings, transcripts or fundamentals.
 - `tools/positions.py import|show`: READ-ONLY copy of Alpaca positions (GET /v2/account and /v2/positions only) into data/positions/; the Monitor uses it for entry prices, NO RULES SHEET and OVER SIZE alerts. Never add any other endpoint.
 - `tools/skill_eval.py list|prepare|grade|grade-all|mistake`: regression tests for the agent skills on FAKE cases in evals/cases/
 - `tools/exhibits.py names/TICKER`: lays out a Substack draft (charts from metrics.csv and prices, Zain's memo text copied verbatim, placeholders for his words); licensed data is left out
@@ -73,7 +74,7 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 - Every new line in a skill's "Mistakes we've made" gets a check: `python3 tools/skill_eval.py mistake <case> --type ... --why "<date>: <what went wrong>"`.
 
 ## Secrets
-- Alpaca keys live only in environment variables. Never write keys into files in this folder. Same for the free OpenRouter (OPENROUTER_API_KEY) and Vast.ai (VAST_API_KEY) keys.
+- Alpaca keys live in `.env` (written by `./pod setup alpaca`, chmod 600, gitignored) or in environment variables. Never commit them, print them, or put them anywhere else; agents may not read `.env` (agent_runner denies it). The free OpenRouter (OPENROUTER_API_KEY) and Vast.ai (VAST_API_KEY) keys stay in environment variables.
 - `pod_config.json` holds Zain's SEC contact; don't publish it.
 - `data/positions/` is Zain's own account data: private, never published, never put in a public repo.
 
