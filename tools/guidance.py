@@ -376,6 +376,13 @@ def _write_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
         w.writerows(rows)
 
 
+def _no_facts_hint(pod: Path) -> str:
+    import collector
+    if not collector.sec_contact(collector.load_config(pod)):
+        return " (none yet: the SEC contact isn't set. Run ./pod setup sec, then bash daily.sh)"
+    return " (none yet: run `python3 tools/collector.py xbrl`; foreign filers on 6-K/20-F have few)"
+
+
 def build(name_dir: Path, pod: Path = POD) -> str:
     """Writes the four packet files and returns the check report (markdown)."""
     ticker = name_dir.name.upper()
@@ -391,8 +398,9 @@ def build(name_dir: Path, pod: Path = POD) -> str:
     L = [f"# Guidance ledger: {ticker}", "",
          f"Built {dt.date.today().isoformat()} by tools/guidance.py (no AI). Drafts are guesses read from the words: check each row.", "",
          f"- XBRL actuals: {len(acts)} rows" + (f" from {facts.relative_to(pod).as_posix() if facts.is_relative_to(pod) else facts.name}"
-                                                if facts else " (none: run `python3 tools/collector.py xbrl`; foreign filers on 6-K/20-F have few)"),
-         f"- Press releases read: {len(press_releases(name_dir))}; guidance lines found: {len(found)}",
+                                                if facts else _no_facts_hint(pod)),
+         f"- Press releases read: {len(press_releases(name_dir))}; guidance lines found: {len(found)}"
+         + ("" if press_releases(name_dir) else " (fetch ~8 quarters once: python3 tools/collector.py sec --days 800 --forms 8-K,6-K,10-Q,10-K,20-F, then ./pod file)"),
          f"- Draft rows with a GAAP actual filled in: {sum(1 for r in rows if r['actual'])}; "
          f"adjusted rows pending: {sum(1 for r in rows if r['basis'] == 'adjusted')}", ""]
     if (name_dir / "guidance.csv").exists():

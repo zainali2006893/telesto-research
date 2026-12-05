@@ -39,7 +39,7 @@ def fake_sec(calls):
 
 
 def test_sec_saves_new_wanted_filings_once(pod):
-    cfg = {**collector.DEFAULTS, "sec_user_agent": "Test Person test@example.com"}
+    cfg = {**collector.DEFAULTS, "sec_user_agent": "Fake Tester fake.tester@fakemail.test"}
     calls = []
     saved = collector.sec_filings(pod, cfg, get=fake_sec(calls), days=120, today=TODAY, pause=0)
     assert len(saved) == 1  # proxy form not wanted; 10-K too old

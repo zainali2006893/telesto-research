@@ -2,6 +2,12 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## First live run fixes (2026-12-05)
+- **`./pod setup sec`**: a one-time question for your name and email, which the SEC requires on every request. It's saved in pod_config.json, which git ignores. Until it's set, `daily.sh` prints one clear banner and skips the SEC steps instead of failing quietly. The template's placeholder email no longer counts as set.
+- **FRED is more patient.** Each series gets 3 tries (waiting 3s, then 6s). A series that still fails keeps its last saved copy, and the other series still update.
+- **History in one go**: `python3 tools/collector.py sec --days 800 --forms 8-K,6-K,10-Q,10-K,20-F` fetches about 8 quarters of results and press releases for the guidance ledger, without pulling years of insider forms.
+- The guidance ledger now tells you which of these steps is missing.
+
 ## Portfolio page, quieter Today, X accounts (2026-12-05)
 - **Portfolio page** (the old Positions tab): account value, today's change, return since the account opened, open P/L, cash and how much is invested. It has a chart of your book against SPY and QQQ over the same days, where money you add or take out doesn't count as return. Below that is every position with P/L and its review/exit prices, and the book shape (themes, beta, pairs that move together), moved here from Today.
 - Today's header shows the book's move today; click it to open Portfolio.
