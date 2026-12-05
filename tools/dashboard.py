@@ -50,7 +50,7 @@ POD = Path(__file__).resolve().parent.parent
 STATUSES = ["Radar", "Watch", "Long", "Short", "Avoid", "Closed"]
 STATUS_COLOR = {"Radar": "#A39CBD", "Watch": "#C4A8FF", "Long": "#93A6FF", "Short": "#F5B454",
                 "Avoid": "#A39CBD", "Closed": "#A39CBD"}
-ALERT_TONE = {"EXIT LINE": "crit", "KILL": "crit", "NO RULES SHEET": "crit", "OVER SIZE": "warn",
+ALERT_TONE = {"EXIT LINE": "crit", "KILL": "crit", "NO RULES SHEET": "warn", "OVER SIZE": "warn",
               "AVERAGED DOWN": "crit", "REVIEW": "warn", "STATUS CHECK": "warn", "ENTRY CHECK": "info",
               "TRADE SPENT": "warn", "SIGNPOST MISSED": "warn", "WATCH EXPIRED": "warn",
               "INVESTMENT CHECK": "good", "UPGRADE": "good", "TARGET": "good", "DEADLINE SOON": "info",
@@ -106,16 +106,23 @@ def dated_files(folder: Path, as_of: dt.date, pattern: str = "*.md") -> list[tup
 
 
 def one_liner(thesis_text: str) -> str:
-    """The first line of your own words under 'The call in one sentence' (shown as you wrote it)."""
+    """The first line of your own words under 'The call in one sentence' (shown as you wrote it).
+    Empty while that section is still blank: never a heading, a bare list number or a template line."""
     text = re.sub(r"(?s)<!--.*?-->", "", thesis_text)
-    m = re.search(r"(?im)^#+\s*the call in one sentence\s*$\n+(.+)", text)
-    if m:
-        return m.group(1).strip()
-    for line in text.splitlines():
-        s = line.strip()
-        if s and not s.startswith("#") and not s.lower().startswith("date"):
-            return s
-    return ""
+
+    def words(lines) -> str:
+        for line in lines:
+            s = line.strip()
+            if s.startswith("#"):
+                return ""
+            if s and not re.fullmatch(r"(\d+[.)]|[-*])\s*", s) and not re.match(r"(?i)date\s*:", s):
+                return re.sub(r"^(\d+[.)]|[-*])\s+", "", s)
+        return ""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if re.match(r"(?i)^#+\s*the call in one sentence\s*$", line.strip()):
+            return words(lines[i + 1:])
+    return words(l for l in lines if not l.strip().startswith("#"))
 
 
 # ---------- tiny markdown to HTML (headings, tables, lists, paragraphs, bold, code) ----------
@@ -295,7 +302,7 @@ def gather(pod: Path, as_of: dt.date) -> dict:
             "call": call, "prices": prices, "lines": lines, "rules": rules, "gate": gate,
             "alerts": [a for a in alerts if a.ticker.upper() == t],
             "bear": bear_points(read(d / "agents" / "bear_panel.md")),
-            "agents": sorted(p.name for p in (d / "agents").glob("*.md")) if (d / "agents").exists() else [],
+            "agents": sorted(p.name for p in (d / "agents").glob("*.md") if p.name != "README.md") if (d / "agents").exists() else [],
             "cards": sorted((d / "earnings_cards").glob("*.md")) if (d / "earnings_cards").exists() else [],
             "check_reports": dated_files(d / "check_reports", as_of),
             "metrics": metrics,
@@ -418,10 +425,12 @@ def render_board(g: dict) -> str:
         for n in group:
             conf = n["call"].get("confidence_pct", "") if n["call"] else ""
             conf = f'<span class="mono small">{e(conf)}%</span>' if conf else ""
-            direction = n["sheet"].get("direction") if n["sheet"] else ""
+            started = bool(n["sheet"]) and n["sheet"].started
+            direction = n["sheet"].get("direction") if started else ""
             worst = sorted(n["alerts"], key=lambda a: monitor.ORDER.index(a.kind))
+            quiet = "All rules quiet" if started else "Not started"
             note = (f'<div class="small {ALERT_TONE.get(worst[0].kind, "info")}" style="font-weight:600;margin-top:6px">'
-                    f'{len(worst)} alert(s): {e(worst[0].kind)}</div>') if worst else '<div class="small muted" style="margin-top:6px">All rules quiet</div>'
+                    f'{len(worst)} alert(s): {e(worst[0].kind)}</div>') if worst else f'<div class="small muted" style="margin-top:6px">{quiet}</div>'
             out.append(f'<a class="card" href="#name-{e(n["ticker"])}"><div class="row"><b>{e(n["ticker"])}</b>{conf}</div>'
                        f'<div class="small muted">{e(direction)}</div>'
                        f'<div class="small" style="margin-top:4px">{e(n["thesis"][:160])}</div>{note}</a>')
@@ -461,13 +470,16 @@ def render_name(n: dict, as_of: dt.date, extra: str = "") -> str:
                    + f': <b>{move:+.1f}%</b> from entry. '
                    f'Drawdown is measured from entry, never from the high.</p>')
     out.append("</div><div>")
-    if sheet:
+    if sheet and not sheet.started:
+        out.append(f"<h3>Rules sheet</h3><p class='muted'>Not started. When you're ready, fill in names/{e(t)}/rules_sheet.md: "
+                   "status, direction, entry and your rules. Until then nothing here raises alerts.</p>")
+    elif sheet:
         keep = ["direction", "style", "pair other leg", "entry date", "entry price", "position size (% of book)",
                 "target price", "horizon", "main catalyst date", "linked call_id"]
         trs = "".join(f"<tr><td>{e(k.capitalize())}</td><td>{e(sheet.get(k))}</td></tr>" for k in keep if sheet.get(k))
         out.append(f"<h3>Rules sheet: status</h3><table><tbody>{trs}</tbody></table>")
     out.append("</div></div>")
-    if n["rules"]:
+    if n["rules"] and sheet and sheet.started:
         out.append("<h3>Rules, with the latest value</h3><div class='scroll'><table><thead><tr><th>Type</th><th>Rule</th>"
                    "<th>Deadline</th><th>Latest</th><th>Fired?</th></tr></thead><tbody>")
         for r in n["rules"]:

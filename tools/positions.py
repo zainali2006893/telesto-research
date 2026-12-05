@@ -142,7 +142,7 @@ def check(pod: Path, as_of: dt.date) -> tuple[dt.date | None, list[tuple[str, st
                "current": _f(pos.get("current_price")), "status": "", "sheet_entry": None, "lines": None}
         if not sheet_path.exists():
             findings.append((t, "NO RULES SHEET", f"you hold {t} ({side}) in Alpaca but there is no names/{t}/rules_sheet.md, "
-                             "so nothing checks its loser lines. Start one with tools/new_name.py"))
+                             "so the Monitor checks only the house loser lines from Alpaca's average cost. Start one with tools/new_name.py"))
             if avg:
                 row["lines"] = {"review_pct": REVIEW_LINE, "exit_pct": EXIT_LINE,
                                 "review_price": avg * (1 + (1 if short else -1) * REVIEW_LINE / 100),
@@ -153,8 +153,9 @@ def check(pod: Path, as_of: dt.date) -> tuple[dt.date | None, list[tuple[str, st
         status = sheet.get("status").lower()
         row["status"] = sheet.get("status")
         if status not in ("long", "short"):
-            findings.append((t, "NO RULES SHEET", f"you hold {t} in Alpaca but its rules sheet says '{sheet.get('status') or 'no status'}', "
-                             "so the Monitor doesn't apply the loser lines. Set Status to Long or Short"))
+            findings.append((t, "NO RULES SHEET", f"you hold {t} in Alpaca but its rules sheet says '{sheet.get('status') or 'no status'}'. "
+                             "Until you set Status to Long or Short, the Monitor checks only the house loser lines "
+                             f"({REVIEW_LINE:g}% review, {EXIT_LINE:g}% exit) from Alpaca's average cost"))
         elif (status == "short") != short:
             findings.append((t, "STATUS CHECK", f"the rules sheet says {status} but Alpaca shows a {side} position"))
         max_size = sheet.risk_number("max size", MAX_SIZE)

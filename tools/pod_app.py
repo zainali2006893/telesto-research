@@ -463,8 +463,11 @@ def drill_card(pod: Path, as_of: dt.date) -> str:
     q = drills.next_question(pod, dt.date.today())
     out = ["<h2>Calibration drill</h2><div class='card drill'>"]
     if q is None:
-        out.append("<p class='muted'>Done for today (or nothing to ask yet: drills come from price history at least "
-                   "60 days old, and from data/drills/bank.csv).</p>")
+        if s.get("today", 0) >= drills.PER_DAY:
+            out.append(f"<p class='muted'>Done for today ({drills.PER_DAY} answered). Back tomorrow.</p>")
+        else:
+            out.append("<p class='muted'>Nothing to ask yet. Questions come from price history at least 60 days old "
+                       "(the Collector fetches it) and from data/drills/bank.csv (<code>python3 tools/drills.py fetch</code>).</p>")
     else:
         out.append(f"<p><b>{e(q['question'])}</b></p><p class='small muted'>{e(q.get('context', ''))}</p>"
                    "<p>Chance it happened: <input class='txt' id='drill_pct' size='4' inputmode='numeric' placeholder='%'> % "

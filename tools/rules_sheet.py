@@ -50,6 +50,11 @@ class Rule:
         return f"{self.type}: {self.metric_text} {self.comparison} {self.value_text} {when}"
 
 
+# Direction is left out on purpose: older templates pre-filled it with "long".
+STARTED_FIELDS = ("entry date", "entry price", "position size (% of book)", "target price",
+                  "main catalyst date", "linked call_id", "pair other leg")
+
+
 @dataclass
 class Sheet:
     path: Path
@@ -76,6 +81,18 @@ class Sheet:
 
     def entry_date(self) -> dt.date | None:
         return self.date("entry date")
+
+    @property
+    def started(self) -> bool:
+        """False while the sheet is still the untouched template: status Watch (or blank), no own rules,
+        nothing filled in. An unstarted sheet is 'not started', not a problem."""
+        if self.get("status").lower() not in ("", "watch", "radar"):
+            return True
+        if any(self.get(k) for k in STARTED_FIELDS):
+            return True
+        if self.problems:
+            return True  # a half-written rule means you've started
+        return any(r.metric != "drawdown from entry" for r in self.rules)
 
     def risk_number(self, prefix: str, default: float | None = None) -> float | None:
         """First Risk line item whose name starts with prefix, e.g. 'review line' -> 15.0."""
