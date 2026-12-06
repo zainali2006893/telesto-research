@@ -190,6 +190,10 @@ Assumption tested: does the FAKE thesis assume margins hold?
 Strength: weak
 Status: hypothesis
 Test: FAKE test.
+Reasoning:
+1. FAKE step one.
+2. FAKE step two.
+3. FAKE weakest link.
 """
     links.write_text(good)
     assert cao.check("A9", links, pod=pod) == []
@@ -199,6 +203,8 @@ Test: FAKE test.
     assert any("Signal must carry its tag" in p for p in cao.check("A9", links, pod=pod))
     links.write_text(good.replace("Horizon: next FAKE print.\n", ""))
     assert any("Horizon" in p for p in cao.check("A9", links, pod=pod))
+    links.write_text(good.split("Reasoning:")[0])
+    assert any("Reasoning" in p for p in cao.check("A9", links, pod=pod))
 
 
 def test_checker_never_leaves_names_folder(pod):

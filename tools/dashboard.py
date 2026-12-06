@@ -254,7 +254,13 @@ def bear_points(text: str) -> list[dict]:
         body = m.group(2)
         field = lambda n: (re.search(rf"(?im)^\**{n}\**\s*:\s*(.*)$", body) or [None, ""])[1].strip()  # noqa: E731
         reb = field("Rebuttal")
+        steps = []
+        rm = re.search(r"(?ims)^\**reasoning\**\s*:\s*\n(.*?)(?=^\s*\**[A-Z][A-Za-z ]+\**\s*:|\Z)", body)
+        if rm:
+            steps = [re.sub(r"^\s*\d{1,2}[.)]\s+", "", x).strip() for x in re.split(r"(?m)^(?=\s*\d{1,2}[.)]\s)", rm.group(1))
+                     if x.strip()]
         out.append({"persona": m.group(1).strip(), "argument": field("Argument"), "probability": field("Probability"),
+                    "reasoning": [" ".join(x.split()) for x in steps],
                     "test": field("Falsification test"), "rebuttal": reb,
                     "rebutted": len(re.sub(r"\(you write this\)", "", reb, flags=re.I).split()) >= 5})
     return out
@@ -410,8 +416,32 @@ window.addEventListener('hashchange',show);document.addEventListener('DOMContent
 """
 
 
+# What each alert means, in plain words (hover text on the label).
+ALERT_MEANING = {
+    "EXIT LINE": "Down 20% from your entry: the hard exit line in your loss rule.",
+    "KILL": "One of your kill rules fired: the thesis broke on a test you set yourself.",
+    "NO RULES SHEET": "You hold this name but its rules sheet isn't filled in, so nothing can be checked.",
+    "OVER SIZE": "The position is above the 10% of the book limit.",
+    "AVERAGED DOWN": "You added at a lower price without a written re-underwrite dated before the add.",
+    "REVIEW": "Down 10% from your entry: re-read the memo and write a re-underwrite, or close it.",
+    "STATUS CHECK": "The status in your rules sheet doesn't match what you hold in Alpaca.",
+    "ENTRY CHECK": "Your Alpaca average cost is more than 2% away from the entry in your rules sheet.",
+    "TRADE SPENT": "The main catalyst has passed: decide whether it ends or becomes a 12-month investment.",
+    "SIGNPOST MISSED": "A signpost you expected by a date didn't happen.",
+    "WATCH EXPIRED": "This has sat on Watch past its date without a decision.",
+    "INVESTMENT CHECK": "The catalyst passed and it's working: rewrite the thesis for 12 months.",
+    "UPGRADE": "An upgrade trigger you set has been met.",
+    "TARGET": "The price reached your target.",
+    "DEADLINE SOON": "A rule's deadline is coming up soon.",
+    "SIGNPOST HIT": "A signpost you were watching for happened.",
+    "RULE EXPIRED": "A rule's deadline passed without it firing; update or remove it.",
+    "SHEET PROBLEM": "A rule in the sheet is too vague to check (it needs metric, comparison, value, deadline).",
+}
+
+
 def pill(kind: str) -> str:
-    return f'<span class="pill {ALERT_TONE.get(kind, "info")}">{e(kind)}</span>'
+    return (f'<span class="pill {ALERT_TONE.get(kind, "info")}" title="{e(ALERT_MEANING.get(kind, ""))}">'
+            f'{e(kind)}</span>')
 
 
 def tile(k: str, v: str, tone: str = "") -> str:
@@ -462,7 +492,11 @@ def render_board(g: dict) -> str:
     return "".join(out)
 
 
-def render_name(n: dict, as_of: dt.date, extra: str = "") -> str:
+def render_name(n: dict, as_of: dt.date, extra: str = "", app_parts: dict | None = None) -> str:
+    """app_parts (the app only): {"top", "work", "bottom"} HTML placed in workflow order, with a plain line
+    under each heading. The static dashboard passes none and looks as before."""
+    ap = app_parts or {}
+    why = (lambda txt: f"<p class='purpose'>{txt}</p>") if app_parts else (lambda txt: "")
     t, sheet = n["ticker"], n["sheet"]
     tags = ('<span class="pill">held</span> ' if n.get("held") else "") + \
         ('<span class="pill warn">pre-system</span>' if n.get("legacy") else "")
@@ -474,8 +508,12 @@ def render_name(n: dict, as_of: dt.date, extra: str = "") -> str:
         out.append(f"<p class='warn small'><b>Thesis drift.</b> {e(dr)}</p>")
     if extra:
         out.append(extra)
+    out.append(ap.get("top", ""))
+    if app_parts:
+        out.append("<h2>How it's doing</h2>" + why("The price against your entry and loss lines, and each of your rules "
+                                                   "with the latest number. Checked every day."))
     if n["alerts"]:
-        out.append("<h3>Monitor alerts today</h3><ul>" + "".join(f"<li>{pill(a.kind)} {e(a.message)}</li>" for a in n["alerts"]) + "</ul>")
+        out.append("<h3>Alerts today</h3><ul>" + "".join(f"<li>{pill(a.kind)} {e(a.message)}</li>" for a in n["alerts"]) + "</ul>")
     out.append('<div class="grid2"><div>')
     out.append("<h3>Price, with your lines</h3>" + price_chart(n["prices"], n["lines"]))
     if n["prices"] and n["lines"].get("Entry"):
@@ -511,14 +549,20 @@ def render_name(n: dict, as_of: dt.date, extra: str = "") -> str:
         out.append("</tbody></table></div>")
     if sheet and sheet.problems:
         out.append("<p class='warn small'>Rules too vague to check: " + e("; ".join(sheet.problems)) + "</p>")
-    out.append(f"<details id='gk-{e(t)}'><summary><b>Gatekeeper: which steps may start</b></summary><table><thead><tr><th>Step</th><th>Allowed</th><th>Why</th></tr></thead><tbody>")
-    for step in gatekeeper.STEPS:
-        if step in n["gate"]:
-            ok, why = n["gate"][step]
-            out.append(f"<tr><td>{e(step)}</td><td class='{'good' if ok else 'warn'}'>{'yes' if ok else 'BLOCKED'}</td><td>{e(why)}</td></tr>")
-    out.append("</tbody></table></details>")
+    if app_parts:   # the app shows the same thing as "The 12 steps", in plainer words
+        out.append(ap.get("work", ""))
+    else:
+        out.append(f"<details id='gk-{e(t)}'><summary><b>Gatekeeper: which steps may start</b></summary><table><thead><tr><th>Step</th><th>Allowed</th><th>Why</th></tr></thead><tbody>")
+        for step in gatekeeper.STEPS:
+            if step in n["gate"]:
+                ok, reason = n["gate"][step]
+                out.append(f"<tr><td>{e(step)}</td><td class='{'good' if ok else 'warn'}'>{'yes' if ok else 'BLOCKED'}</td><td>{e(reason)}</td></tr>")
+        out.append("</tbody></table></details>")
+    if app_parts and (n["metrics"] or n["cards"]):
+        out.append("<h2>The numbers</h2>" + why("What the company has reported, how your estimates compare with the "
+                                                "Street's, and the earnings card for the next print."))
     if n["metrics"]:
-        out.append("<h3>Latest reported numbers (metrics.csv)</h3><table><thead><tr><th>Metric</th><th>Value</th><th>Public on</th><th>Source</th></tr></thead><tbody>")
+        out.append("<h3>Latest reported numbers</h3><table><thead><tr><th>Metric</th><th>Value</th><th>Public on</th><th>Source</th></tr></thead><tbody>")
         for k, (d, v, src) in sorted(n["metrics"].items()):
             old = (as_of - d).days > STALE_METRIC_DAYS
             out.append(f"<tr{' class=stale' if old else ''}><td>{e(k)}</td><td class='mono'>{v:g}</td><td>{d.isoformat()}"
@@ -541,6 +585,7 @@ def render_name(n: dict, as_of: dt.date, extra: str = "") -> str:
         d, p = n["check_reports"][0]
         verdict = "PASS" if "PASS" in read(p)[:400] else "see report"
         out.append(f"<p class='small'>Latest Checker report: {e(p.name)} ({verdict})</p>")
+    out.append(ap.get("bottom", ""))
     if n["agents"]:
         out.append("<p class='small'>Agent outputs: " + ", ".join(f"<code>{e(a)}</code>" for a in n["agents"]) + "</p>")
     if n["thesis_md"]:
@@ -594,7 +639,10 @@ def render_bear_one(n: dict, heading: bool = True) -> str:
     for b in n["bear"]:
         state = '<span class="pill good">rebutted</span>' if b["rebutted"] else '<span class="pill warn">needs your rebuttal</span>'
         out.append(f'<div class="card"><div class="row"><b>{e(b["persona"])}</b><span class="mono">{e(b["probability"])}</span></div>'
-                   f'<p>{inline(b["argument"])}</p><p class="small"><b>Falsification test:</b> {inline(b["test"])}</p>'
+                   f'<p>{inline(b["argument"])}</p>'
+                   + (f'<details><summary class="small">How the bear gets there ({len(b["reasoning"])} steps)</summary><ol class="small">'
+                      + "".join(f"<li>{inline(x)}</li>" for x in b["reasoning"]) + "</ol></details>" if b.get("reasoning") else "")
+                   + f'<p class="small"><b>Falsification test:</b> {inline(b["test"])}</p>'
                    f'<p class="small">{state} {inline(b["rebuttal"]) if b["rebutted"] else ""}</p></div>')
     out.append("</div>")
     return "".join(out)
@@ -626,15 +674,16 @@ def render_calls(g: dict) -> str:
         return '<p class="muted">No calls logged yet (calls/call_log.csv).</p>'
     o = s["overall"]
     out = ['<div class="tiles">', tile("Closed calls", str(o["n"]) if o else "0"),
-           tile("Brier score", f'{o["brier"]:.3f}' if o else "-"),
+           tile("Accuracy score (Brier)", f'{o["brier"]:.3f}' if o else "-"),
            tile("Hit rate", f'{o["hit_rate"]:.0f}%' if o else "-"),
            tile("Calibration", f'<span style="font:600 15px/1.4 Inter,system-ui,sans-serif">{e(score_calls.verdict(o))}</span>' if o else "-"),
            tile("Open calls", str(len(s["open"]))), "</div>",
-           '<p class="small muted">Brier: 0 is perfect, 0.25 is coin-flip level. The chart puts each confidence band at how sure you '
-           'said you were (across) against how often you were right (up); on the dashed line is well calibrated, below it is overconfident.</p>',
+           '<p class="small muted">Accuracy score (Brier score): it punishes being confidently wrong. 0 is perfect; 0.25 is what '
+           'you would get by always saying 50%; lower is better. The chart puts how sure you said you were (across) against how '
+           'often you were right (up). On the dashed line means your % can be trusted; below it means you were overconfident.</p>',
            '<div class="grid2"><div>', calibration_chart(s["buckets"]), "</div><div>"]
     if s["buckets"]:
-        out.append("<table><thead><tr><th>Confidence</th><th>Calls</th><th>Said</th><th>Right</th><th>Brier</th></tr></thead><tbody>")
+        out.append("<table><thead><tr><th>Confidence</th><th>Calls</th><th>Said</th><th>Right</th><th>Accuracy score</th></tr></thead><tbody>")
         out += [f"<tr><td>{b['range']}</td><td>{b['n']}</td><td>{b['avg_conf']:.0f}%</td><td>{b['hit_rate']:.0f}%</td><td>{b['brier']:.3f}</td></tr>" for b in s["buckets"]]
         out.append("</tbody></table>")
     for key in ("direction", "style"):
@@ -679,20 +728,28 @@ def render_x(pod: Path, links: bool = False) -> str:
     return "".join(out)
 
 
-def render_desk(g: dict) -> str:
-    out = ["<h2>Next 60 days</h2>"]
+def render_desk(g: dict, app: bool = False) -> str:
+    """app=True: the weekly review is left out (it's on Today) and each part gets a plain line on what it's for."""
+    why = (lambda t: f"<p class='purpose'>{t}</p>") if app else (lambda t: "")
+    out = ["<h2>Coming up (next 60 days)</h2>" + why("Dated events across the book and what each one tests.")]
     if g["upcoming"]:
         out.append("<table><thead><tr><th>Date</th><th>Ticker</th><th>Event</th><th>What it tests</th></tr></thead><tbody>")
         out += [f"<tr><td>{d.isoformat()}</td><td>{e(t)}</td><td>{e(ev)}</td><td>{e(w)}</td></tr>" for d, t, ev, w in g["upcoming"]]
         out.append("</tbody></table>")
     else:
-        out.append("<p class='muted'>Nothing in desk/calendar.csv or the rules sheets' catalyst dates for the next 60 days.</p>")
-    for title, items, empty in (("Latest weekly review", g.get("weekly", []), "No weekly review yet (built on Sundays by daily.sh, "
-                                 "or: python3 tools/review.py weekly)."),
-                                ("Latest A1 radar", g["radar"], "No radar yet (desk/radar/)."),
-                                ("Latest A0 sparring log", g["spar"], "No sparring log yet (desk/sparring/)."),
-                                ("Tracker digest", g["digest"], "No tracker digest yet (python3 tools/trackers.py digest --save).")):
-        out.append(f"<h2>{title}</h2>")
+        out.append("<p class='muted'>Nothing dated in the next 60 days (add events to desk/calendar.csv, or a main catalyst "
+                   "date to a rules sheet).</p>")
+    parts = [("Latest weekly review", g.get("weekly", []), "No weekly review yet (built on Sundays by daily.sh, "
+              "or: python3 tools/review.py weekly).", "")] if not app else []
+    parts += [("This week's radar (A1)", g["radar"], "No radar yet. Run it with the button above.",
+               "New ideas, short candidates and hedges from the weekly radar. You decide which become names."),
+              ("Last sparring session (A0)", g["spar"], "No sparring session yet.",
+               "The log of your last argument with the sparring partner: what you said, what it pushed back on."),
+              ("Alternative data this week", g["digest"], "No alternative data digest yet (it is built by daily.sh).",
+               "Free outside data (web traffic, hiring, prediction markets, GPU rental prices, Taiwan monthly sales): "
+               "the biggest moves this week.")]
+    for title, items, empty, purpose in parts:
+        out.append(f"<h2>{title}</h2>" + why(purpose))
         if items:
             d, p = items[0]
             out.append(f"<p class='small muted'>{e(p.name)}</p><div class='card'>{md(read(p))}</div>")

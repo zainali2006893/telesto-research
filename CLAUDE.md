@@ -36,6 +36,7 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 - Before saying done: `python3 tools/check_agent_output.py <AGENT> <output file>` must print PASS.
 - Agents tag numbers `[src: file]`, `[calc]`, `[skip]`, `[macro: SERIES YYYY-MM-DD]`, `[tracker: SERIES YYYY-MM-DD]` or `[mark: COMPANY YYYY-MM-DD]`. Only Zain's own numbers carry `[mine]`.
 - Every bundle carries the sector pack. It is background for asking questions, never a cited source.
+- **Plain English, full reasoning (Zain's most important rule).** Write short, plain sentences; explain any technical term the first time. Show the whole chain of reasoning: every judgement gets `Reasoning:` and at least 3 numbered steps, ending with the weakest link. check_agent_output fails A1, A3, A4, A5, A6, A8 and A9 outputs without it (A2 is facts only).
 
 ## Tools (all plain Python, no AI, free and open source, run locally)
 - `tools/new_name.py TICKER`: set up a name folder from the templates

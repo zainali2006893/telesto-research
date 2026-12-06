@@ -61,6 +61,9 @@ GRADES = ["clarity of the call", "strength of the variant", "evidence", "falsifi
           "catalyst timing", "stranger test"]
 MACRO_TAG = re.compile(r"\[macro:\s*([A-Za-z0-9_\-]+)\s+(\d{4}-\d{2}-\d{2})\s*\]")
 CITED = {"A2", "A3", "A4", "A5", "A6", "A8", "A9"}
+# Agents that form a judgement must show how they got there: a "Reasoning:" line followed by numbered steps.
+REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9"}
+MIN_STEPS = 3
 
 
 def strip_comments(text: str) -> str:
@@ -376,6 +379,51 @@ def check_map_coach(text: str, pod: Path) -> list[str]:
     return out
 
 
+REASONING_LINE = re.compile(r"(?im)^\s*(?:#{1,6}\s*)?\**reasoning\**\s*:?\s*\**\s*$|^\s*\**reasoning\**\s*:")
+STEP_LINE = re.compile(r"^\s*\d{1,2}[.)]\s+\S")
+
+
+def reasoning_steps(text: str) -> list[int]:
+    """Step counts of every Reasoning block: the 'Reasoning:' line, then numbered lines (1. ... 2. ...)."""
+    lines = text.splitlines()
+    out = []
+    for i, line in enumerate(lines):
+        if not REASONING_LINE.match(line):
+            continue
+        n = 0
+        for nxt in lines[i + 1:]:
+            if not nxt.strip():
+                continue
+            if STEP_LINE.match(nxt):
+                n += 1
+                continue
+            if n and re.match(r"^\s{2,}\S", nxt):   # a step that wraps onto the next line
+                continue
+            break
+        out.append(n)
+    return out
+
+
+def check_reasoning(agent: str, text: str, partial: bool = False) -> list[str]:
+    """Zain's most important rule for agents: show the full chain of reasoning, step by step."""
+    if agent == "A6":
+        units = [(t, sec) for t, sec in sections(text)]
+    elif agent == "A1":
+        units = [(t, sec) for t, sec in sections(text) if t.lower().startswith("card")]
+    elif agent == "A9":
+        units = [(t, sec) for t, sec in sections(text) if t.lower().startswith(("link", "read-through"))]
+    else:
+        units = [("the output", text)]
+    out = []
+    for title, sec in units:
+        steps = reasoning_steps(sec)
+        if not steps:
+            out.append(f"'{title}': no 'Reasoning:' block (show the chain of reasoning as numbered steps)")
+        elif max(steps) < MIN_STEPS:
+            out.append(f"'{title}': 'Reasoning:' has {max(steps)} numbered step(s); show at least {MIN_STEPS}")
+    return out
+
+
 def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None = None,
           pod: Path = POD, partial: bool = False) -> list[str]:
     agent = agent.upper()
@@ -395,6 +443,8 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
         problems += check_links(text)
     elif agent == "A10":
         problems += check_map_coach(text, pod)
+    if agent in REASONED:
+        problems += check_reasoning(agent, text, partial)
     if agent in CITED:
         if agent != "A3":
             for i, line in enumerate(text.splitlines(), 1):
