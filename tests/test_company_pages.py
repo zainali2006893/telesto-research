@@ -113,3 +113,14 @@ def test_company_page_reads_like_a_report(pod):  # noqa: F811
     chrome = [re.sub(r"<[^>]+>", "", b) for b in re.findall(r"<(?:button|option|h3|summary)[^>]*>(.*?)</(?:button|option|h3|summary)>", page, re.S)]
     chrome += re.findall(r"class='(?:by|lbl|k)'>([^<]*)<", page)
     assert chrome and not [c for c in chrome if re.search(r"\bA[0-9]{1,2}\b", c)]   # no agent codes in the app's own words
+
+
+def test_companies_split_into_book_and_working_FAKE():
+    """FAKE names: held or Long/Short go under 'In the book', the rest under 'Working on'."""
+
+    g = {"names": [{"ticker": "FAKEA", "status": "Watch"}, {"ticker": "FAKEB", "status": "Long"},
+                   {"ticker": "FAKEC", "status": "Radar"}],
+         "pos": (None, None, [{"ticker": "FAKEC"}])}
+    book, working = pod_app.split_book(g)
+    assert [n["ticker"] for n in book] == ["FAKEB", "FAKEC"]
+    assert [n["ticker"] for n in working] == ["FAKEA"]

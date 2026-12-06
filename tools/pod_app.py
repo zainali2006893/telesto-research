@@ -832,6 +832,16 @@ def company_files(n: dict) -> str:
                             f"names/{t}/agents/", f"names/{t}/raw/"]) + f" {xbtn}</div>")
 
 
+def split_book(g: dict) -> tuple[list, list]:
+    """Companies tab groups: names held in Alpaca or marked Long/Short on their rules sheet ("In the book"),
+    then everything still being worked on (watch, radar, ideas)."""
+    book, working = [], []
+    for n in g["names"]:
+        held = company_page.held_row(g, n["ticker"].upper()) or n["status"] in ("Long", "Short")
+        (book if held else working).append(n)
+    return book, working
+
+
 def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     """The Companies tab: one research report per name (tools/company_page.py)."""
     cur, pending = queue_for(pod).snapshot()
@@ -848,9 +858,13 @@ def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
             k = len(drafts.pending(pod, n["dir"]))
             return (f"<a href='#name-{e(n['ticker'])}' style='color:{dashboard.STATUS_COLOR[n['status']]}'>{e(n['ticker'])}"
                     + (f" <span class='small'>· {k} draft{'s' if k > 1 else ''}</span>" if k else "") + "</a>")
-        out.append(f"<nav class='chips' aria-label='Pick a company'>{''.join(chip(n) for n in g['names'])}</nav>")
+        book, working = split_book(g)
+        for label, group in (("In the book", book), ("Working on", working)):
+            if group:
+                out.append(f"<p class='small muted' style='margin:6px 0 4px'><b>{label}</b> ({len(group)})</p>"
+                           f"<nav class='chips' aria-label='{label}'>{''.join(chip(n) for n in group)}</nav>")
         out += [company_page.render(n, g, pod, have, cur, pending, extra_bottom=company_bottom(n),
-                                    head_extra=company_files(n)) for n in g["names"]]
+                                    head_extra=company_files(n)) for n in book + working]
     packs = sector_pack.available(pod) if (pod / "sectors").exists() else []
     opts = "".join(f"<option value='{e(p)}'>{e(p)}</option>" for p in packs if not p.startswith("_"))
     out.append("<details class='card' id='newname' style='margin-top:18px'><summary><b>Add a company</b></summary>"

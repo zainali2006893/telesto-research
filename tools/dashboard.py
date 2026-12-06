@@ -396,7 +396,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertic
 .banner{background:#3A2A12;color:#F5C77A;border:1px solid #5A4220;border-radius:8px;padding:8px 12px;font-weight:600;margin-bottom:12px}
 .chart.small{max-width:420px}.namecard{scroll-margin-top:90px;margin-bottom:28px;padding-bottom:12px;border-bottom:2px solid var(--line)}
 .stale{opacity:.5}.namecard{display:none}.namecard.on{display:block}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}.chips a{padding:5px 12px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-weight:600;background:var(--card)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.chips a{padding:5px 12px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-weight:600;background:var(--card)}
 .chips a.on{background:var(--ink);color:#1E1438 !important;border-color:var(--ink)}
 footer{color:var(--muted);font-size:12px;padding:16px 24px;text-align:center}
 """
