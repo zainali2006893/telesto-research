@@ -2,10 +2,12 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
-## FRED no longer stalls daily.sh (2026-12-06)
+## FRED no longer stalls daily.sh, tidier file names (2026-12-06)
 - **Fails fast.** Each FRED series gets one try with a 15-second limit. If FRED doesn't answer the first series, the rest are skipped at once, so a blocked network (eduroam, for example) costs about 15 seconds instead of minutes. A later one-off failure only skips that series.
 - **Treasury yields without FRED.** When FRED is out, the 3-month, 2-year and 10-year yields and the 10y-2y curve come from the US Treasury's own daily yield file instead (no key; it's where FRED gets them). Older history you already saved is kept.
 - **Optional free FRED key.** FRED now prefers scripts to use its official API with a free key. Get one at fredaccount.stlouisfed.org (Account, then API Keys), then `export FRED_API_KEY=yourkey` in Terminal before `bash daily.sh`. With it, the credit spreads, financial conditions and Fed balance sheet come back too. Like the other free keys, it stays in an environment variable, never in a file in the pod.
+- **Shorter file names for SEC filings.** The Filer no longer repeats the whole description after "__": a Form 4 is now saved as `RDDT_SEC_FORM4_2026-11-03__filed_2026-11-05_<accession>.xml`. Files already in raw/ keep their names (raw/ is never renamed), and every tool reads both forms.
+- **ANT's guidance hint makes sense now.** For a fresh listing with only its IPO filings, the guidance ledger says it fills itself after the first earnings release, instead of telling you to fetch history again.
 
 ## First live run fixes (2026-12-05)
 - **`./pod setup sec`**: a one-time question for your name and email, which the SEC requires on every request. It's saved in pod_config.json, which git ignores. Until it's set, `daily.sh` prints one clear banner and skips the SEC steps instead of failing quietly. The template's placeholder email no longer counts as set.

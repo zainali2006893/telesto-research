@@ -50,9 +50,16 @@ class Label:
     period: str | None = None
     problem: str | None = None
 
+    def tail(self, original: str) -> str:
+        """The part of the original name kept after "__". The Collector's names repeat the ticker, form and
+        period that the label already holds ("RDDT SEC FORM 4 period ... filed 2026-11-05 ACC.xml"), so only
+        "filed_2026-11-05_ACC.xml" is kept. Any other file keeps its whole original name."""
+        m = re.match(rf"{re.escape(self.ticker or '')} SEC .* (filed \d{{4}}-\d{{2}}-\d{{2}} .+)$", original)
+        return m.group(1).replace(" ", "_") if m else original
+
     def filename(self, original: str) -> str:
         parts = [self.ticker, self.source, self.type] + ([self.period] if self.period else [])
-        return "_".join(parts) + "__" + original
+        return "_".join(parts) + "__" + self.tail(original)
 
 
 def load_watchlist(path: Path) -> dict[str, list[str]]:
@@ -219,7 +226,7 @@ def file_inbox(pod: Path, day: dt.date | None = None, dry_run: bool = False) -> 
             rejected.append((p.name, f"names/{lab.ticker}/ doesn't exist yet; run: python3 tools/new_name.py {lab.ticker}"))
             continue
         dest = name_dir / "raw" / day.isoformat() / lab.filename(p.name)
-        existing = [q for q in (name_dir / "raw").rglob("*") if q.is_file() and q.name.endswith("__" + p.name)]
+        existing = [q for q in (name_dir / "raw").rglob("*") if q.is_file() and (q.name.endswith("__" + p.name) or q.name.endswith("__" + lab.tail(p.name)))]
         if any(_sha(q) == _sha(p) for q in existing):
             rejected.append((p.name, "an identical file is already filed for this name; delete it from inbox/"))
             continue

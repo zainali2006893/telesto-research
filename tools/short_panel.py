@@ -350,7 +350,7 @@ def form144_notice(path: Path) -> dict | None:
 
 
 def _filed(p: Path) -> str:
-    m = re.search(r"filed (20\d\d-\d\d-\d\d)", p.name) or re.search(r"(20\d\d-\d\d-\d\d)", p.parent.name)
+    m = re.search(r"filed[ _](20\d\d-\d\d-\d\d)", p.name) or re.search(r"(20\d\d-\d\d-\d\d)", p.parent.name)
     return m.group(1) if m else ""
 
 

@@ -237,7 +237,7 @@ def read_basis(text: str) -> str:
 
 
 def _given_on(p: Path) -> str:
-    m = re.search(r"filed (20\d\d-\d\d-\d\d)", p.name) or re.search(r"(20\d\d-\d\d-\d\d)", p.parent.name)
+    m = re.search(r"filed[ _](20\d\d-\d\d-\d\d)", p.name) or re.search(r"(20\d\d-\d\d-\d\d)", p.parent.name)
     return m.group(1) if m else ""
 
 
@@ -383,6 +383,17 @@ def _no_facts_hint(pod: Path) -> str:
     return " (none yet: run `python3 tools/collector.py xbrl`; foreign filers on 6-K/20-F have few)"
 
 
+def _no_releases_hint(name_dir: Path) -> str:
+    """Why there are no press releases: a fresh listing (only its IPO papers so far) vs. history not fetched."""
+    raw = name_dir / "raw"
+    names = [p.name for p in raw.rglob("*") if p.is_file()] if raw.exists() else []
+    has = lambda pat: any(re.search(pat, n) for n in names)  # noqa: E731
+    if has(r"_SEC_(424B|S1|F1)") and not has(r"_SEC_(8K|6K|10Q|10K|20F)"):
+        return (" (new listing: only its IPO filings so far. The ledger fills itself after its first earnings"
+                " release; nothing to fetch)")
+    return " (fetch ~8 quarters once: python3 tools/collector.py sec --days 800 --forms 8-K,6-K,10-Q,10-K,20-F, then ./pod file)"
+
+
 def build(name_dir: Path, pod: Path = POD) -> str:
     """Writes the four packet files and returns the check report (markdown)."""
     ticker = name_dir.name.upper()
@@ -400,7 +411,7 @@ def build(name_dir: Path, pod: Path = POD) -> str:
          f"- XBRL actuals: {len(acts)} rows" + (f" from {facts.relative_to(pod).as_posix() if facts.is_relative_to(pod) else facts.name}"
                                                 if facts else _no_facts_hint(pod)),
          f"- Press releases read: {len(press_releases(name_dir))}; guidance lines found: {len(found)}"
-         + ("" if press_releases(name_dir) else " (fetch ~8 quarters once: python3 tools/collector.py sec --days 800 --forms 8-K,6-K,10-Q,10-K,20-F, then ./pod file)"),
+         + ("" if press_releases(name_dir) else _no_releases_hint(name_dir)),
          f"- Draft rows with a GAAP actual filled in: {sum(1 for r in rows if r['actual'])}; "
          f"adjusted rows pending: {sum(1 for r in rows if r['basis'] == 'adjusted')}", ""]
     if (name_dir / "guidance.csv").exists():
