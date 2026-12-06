@@ -17,10 +17,14 @@ Live refresh: when any pod file changes, the page updates by itself within a few
 Agent runs (tools/agent_runner.py) use Claude Code with your Pro login, one at a time through a queue.
 The Gatekeeper is asked first, your own files are guarded and put back if touched, and every output is
 checked with check_agent_output.py. "Run all ready" walks the 12 steps like `./pod run TICKER --yes`,
-stopping at the first step that is yours. A0 and A7 are conversations, so they open in Terminal.
+stopping at the first step that is yours. A0 and A7 are conversations: you talk to them in a side panel
+(tools/agent_chat.py), with the same guards on every turn.
 
-What it never has: any trade, order or position-sizing control. It never writes your first read, thesis,
-estimates, memo, rules sheet, worldview or bottleneck map: "Open" buttons open them in YOUR editor.
+Your own files (first read, thesis, memo, rules sheet, estimates, notes, worldview, bottleneck map) open in
+the side panel too (tools/editor.py). The app saves exactly what you typed there, nothing else: the date
+fills itself in on a first read, the old version is backed up, and agents still can never write these files.
+
+What it never has: any trade, order or position-sizing control.
 
 Usage:
     python3 tools/pod_app.py [--port 8765] [--no-open]
@@ -45,12 +49,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_chat  # noqa: E402
 import agent_inputs  # noqa: E402
 import collector  # noqa: E402
 import alpaca_keys  # noqa: E402
 import agent_runner  # noqa: E402
 import dashboard  # noqa: E402
 import drills  # noqa: E402
+import editor  # noqa: E402
 import filer  # noqa: E402
 import journal  # noqa: E402
 import market  # noqa: E402
@@ -103,7 +109,7 @@ background:var(--accent);color:#120D22;cursor:pointer;margin:4px 4px 0 0}
 button.run:hover{filter:brightness(1.1)}
 button.run[disabled]{background:transparent;color:var(--muted);border-color:var(--line);cursor:not-allowed;filter:none}
 button.ghost{background:transparent;color:var(--accent)}button.file{background:transparent;color:var(--ink2);border-color:var(--line)}
-button.file:before{content:"\\2197  "}
+button.file:before{content:"\\2197  "}button.file.edit:before{content:"\\270E  "}
 .quick{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}
 #drop{border:2px dashed var(--line);border-radius:14px;padding:40px;text-align:center;background:var(--card);margin:10px 0;transition:.15s}
 #drop.over{border-color:var(--accent);background:var(--card2)}
@@ -124,6 +130,21 @@ background:var(--card2);color:var(--ink)}input.txt.w{width:100%}
 .dataline{margin-top:14px;color:var(--ink2)}.dataline .run{margin-left:8px;padding:3px 10px;font-size:12px}
 .tickers{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.tickers a{padding:4px 11px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-weight:600;background:var(--card)}
 .new{border-left:3px solid var(--accent);padding-left:10px}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(760px,96vw);background:var(--bg,#120D22);border-left:1px solid var(--line);
+box-shadow:-12px 0 40px rgba(0,0,0,.45);z-index:8;display:none;flex-direction:column;padding:16px 18px}
+#drawer.on{display:flex}#drawer .head{display:flex;align-items:center;gap:8px}#drawer .head h2{margin:0;flex:1;font-size:20px}
+#drawer .help{font-size:12px;color:var(--ink2);margin:6px 0}
+#drawer textarea.ed{flex:1;width:100%;font:13px/1.55 'JetBrains Mono',ui-monospace,monospace;padding:10px;border-radius:10px;
+border:1px solid var(--line);background:var(--card2);color:var(--ink);resize:none}
+#drawer .msgs{flex:1;overflow:auto;padding:4px 2px}
+#drawer .msg{border-radius:12px;padding:9px 12px;margin:8px 0;white-space:pre-wrap;line-height:1.5}
+#drawer .msg.you{background:var(--card2);margin-left:60px;border:1px solid var(--line)}
+#drawer .msg.agent{background:var(--card);border:1px solid var(--line);margin-right:30px}
+#drawer .msg.err{border-color:var(--crit)}#drawer .msg .note{font-size:12px;color:var(--warn);margin-top:6px}
+#drawer textarea.say{width:100%;min-height:70px;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);
+background:var(--card2);color:var(--ink)}
+#drawer .foot{margin-top:8px}#drawer .warns{font-size:12px;color:var(--warn)}#drawer .warns div{margin:2px 0}
+.thinking:after{content:'…';animation:blink 1.2s infinite}@keyframes blink{50%{opacity:.2}}
 """
 
 APP_JS = r"""
@@ -150,17 +171,54 @@ function runAll(t){ var what=t?('every agent that can run on '+t):'every agent t
   if(!confirm('Queue '+what+'? Each run uses your Claude Pro plan. It stops at the first step that is yours.')) return;
   api('/api/run-all',{ticker:t}).then(after); }
 function clearQueue(){ api('/api/queue/clear',{}).then(after); }
-function openTerm(a,t){ api('/api/terminal',{agent:a,ticker:t}).then(function(j){toast(j.message)}); }
 function openFile(p){ api('/api/open',{path:p}).then(function(j){toast(j.message)}); }
 function newName(){ var t=document.getElementById('nn_t').value, s=document.getElementById('nn_s').value, c=document.getElementById('nn_c').value;
   api('/api/new-name',{ticker:t,sector:s,company:c}).then(function(j){ toast(j.message); if(j.ok){document.activeElement.blur();
-  refresh(true); setTimeout(function(){location.hash='#name-'+j.ticker},600);} }); }
+  refresh(true); setTimeout(function(){location.hash='#name-'+j.ticker; editFile('names/'+j.ticker+'/notes/first_read.md');},600);} }); }
 function saveJournal(t){ var f=function(id){var el=document.getElementById(id+'_'+t); return el?el.value:'';};
   api('/api/journal',{ticker:t,decision:f('jd'),confidence:f('jc'),why:f('jw'),mood:f('jm'),call_id:f('ji'),
     premortem:[f('jp1'),f('jp2'),f('jp3')]}).then(function(j){ toast(j.message); if(j.ok){document.activeElement.blur(); refresh(true);} }); }
 function answerDrill(id){ var v=document.getElementById('drill_pct').value;
   api('/api/drill',{id:id,pct:v}).then(function(j){ var b=document.getElementById('drillres');
     if(b){b.textContent=j.message;} if(j.ok){ document.activeElement.blur(); setTimeout(function(){refresh(true)},2500);} }); }
+var ED=null, CHAT=null, CHAT_T=null;
+function esc(x){var d=document.createElement('div'); d.textContent=x==null?'':String(x); return d.innerHTML;}
+function drawer(h){var d=document.getElementById('drawer'); d.innerHTML=h; d.classList.add('on');}
+function closeDrawer(){ if(ED&&ED.dirty&&!confirm('Close without saving?')) return;
+  document.getElementById('drawer').classList.remove('on'); ED=null; CHAT=null; clearTimeout(CHAT_T); refresh(true); }
+function editFile(p){ api('/api/file',{path:p}).then(function(j){ if(!j.ok){toast(j.message);return;}
+  ED={path:p,version:j.version,dirty:false};
+  drawer("<div class='head'><h2>"+esc(j.label)+"</h2><button class='run file' onclick=\"openFile('"+esc(p)+"')\">Open in my editor</button>"+
+    "<button class='run ghost' onclick='closeDrawer()'>Close</button></div><div class='help'>"+esc(j.help)+
+    (j.exists?"":" <b>Not written yet: this is the template.</b>")+"</div>"+
+    "<textarea class='ed' id='edtext' spellcheck='true' oninput='ED.dirty=true'></textarea>"+
+    "<div class='foot'><button class='run' onclick='saveFile()'>Save</button> <span class='small muted'>Cmd+S saves</span>"+
+    " <span id='edmsg' class='small'></span><div class='warns' id='edwarn'></div></div>");
+  var t=document.getElementById('edtext'); t.value=j.text; t.focus();
+  t.addEventListener('keydown',function(ev){ if((ev.metaKey||ev.ctrlKey)&&ev.key==='s'){ev.preventDefault(); saveFile();} }); }); }
+function saveFile(){ if(!ED) return; var t=document.getElementById('edtext');
+  api('/api/save',{path:ED.path,text:t.value,version:ED.version}).then(function(j){
+    document.getElementById('edmsg').textContent=j.message+(j.gate?' '+j.gate:'');
+    document.getElementById('edwarn').innerHTML=(j.warnings||[]).map(function(w){return '<div>⚠ '+esc(w)+'</div>'}).join('');
+    if(j.ok){ ED.version=j.version; ED.dirty=false; if(j.text!==t.value){var c=t.selectionStart; t.value=j.text; t.selectionStart=t.selectionEnd=c;} }
+    else if(j.conflict){ document.getElementById('edmsg').innerHTML=esc(j.message)+" <button class='run ghost' onclick=\"ED.dirty=false;editFile('"+esc(ED.path)+"')\">Reload</button>"; } }); }
+function openChat(a,t,mode){ api('/api/chat/start',{agent:a,ticker:t||'',mode:mode||''}).then(function(j){
+  if(!j.ok){toast(j.message);return;} showChat(j.chat); }); }
+function resumeChat(id){ api('/api/chat/get',{id:id}).then(function(j){ if(j.ok) showChat(j.chat); else toast(j.message); }); }
+function showChat(c){ var keep=document.getElementById('say'), draft=keep?keep.value:'';
+  CHAT=c; var m=c.messages.map(function(x){ return "<div class='msg "+x.who+(x.error?' err':'')+"'>"+esc(x.text)+
+    (x.notes||[]).map(function(n){return "<div class='note'>⚠ "+esc(n)+"</div>"}).join('')+"</div>"; }).join('');
+  if(c.status==='thinking') m+="<div class='msg agent muted thinking'>thinking</div>";
+  drawer("<div class='head'><h2>"+esc(c.label)+"</h2><button class='run ghost' onclick=\"openChat('"+c.agent+"','"+esc(c.ticker||'')+"','"+esc(c.mode||'')+"')\">New conversation</button>"+
+    "<button class='run ghost' onclick='closeDrawer()'>Close</button></div><div class='help'>"+esc(c.help)+"</div>"+
+    "<div class='msgs' id='msgs'>"+m+"</div><div class='foot'><textarea class='say' id='say' placeholder='Your answer, in your words. Enter sends, Shift+Enter for a new line.'></textarea>"+
+    "<button class='run' onclick='sendChat()'"+(c.status==='thinking'?' disabled':'')+">Send</button></div>");
+  var s=document.getElementById('say'); s.value=draft; s.focus();
+  s.addEventListener('keydown',function(ev){ if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault(); sendChat();} });
+  var b=document.getElementById('msgs'); b.scrollTop=b.scrollHeight;
+  clearTimeout(CHAT_T); if(c.status==='thinking') CHAT_T=setTimeout(function(){ if(CHAT&&CHAT.id===c.id) resumeChat(c.id); },2000); }
+function sendChat(){ if(!CHAT) return; var s=document.getElementById('say'); var v=s.value; if(!v.trim()) return;
+  api('/api/chat/send',{id:CHAT.id,text:v}).then(function(j){ if(!j.ok){toast(j.message);return;} s.value=''; showChat(j.chat); }); }
 function refreshMarket(){ api('/api/refresh',{}).then(after); }
 function buildWeekly(){ api('/api/weekly',{}).then(after); }
 function markSeen(){ var c=document.querySelector('.namecard.on'); if(c&&location.hash.indexOf('#name-')===0)
@@ -372,7 +430,10 @@ def file_buttons(paths: list[str]) -> str:
     out = []
     for p in paths:
         label = Path(p.rstrip("/")).name + ("/" if p.endswith("/") else "")
-        out.append(f"<button class='run file' onclick=\"openFile('{e(p)}')\" title='Open in your editor'>{e(label)}</button>")
+        if editor.editable(p):
+            out.append(f"<button class='run file edit' onclick=\"editFile('{e(p)}')\" title='Write it here'>{e(label)}</button>")
+        else:
+            out.append(f"<button class='run file' onclick=\"openFile('{e(p)}')\" title='Open in your editor'>{e(label)}</button>")
     return "".join(out)
 
 
@@ -384,9 +445,9 @@ def steps_html(t: str, steps, have: bool) -> str:
         btns = "".join(f"<button class='run' onclick=\"runAgent('{a}','{e(t)}')\"{'' if have else ' disabled'}>Run {a}</button>"
                        for a in s.agents)
         if s.num == 6 and s.state in ("you", "done"):
-            btns += f"<button class='run ghost' onclick=\"openTerm('A7','{e(t)}')\">A7 coach in Terminal</button>"
+            btns += f"<button class='run ghost' onclick=\"openChat('A7','{e(t)}')\">Talk to the A7 coach</button>"
         if s.num == 12:
-            btns += "<button class='run ghost' onclick=\"openTerm('A0','')\">A0 in Terminal</button>"
+            btns += "<button class='run ghost' onclick=\"openChat('A0','')\">Talk to A0</button>"
         todo = f"<div class='small warn' style='margin-top:4px'><b>You:</b> {e(s.todo)}</div>" if s.todo else ""
         out.append(f"<div class='step {s.state}'><div class='n'>{s.num:02d} · {e(s.who)}</div><b>{e(s.title)}</b> "
                    f"<span class='small {STATE_TONE[s.state]}'>{STATE_WORD[s.state]}</span>"
@@ -682,14 +743,16 @@ def agents_page(g: dict, pod: Path, have: bool) -> str:
             out.append(f"<td><button class='run' title='{e(why)}' onclick=\"runAgent('{a}','{e(t)}')\"{dis}>"
                        f"{'Run again' if done else 'Run'}</button><div class='small {'good' if ok else 'muted'}'>{e(why[:70])}</div></td>")
         ok, why = agent_runner.gate("A7", t, pod)
-        out.append(f"<td><button class='run ghost' onclick=\"openTerm('A7','{e(t)}')\"{'' if ok else ' disabled'}>"
-                   f"Open in Terminal</button><div class='small muted'>{e(why[:70])}</div></td></tr>")
+        out.append(f"<td><button class='run ghost' onclick=\"openChat('A7','{e(t)}')\"{'' if ok and have else ' disabled'}>"
+                   f"Talk</button><div class='small muted'>{e(why[:70])}</div></td></tr>")
     out.append("</tbody></table></div>")
     if not names:
         out.append("<p class='muted'>No names yet. Start one on the <a href='#today'>Today</a> screen.</p>")
     out.append("<h2>Desk agents</h2><p>"
                f"<button class='run' onclick=\"runAgent('A1','')\"{'' if have else ' disabled'}>Run A1 Radar and hedges</button>"
-               "<button class='run ghost' onclick=\"openTerm('A0','')\">Open A0 Sparring partner in Terminal</button></p>")
+               f"<button class='run ghost' onclick=\"openChat('A0','')\"{'' if have else ' disabled'}>Talk to A0 Sparring partner</button>"
+               f"<button class='run ghost' onclick=\"openChat('A0','','review')\"{'' if have else ' disabled'}>A0 monthly review</button></p>"
+               + chats_html(pod))
     out.append("<h2>Past runs</h2>")
     out += [run_card(r, pod) for r in runs if r is not current] or ["<p class='muted'>No runs yet.</p>"]
     return "".join(out)
@@ -731,7 +794,8 @@ def page(pod: Path, main_only: bool = False) -> str:
                             extra_head=f"<style>{APP_CSS}</style><script>{APP_JS}</script>", order=TAB_ORDER,
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
-    full = full.replace("</body>", "<div class='live' id='livebadge'>live</div><div id='toast' role='status'></div></body>")
+    full = full.replace("</body>", "<div class='live' id='livebadge'>live</div><div id='toast' role='status'></div>"
+                                   "<aside id='drawer'></aside></body>")
     if main_only:
         return full[full.index("<main>") + 6:full.index("</main>")]
     return full
@@ -839,30 +903,39 @@ def create_name(pod: Path, ticker: str, sector: str = "", company: str = "") -> 
     return {"ok": True, "ticker": t, "message": f"Made names/{t}/. Next: your first read (step 2)."}
 
 
-def open_terminal(pod: Path, agent: str, ticker: str) -> dict:
-    agent = agent.upper()
-    if agent not in agent_runner.INTERACTIVE:
-        return {"ok": False, "message": f"{agent} runs from the Run buttons"}
-    if ticker:
-        ok, why = agent_runner.gate(agent, ticker, pod)
-        if not ok:
-            return {"ok": False, "message": f"BLOCKED: {why}"}
-        ok, msg, _ = agent_inputs.build(agent, pod / "names" / ticker, pod)
-        if not ok:
-            return {"ok": False, "message": msg}
-    else:
-        agent_inputs.build(agent, None, pod)
-    agent_runner.ensure_skills(pod)
-    cmd = agent_runner.interactive_command(agent, ticker or None, pod)
-    if sys.platform == "darwin":
-        script = 'tell application "Terminal" to do script ' + json.dumps(cmd)
-        try:
-            subprocess.run(["osascript", "-e", script, "-e", 'tell application "Terminal" to activate'],
-                           check=True, capture_output=True, timeout=20)
-            return {"ok": True, "message": f"Opened {agent} in Terminal."}
-        except (OSError, subprocess.SubprocessError):
-            pass
-    return {"ok": True, "message": f"Paste this into Terminal: {cmd}"}
+CHAT_HELP = {"A0": "Bring a view, a headline or a half-formed idea. It asks what you'd need to believe and argues the "
+                   "other side. It never decides for you, never edits your worldview and never talks trades. "
+                   "Say 'steelman me', 'harder' or 'log it' any time.",
+             "A7": "It asks one question at a time and grades your draft; it never writes a sentence of your memo. "
+                   "Answer in your own words. Say 'show progress' any time."}
+
+
+def chat_view(c: dict) -> dict:
+    return {**c, "label": agent_chat.label(c), "help": CHAT_HELP.get(c["agent"], "")}
+
+
+def chat_api(pod: Path, action: str, args: dict) -> dict:
+    s = lambda k: str(args.get(k, ""))  # noqa: E731
+    try:
+        if action == "start":
+            return {"ok": True, "chat": chat_view(agent_chat.start(pod, s("agent"), s("ticker"), s("mode")))}
+        if action == "send":
+            return {"ok": True, "chat": chat_view(agent_chat.send(pod, s("id"), s("text")))}
+        if action == "get":
+            return {"ok": True, "chat": chat_view(agent_chat.load(pod, s("id")))}
+    except agent_chat.ChatError as ex:
+        return {"ok": False, "message": str(ex)[:1].upper() + str(ex)[1:] + "."}
+    return {"ok": False, "message": "unknown chat action"}
+
+
+def chats_html(pod: Path) -> str:
+    cs = agent_chat.list_chats(pod, limit=8)
+    if not cs:
+        return ""
+    rows = "".join(f"<li><a href='javascript:void(0)' onclick=\"resumeChat('{e(c['id'])}')\">{e(agent_chat.label(c))}</a> "
+                   f"<span class='muted'>{e(c['started'][:16].replace('T', ' '))} · {len(c['messages'])} messages</span></li>"
+                   for c in cs)
+    return f"<h2>Recent conversations</h2><ul class='small'>{rows}</ul>"
 
 
 def start_run(pod: Path, agent: str, ticker: str) -> dict:
@@ -871,7 +944,7 @@ def start_run(pod: Path, agent: str, ticker: str) -> dict:
     if agent not in agent_runner.SKILLS:
         return {"ok": False, "message": f"unknown agent {agent}"}
     if agent in agent_runner.INTERACTIVE:
-        return open_terminal(pod, agent, ticker)
+        return {"ok": False, "message": f"{agent} is a conversation: use its Talk button."}
     if ticker and (not TICKER_RE.match(ticker) or not (pod / "names" / ticker).is_dir()):
         return {"ok": False, "message": f"names/{ticker}/ doesn't exist"}
     ok, why = agent_runner.gate(agent, ticker or None, pod)
@@ -973,8 +1046,15 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/queue/clear":
                 return self._json({"ok": True, "message": f"Removed {queue_for(self.pod).clear()} waiting job(s). "
                                    "A run already going finishes."})
-            if url.path == "/api/terminal":
-                return self._json(open_terminal(self.pod, s("agent"), s("ticker").upper()))
+            if url.path == "/api/file":
+                try:
+                    return self._json(editor.load(self.pod, s("path")))
+                except editor.Refused as ex:
+                    return self._json({"ok": False, "message": str(ex)})
+            if url.path == "/api/save":
+                return self._json(editor.save(self.pod, s("path"), str(args.get("text", "")), s("version")))
+            if url.path.startswith("/api/chat/"):
+                return self._json(chat_api(self.pod, url.path.rsplit("/", 1)[1], args))
             if url.path == "/api/open":
                 return self._json(open_path(self.pod, s("path")))
             if url.path == "/api/journal":

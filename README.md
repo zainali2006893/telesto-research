@@ -421,10 +421,10 @@ finishes, `daily.sh` runs) the page updates by itself within a few seconds.
 
 | Tab | What it's for |
 |---|---|
-| **Today** (opens first) | Your daily start: alerts to look at, every step waiting on you (with buttons that open the right file in your editor), agents that can run now, catalysts in the next 14 days, files stuck in inbox/, recent runs, and a box to start a new name |
+| **Today** (opens first) | Your daily start: alerts to look at, every step waiting on you (with buttons that open the right file in the side panel, ready to write), agents that can run now, catalysts in the next 14 days, files stuck in inbox/, recent runs, and a box to start a new name |
 | Idea board | every name by status, as before |
-| **Names** | one name at a time (chips at the top to switch). Buttons that open its files (first read, thesis, estimates, memo, rules sheet, agents/, raw/) in your editor or Finder; **the 12 steps** with Run buttons where an agent may start; "Run all ready for TICKER" |
-| **Agents** | the queue, the run in progress with a live log, a Run button per name and agent (greyed out with the Gatekeeper's reason when BLOCKED), A0 and A7 in Terminal, every past run with its output check |
+| **Names** | one name at a time (chips at the top to switch). Buttons with a pencil open your files (first read, thesis, estimates, memo, rules sheet) in the side panel to write them there; agents/ and raw/ open in Finder; **the 12 steps** with Run buttons where an agent may start; "Run all ready for TICKER" |
+| **Agents** | the queue, the run in progress with a live log, a Run button per name and agent (greyed out with the Gatekeeper's reason when BLOCKED), Talk buttons for A0 and A7 (a conversation in the side panel), recent conversations, every past run with its output check |
 | **Add data** | drag files in (transcripts, filings, exports you pulled yourself, e.g. with Claude in Chrome). Optionally pick the name first. Each file goes to `inbox/`, the Filer labels it and stores it in `names/TICKER/raw/<today>/`, raw_guard locks it. Files it can't place stay in inbox/ with the reason |
 | Monitor, Bear panels, Calls, Positions, Desk, Skill evals | as in the dashboard |
 
@@ -434,8 +434,21 @@ A9, then A3, A5, then A6 once your thesis exists), and stops at the first step t
 output that fails its check. At most 6 agents per name per go. On a Mac you get a notification when each job
 finishes, so you can work elsewhere. "Clear the queue" drops waiting jobs (a run already going finishes).
 
-**"Open" buttons** open your files in your own default text editor (folders in Finder). The app itself never
-writes your first read, thesis, estimates, memo, rules sheet, worldview or bottleneck map.
+**Write your files in the app** (`tools/editor.py`). A pencil button opens a file in a side panel: type, then
+Save (or Cmd+S). It saves exactly what you typed and nothing else. On a first read or thesis, the
+`Date: YYYY-MM-DD` placeholder becomes today's date the first time you save real words, and a date that is
+already set never moves (house rule 7). The version you replaced is backed up in `runs/edits/<date>/`. If the
+file changed since you opened it (say, in your own editor), it refuses and offers Reload, so nothing is lost.
+After saving it shows rules too vague to monitor, any coach words copied into your memo, and which agents may
+start now. "Open in my editor" is still there if you prefer TextEdit or VS Code. The journal keeps its own
+append-only form. Agents still can never write these files: only you, typing.
+
+**Talk to A0 and A7 in the app** (`tools/agent_chat.py`). "Talk" opens a conversation in the side panel. Each
+message is one Claude Code turn with your Pro login (`claude -p ... --resume <session>`), so the agent
+remembers the conversation, and every turn gets the same guards as a run: the Gatekeeper first, the same deny
+rules, your files put back if touched, raw/ watched, the reply scanned for trade talk, the agent's log checked.
+Conversations are saved in `runs/chats/` (private). A7 can start in "before" (questions) or "after" (grades)
+mode; A0 has a monthly review button.
 "Start a new name" runs `new_name.py` (templates only) and adds the company name to watchlist.csv so the Filer
 recognises its files.
 

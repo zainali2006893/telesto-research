@@ -51,7 +51,7 @@ POD = Path(__file__).resolve().parent.parent
 SKILLS = {"A0": "a0-sparring-partner", "A1": "a1-radar-hedges", "A2": "a2-fact-builder",
           "A3": "a3-variant-analyst", "A4": "a4-credibility-analyst", "A5": "a5-expression-analyst",
           "A6": "a6-bear-panel", "A7": "a7-synthesis-coach", "A8": "a8-post-mortem", "A9": "a9-link-hunter"}
-INTERACTIVE = {"A0", "A7"}          # conversations: opened in Terminal, never run headless
+INTERACTIVE = {"A0", "A7"}          # conversations: talked to in the app (tools/agent_chat.py), never one-shot runs
 TIMEOUT_S = 45 * 60
 
 # Your files, per name and for the desk. Agents may never change them (house rule 4).
@@ -118,6 +118,7 @@ def disallowed(agent: str, ticker: str | None) -> list[str]:
     rules += [f"Edit(./{p})" for p in YOURS_DESK]
     rules += [f"Read(./names/*/{p})" for p in NO_READ.get(agent, [])]
     rules += ["Read(./.env)", "Edit(./.env)", "Read(./data/positions/**)"]  # keys and your account: never for agents
+    rules += ["Edit(./runs/**)"]   # run records, your chats and the editor's save log are not the agents' to touch
     seen, out = set(), []
     for r in rules:
         if r not in seen:
@@ -157,11 +158,34 @@ def snapshot(pod: Path) -> dict[str, bytes]:
     return {p.relative_to(pod).as_posix(): p.read_bytes() for p in _yours(pod)}
 
 
-def restore(pod: Path, before: dict[str, bytes], quarantine: Path) -> list[str]:
-    """Put your files back exactly as they were. Returns what had changed."""
+SAVES_LOG = "runs/edits/saves.jsonl"   # written by tools/editor.py each time YOU save in the app
+
+
+def your_saves(pod: Path, since: float) -> set[tuple[str, str]]:
+    """(file, sha256) of every save you made in the app's editor since `since` (a time.time())."""
+    p = pod / SAVES_LOG
+    out = set()
+    if not p.exists():
+        return out
+    for line in p.read_text(encoding="utf-8").splitlines():
+        try:
+            j = json.loads(line)
+        except ValueError:
+            continue
+        if j.get("t", 0) >= since:
+            out.add((j.get("path", ""), j.get("sha", "")))
+    return out
+
+
+def restore(pod: Path, before: dict[str, bytes], quarantine: Path, since: float | None = None) -> list[str]:
+    """Put your files back exactly as they were. Returns what had changed.
+    A change you made yourself in the app's editor while the agent was working is kept."""
     changed = []
+    mine = your_saves(pod, since) if since is not None else set()
     now = {p.relative_to(pod).as_posix(): p for p in _yours(pod)}
     for rel, p in now.items():
+        if (rel, hashlib.sha256(p.read_bytes()).hexdigest()) in mine:
+            continue
         if rel not in before or p.read_bytes() != before[rel]:
             q = quarantine / rel
             q.parent.mkdir(parents=True, exist_ok=True)
@@ -290,8 +314,8 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
     if not spec.desk and (not ticker or not name_dir.exists()):
         return finish("blocked", f"names/{ticker}/ doesn't exist")
     if agent in INTERACTIVE:
-        return finish("interactive", "this agent is a conversation; open it in Terminal with: "
-                      + interactive_command(agent, ticker, pod))
+        return finish("interactive", "this agent is a conversation: use its Talk button in the app "
+                      "(or in Terminal: " + interactive_command(agent, ticker, pod) + ")")
 
     # 1. Gatekeeper first, every time.
     if name_dir is not None:
@@ -322,7 +346,7 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
     _save(run_dir, rec)
     try:
         ensure_skills(pod)
-        before, raw_before = snapshot(pod), raw_state(pod)
+        before, raw_before, t0 = snapshot(pod), raw_state(pod), time.time()
         out_path = output_path(agent, ticker, pod)
         out_before = out_path.read_bytes() if out_path.exists() else None
         log = open(run_dir / "log.txt", "w", encoding="utf-8")
@@ -355,7 +379,7 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
             events.close()
 
         # 4. Guard: your files back as they were; raw must be untouched.
-        rec["your_files_changed"] = restore(pod, before, run_dir / "quarantine")
+        rec["your_files_changed"] = restore(pod, before, run_dir / "quarantine", since=t0)
         raw_after = raw_state(pod)
         rec["raw_changed"] = sorted(k for k in set(raw_before) | set(raw_after) if raw_before.get(k) != raw_after.get(k))
 

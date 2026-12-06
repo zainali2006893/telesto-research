@@ -1,0 +1,262 @@
+"""Talk to the conversation agents (A0 Sparring partner, A7 Synthesis coach) inside the app, not in Terminal.
+
+Each message you send is one Claude Code turn with your Pro login:
+    claude -p "<your message>" --resume <session> --output-format json  (+ the same deny rules as every agent)
+The first turn starts the skill ("/a7-synthesis-coach CBRS before"); later turns resume the same session,
+so the agent remembers the conversation. Plain Python around it, no AI in this file.
+
+The house rules hold on every turn:
+  - the Gatekeeper is asked before a chat starts, and the agent reads only its input bundle
+  - your files (notes, thesis, memo, rules sheet, worldview...) are snapshotted and put back if touched
+  - raw/ must not change
+  - every reply is scanned for trade talk (rule 12) and flagged if any slips through
+  - the agent's own log (desk/sparring/<date>.md, agents/coach_notes.md) is checked after each turn
+Conversations are saved in runs/chats/<id>.json (private, never in git).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_inputs  # noqa: E402
+import agent_runner as ar  # noqa: E402
+import check_agent_output  # noqa: E402
+
+POD = Path(__file__).resolve().parent.parent
+TURN_TIMEOUT_S = 15 * 60
+MAX_MESSAGE = 20_000
+EXTRA_TOOLS = {"A0": ["WebSearch"]}     # A0 may check a claim on the web (its skill says cite the link)
+MODES = {"A0": ["", "review"], "A7": ["", "before", "after"]}
+_locks: dict[str, threading.Lock] = {}
+_guard = threading.Lock()
+
+
+class ChatError(Exception):
+    pass
+
+
+def chats_dir(pod: Path) -> Path:
+    return pod / "runs" / "chats"
+
+
+def _path(pod: Path, cid: str) -> Path:
+    if not re.fullmatch(r"[\w\-]{5,80}", cid or ""):
+        raise ChatError("unknown conversation")
+    return chats_dir(pod) / f"{cid}.json"
+
+
+def load(pod: Path, cid: str) -> dict:
+    p = _path(pod, cid)
+    if not p.exists():
+        raise ChatError("unknown conversation")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def _save(pod: Path, chat: dict) -> None:
+    p = _path(pod, chat["id"])
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(chat, indent=1), encoding="utf-8")
+    tmp.replace(p)
+
+
+def list_chats(pod: Path, agent: str = "", ticker: str = "", limit: int = 20) -> list[dict]:
+    out = []
+    for p in sorted(chats_dir(pod).glob("*.json"), reverse=True):
+        try:
+            c = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (not agent or c["agent"] == agent) and (not ticker or c.get("ticker", "") == ticker):
+            out.append(c)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def label(chat: dict) -> str:
+    who = {"A0": "A0 Sparring partner", "A7": "A7 Synthesis coach"}.get(chat["agent"], chat["agent"])
+    return who + (f" · {chat['ticker']}" if chat.get("ticker") else "") + (f" ({chat['mode']})" if chat.get("mode") else "")
+
+
+def command(chat: dict, prompt: str) -> list[str]:
+    agent, ticker = chat["agent"], chat.get("ticker") or None
+    cmd = [ar.claude_bin() or "claude", "-p", prompt]
+    if chat.get("session_id"):
+        cmd += ["--resume", chat["session_id"]]
+    cmd += ["--permission-mode", "acceptEdits",
+            "--allowedTools", "Bash(python3 tools/*)", *EXTRA_TOOLS.get(agent, []),
+            "--disallowedTools", *ar.disallowed(agent, ticker),
+            "--output-format", "json"]
+    return cmd
+
+
+def start(pod: Path, agent: str, ticker: str = "", mode: str = "", wait: bool = False,
+          now: dt.datetime | None = None) -> dict:
+    """Gate check, input bundle, then the agent's opening turn. Returns the new conversation."""
+    agent, ticker, mode = agent.upper(), (ticker or "").upper(), (mode or "").lower()
+    if agent not in ar.INTERACTIVE:
+        raise ChatError(f"{agent} isn't a conversation agent: use its Run button")
+    if mode not in MODES[agent]:
+        raise ChatError(f"{agent} has no mode '{mode}'")
+    if not ar.claude_bin():
+        raise ChatError("Claude Code isn't installed or isn't on PATH")
+    spec = agent_inputs.SPECS[agent]
+    if spec.desk:
+        ticker = ""
+        ok, msg, _ = agent_inputs.build(agent, None, pod)
+    else:
+        if not ticker or not (pod / "names" / ticker).is_dir():
+            raise ChatError(f"names/{ticker}/ doesn't exist")
+        ok, why = ar.gate(agent, ticker, pod)
+        if not ok:
+            raise ChatError(f"BLOCKED: {why}")
+        ok, msg, _ = agent_inputs.build(agent, pod / "names" / ticker, pod)
+    if not ok:
+        raise ChatError(msg)
+    ar.ensure_skills(pod)
+    now = now or dt.datetime.now()
+    cid = f"{now:%Y-%m-%d-%H%M%S}-{agent}" + (f"-{ticker}" if ticker else "")
+    chat = {"id": cid, "agent": agent, "ticker": ticker, "mode": mode, "session_id": None,
+            "started": now.isoformat(timespec="seconds"), "status": "idle", "messages": []}
+    _save(pod, chat)
+    opening = f"/{ar.SKILLS[agent]}" + (f" {ticker}" if ticker else "") + (f" {mode}" if mode else "")
+    _begin(pod, chat, opening, shown=None, wait=wait)
+    return load(pod, cid)
+
+
+def send(pod: Path, cid: str, text: str, wait: bool = False) -> dict:
+    text = (text or "").strip()
+    if not text:
+        raise ChatError("type a message first")
+    if len(text) > MAX_MESSAGE:
+        raise ChatError("message too long (20,000 characters max)")
+    chat = load(pod, cid)
+    if chat["status"] == "thinking":
+        raise ChatError("the agent is still answering your last message")
+    if not chat.get("session_id"):
+        raise ChatError("this conversation never started: start a new one")
+    _begin(pod, chat, text, shown=text, wait=wait)
+    return load(pod, cid)
+
+
+def _lock(cid: str) -> threading.Lock:
+    with _guard:
+        return _locks.setdefault(cid, threading.Lock())
+
+
+def _begin(pod: Path, chat: dict, prompt: str, shown: str | None, wait: bool) -> None:
+    lock = _lock(chat["id"])
+    if not lock.acquire(blocking=False):
+        raise ChatError("the agent is still answering your last message")
+    if shown is not None:
+        chat["messages"].append({"who": "you", "text": shown, "at": dt.datetime.now().isoformat(timespec="seconds")})
+    chat["status"] = "thinking"
+    _save(pod, chat)
+
+    def work():
+        try:
+            _turn(pod, chat, prompt)
+        finally:
+            lock.release()
+    if wait:
+        work()
+    else:
+        threading.Thread(target=work, daemon=True).start()
+
+
+def parse_reply(out: str) -> tuple[str, str | None, bool]:
+    """(text, session_id, is_error) from `claude -p --output-format json` output."""
+    for line in reversed(out.strip().splitlines()):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            j = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(j, dict) and ("result" in j or j.get("type") == "result"):
+            return str(j.get("result") or ""), j.get("session_id"), bool(j.get("is_error"))
+    try:
+        j = json.loads(out)
+        if isinstance(j, dict):
+            return str(j.get("result") or ""), j.get("session_id"), bool(j.get("is_error"))
+    except ValueError:
+        pass
+    return out.strip(), None, True
+
+
+def _turn(pod: Path, chat: dict, prompt: str) -> None:
+    agent, ticker = chat["agent"], chat.get("ticker") or None
+    notes: list[str] = []
+    before, raw_before, t0 = ar.snapshot(pod), ar.raw_state(pod), time.time()
+    log_path = ar.output_path(agent, ticker, pod)
+    log_before = log_path.read_bytes() if log_path.exists() else None
+    text, sid, err = "", None, True
+    try:
+        proc = subprocess.run(command(chat, prompt), cwd=pod, env=ar.agent_env(), capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, timeout=TURN_TIMEOUT_S)
+        out = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+        if ar.logged_out(out):
+            text, err = ar.LOGIN_HINT, True
+        else:
+            text, sid, err = parse_reply(proc.stdout or out)
+            if proc.returncode not in (0, None) and not text:
+                text = f"Claude Code stopped with exit code {proc.returncode}."
+    except subprocess.TimeoutExpired:
+        text = "No answer after 15 minutes, so the turn was stopped. Send your message again."
+    except OSError as ex:
+        text = f"Couldn't start Claude Code: {ex}"
+    finally:
+        q = pod / "runs" / "chats" / f"{chat['id']}_quarantine"
+        changed = ar.restore(pod, before, q, since=t0)
+        raw_after = ar.raw_state(pod)
+    if changed:
+        notes.append(f"The agent touched {len(changed)} of your files; they were put back: " + ", ".join(changed))
+    if raw_after != raw_before:
+        notes.append("raw/ changed during this turn: run raw_guard verify")
+    talk = check_agent_output.trade_talk(text)
+    if talk:
+        notes.append("Trade talk in this reply (house rule 12: ignore it): " + "; ".join(talk))
+    if log_path.exists() and log_path.read_bytes() != log_before:
+        memo = (pod / "names" / ticker / "memo.md") if (agent == "A7" and ticker) else None
+        probs = check_agent_output.check(agent, log_path, memo=memo if memo and memo.exists() else None, pod=pod)
+        rel = log_path.relative_to(pod).as_posix()
+        notes.append(f"Log {rel}: " + ("check PASS" if not probs else "check FAIL: " + "; ".join(probs[:3])))
+    chat = load(pod, chat["id"])
+    if sid:
+        chat["session_id"] = sid
+    chat["messages"].append({"who": "agent", "text": text or "(no reply)", "error": err,
+                             "notes": notes, "at": dt.datetime.now().isoformat(timespec="seconds")})
+    chat["status"] = "idle"
+    _save(pod, chat)
+
+
+def main(argv=None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=["list", "show"])
+    ap.add_argument("id", nargs="?")
+    ap.add_argument("--pod", default=str(POD))
+    a = ap.parse_args(argv)
+    pod = Path(a.pod)
+    if a.cmd == "list":
+        for c in list_chats(pod):
+            print(f"{c['id']}  {label(c)}  {len(c['messages'])} messages")
+        return 0
+    c = load(pod, a.id or "")
+    print(label(c))
+    for m in c["messages"]:
+        print(f"\n[{m['who']}] {m['text']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
