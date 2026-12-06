@@ -1,0 +1,143 @@
+"""The Morning tab: what to look at first. No AI, no trading, no clutter.
+
+    Top        greeting, and how the US market is trading (SPY and QQQ's last trade against the last close)
+    To-do      big moves in names you hold (click one: what we know about why, and a button to find out),
+               new idea pitches, drafts waiting (one quiet line), alerts that need a look
+    Asia       optional: overnight facts from Taiwan and other companies on your supply-chain map
+Calendar, runs and the rest live on their own tabs.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import html
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import drafts  # noqa: E402
+import ideas  # noqa: E402
+import market  # noqa: E402
+import read_throughs  # noqa: E402
+
+e = html.escape
+BIG_MOVE = 3.0          # % move in a day that makes the to-do list
+INDEX = (("SPY", "S&P 500"), ("QQQ", "Nasdaq 100"))
+
+
+def day_moves(pod: Path) -> dict[str, tuple[float, str]]:
+    """{ticker: (% vs previous close, time of the last trade)} from data/prices/latest.json."""
+    lat = (market.latest(pod) or {}).get("prices", {})
+    out = {}
+    for t, p in lat.items():
+        try:
+            pc, px = float(p.get("prev_close") or 0), float(p.get("price") or 0)
+        except (TypeError, ValueError):
+            continue
+        if pc > 0 and px > 0:
+            out[t.upper()] = ((px / pc - 1) * 100, p.get("time", ""))
+    return out
+
+
+def big_moves(pod: Path, held: list[str], moves: dict) -> list[tuple[str, float]]:
+    out = [(t, moves[t][0]) for t in held if t in moves and abs(moves[t][0]) >= BIG_MOVE]
+    return sorted(out, key=lambda x: -abs(x[1]))
+
+
+def why_known(pod: Path, t: str, as_of: dt.date) -> list[str]:
+    """What the pod already knows that might explain a move: new raw files and read-throughs in the last 3 days."""
+    since = as_of - dt.timedelta(days=3)
+    out = []
+    raw = pod / "names" / t / "raw"
+    if raw.exists():
+        for d in sorted(raw.glob("20*"), reverse=True):
+            try:
+                day = dt.date.fromisoformat(d.name[:10])
+            except ValueError:
+                continue
+            if day < since:
+                break
+            files = [p.name for p in d.iterdir() if p.is_file()]
+            if files:
+                out.append(f"New file(s) on {day:%d %b}: {', '.join(files[:3])}{' …' if len(files) > 3 else ''}")
+    for r in read_throughs.for_name(pod, t, since)[:3]:
+        out.append(f"{r['source']}: {r['headline']}")
+    return out
+
+
+def _time(s: str) -> str:
+    try:
+        d = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return d.astimezone().strftime("%a %H:%M")
+    except (ValueError, AttributeError):
+        return ""
+
+
+def index_tiles(moves: dict) -> str:
+    tiles = []
+    for sym, name in INDEX:
+        if sym not in moves:
+            continue
+        pct, when = moves[sym]
+        tiles.append(f"<div class='stat' title='{e(sym)} last trade {e(_time(when))}, against the last close. Futures "
+                     f"aren&#39;t in the free data, so this is the fund that tracks the index.'><b class='"
+                     f"{'good' if pct > 0 else 'crit' if pct < 0 else ''}'>{pct:+.1f}%</b><span>{e(name)} ({e(sym)}"
+                     f"{', ' + e(_time(when)) if _time(when) else ''})</span></div>")
+    return "".join(tiles)
+
+
+def todo_html(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date, alerts_html: str = "") -> str:
+    t_held = big_moves(pod, held, moves)
+    rows = []
+    if t_held:
+        rows.append("<h3>Big moves in your book</h3>")
+        for t, pct in t_held:
+            known = why_known(pod, t, as_of)
+            facts = ("".join(f"<li>{e(k)}</li>" for k in known) if known else
+                     "<li class='muted'>Nothing new in the pod for this name in the last 3 days.</li>")
+            req = (f"Why did {t} move {pct:+.1f}% on {as_of:%d %b %Y}? Find the news or filing behind it and explain it "
+                   "in plain English, with sources, and say whether it touches the thesis.")
+            rows.append(f"<details class='move'><summary><b>{e(t)}</b> <span class='small muted'>held</span> "
+                        f"<b class='{'good' if pct > 0 else 'crit'}' style='float:right'>{pct:+.1f}%</b></summary>"
+                        f"<div class='why'><b>What we know so far:</b><ul class='small'>{facts}</ul>"
+                        f"<a class='run' style='text-decoration:none;display:inline-block' href='#name-{e(t)}'>"
+                        f"Open company page</a><button class='run ghost' onclick=\"askAgent('{e(t)}','A9',"
+                        f"{e(json.dumps(req))})\">Find out why</button></div></details>")
+    fresh = [r for r in ideas.load_log(pod) if r.get("status") == "new"]
+    if fresh:
+        names = ", ".join(f"<b>{e(r['ticker'])}</b> ({e(r.get('side', '').lower() or '?')})" for r in fresh[:3])
+        rows.append(f"<h3>New ideas</h3><div class='row'><span>{len(fresh)} new pitch{'es' if len(fresh) > 1 else ''} "
+                    f"from the idea finder: {names}</span><a class='run' style='text-decoration:none' href='#ideas'>"
+                    "Read pitches</a></div>")
+    if alerts_html:
+        rows.append("<h3>Alerts</h3>" + alerts_html)
+    waiting = [(n["ticker"], len(drafts.pending(pod, n["dir"]))) for n in g["names"]]
+    waiting = [(t, k) for t, k in waiting if k]
+    if waiting:
+        links = " · ".join(f"<a href='#name-{e(t)}'>{e(t)}</a>, {k} draft{'s' if k > 1 else ''}" for t, k in waiting)
+        rows.append(f"<div class='small muted' style='border-top:1px solid var(--line);padding-top:10px;margin-top:10px'>"
+                    f"Drafts waiting: {links}</div>")
+    if not rows:
+        rows.append("<p class='muted'>Nothing needs you this morning. No big moves in your book, no new drafts.</p>")
+    return "<div class='card'><div class='lbl small muted'>YOUR TO-DO LIST</div>" + "".join(rows) + "</div>"
+
+
+def asia_html(pod: Path, as_of: dt.date) -> str:
+    since = as_of - dt.timedelta(days=2)
+    rows = [r for r in read_throughs.load_index(pod) if r["date"] >= since.isoformat()
+            and (str(r.get("source", "")).startswith("TW:") or "twrev" in str(r.get("tag", "")))][:5]
+    body = ("".join(f"<li><b>{e(r['source'])}</b> {e(r['headline'])} <span class='muted'>(matters for "
+                    f"<a href='#name-{e(r['target'])}'>{e(r['target'])}</a>)</span></li>" for r in rows)
+            if rows else "<li class='muted'>Nothing overnight from the Asian companies on your supply-chain map.</li>")
+    return (f"<details class='card' id='asia'><summary><b>Overnight in Asia</b> <span class='small muted'>(optional, "
+            f"30-second read)</span></summary><ul class='small'>{body}</ul><p class='small muted'>Facts from Taiwan "
+            "monthly sales and the Asian companies you linked on your map. Prices for Asian markets aren't in the free "
+            "data yet.</p></details>")
+
+
+CSS = """
+.morning{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}.morning>.a{flex:999 1 560px;min-width:0}
+.morning>.b{flex:1 1 320px}.morning h3{font:500 18px/1.3 var(--serif);margin:12px 0 6px}
+details.move{border-top:1px solid var(--line);padding:8px 0}details.move summary{cursor:pointer;list-style:none}
+details.move .why{background:var(--card2);border-radius:8px;padding:10px 12px;margin-top:6px}
+"""

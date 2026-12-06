@@ -80,6 +80,12 @@ import supply_map  # noqa: E402
 import primer  # noqa: E402
 import usage  # noqa: E402
 import sector_pack  # noqa: E402
+import company_page  # noqa: E402
+import morning  # noqa: E402
+import calendar_page  # noqa: E402
+import ideas  # noqa: E402
+import documents  # noqa: E402
+import drafts  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
 e = html.escape
@@ -90,7 +96,8 @@ STATE_TONE = {"done": "good", "ready": "info", "you": "warn", "blocked": "muted"
 STATE_WORD = {"done": "done", "ready": "can run now", "you": "waiting on you", "blocked": "not yet",
               "later": "later", "optional": "any time"}
 HEADLESS = [a for a in agent_runner.SKILLS if a not in agent_runner.INTERACTIVE]
-TABS = [("today", "Today"), ("names", "Names"), ("book", "Book"), ("desk", "Desk"), ("workshop", "Workshop")]
+TABS = [("today", "Morning"), ("names", "Companies"), ("book", "Book"), ("calendar", "Calendar"), ("ideas", "Ideas"),
+        ("desk", "Documents"), ("workshop", "Workshop")]
 # Old links (#positions, #monitor, #agents ...) land on the tab that holds that page now.
 OLD_TABS = {"board": "names", "bears": "names", "agents": "names", "positions": "book", "monitor": "book",
             "calls": "book", "intake": "workshop", "evals": "workshop"}
@@ -178,7 +185,7 @@ function typing(){var a=document.activeElement; return a&&(a.tagName==='INPUT'||
 function refresh(force){ if(POD_BUSY||(!force&&typing())) return;
   fetch('/api/main').then(function(r){return r.text()}).then(function(h){
     var y=window.scrollY, open=[].map.call(document.querySelectorAll('details[open]'),function(d){return d.id});
-    document.querySelector('main').innerHTML=h; show(true);
+    document.querySelector('main').innerHTML=h; show(true); if(window.vsInit) vsInit(); if(window.docShow) docShow();
     open.forEach(function(id){var d=id&&document.getElementById(id); if(d) d.open=true}); window.scrollTo(0,y);
     var lv=document.getElementById('livelog'); if(lv) lv.scrollTop=lv.scrollHeight; });}
 function poll(){fetch('/api/stamp').then(function(r){return r.json()}).then(function(j){
@@ -196,7 +203,7 @@ function clearQueue(){ api('/api/queue/clear',{}).then(after); }
 function openFile(p){ api('/api/open',{path:p}).then(function(j){toast(j.message)}); }
 function newName(){ var t=document.getElementById('nn_t').value, s=document.getElementById('nn_s').value, c=document.getElementById('nn_c').value;
   api('/api/new-name',{ticker:t,sector:s,company:c}).then(function(j){ toast(j.message); if(j.ok){document.activeElement.blur();
-  refresh(true); setTimeout(function(){location.hash='#name-'+j.ticker; editFile('names/'+j.ticker+'/notes/first_read.md');},600);} }); }
+  refresh(true); setTimeout(function(){location.hash='#name-'+j.ticker;},600);} }); }
 function saveJournal(t){ var f=function(id){var el=document.getElementById(id+'_'+t); return el?el.value:'';};
   api('/api/journal',{ticker:t,decision:f('jd'),confidence:f('jc'),why:f('jw'),mood:f('jm'),call_id:f('ji'),
     premortem:[f('jp1'),f('jp2'),f('jp3')]}).then(function(j){ toast(j.message); if(j.ok){document.activeElement.blur(); refresh(true);} }); }
@@ -406,7 +413,7 @@ class Queue:
             try:
                 if job["kind"] == "agent":
                     rec = agent_runner.start(job["agent"], job.get("ticker") or None, self.pod,
-                                             force=bool(job.get("force")))
+                                             force=bool(job.get("force")), request=job.get("request", ""))
                     self.history.append(f"{job['agent']} {job.get('ticker', '')}: {rec['status']} {rec.get('check', '')}")
                 else:
                     lines: list[str] = []
@@ -769,119 +776,90 @@ def alert_row(a, pod: Path, quiet: bool = False) -> str:
 
 
 def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
+    """The Morning tab (tools/morning.py): market, your to-do list, optional Asia overnight. No clutter."""
     as_of = g["as_of"]
     exempt = held_exempt(pod, as_of)
     serious_all = [a for a in g["alerts"] if dashboard.ALERT_TONE.get(a.kind) in ("crit", "warn")]
     shown, quiet = alert_acks.split(pod, serious_all, as_of)
     serious = [a for a in shown if a.ticker not in exempt]
-    yours, n_ready = [], 0
-    for n in g["names"]:
-        steps = w.get(n["ticker"])
-        if isinstance(steps, Exception) or not steps:
-            continue
-        cur = next((s for s in steps if s.num <= 8 and s.state != "done"), None)
-        if cur and cur.state == "you" and n["ticker"] not in exempt:
-            yours.append((n["ticker"], cur))
-        n_ready += sum(len(s.agents) for s in steps if s.state == "ready")
-    inbox = sorted(p.name for p in (pod / "inbox").glob("*") if p.is_file() and not p.name.startswith("."))
-    soon = [u for u in g["upcoming"] if u[0] <= as_of + dt.timedelta(days=14)]
     hour = dt.datetime.now().hour
     hello = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
-
-    def stat(v, k, href=""):
-        tag = f"a class='stat' href='{href}'" if href else "div class='stat'"
-        return f"<{tag}><b>{v}</b><span>{k}</span></{tag.split()[0]}>"
-    out = [f"<div class='hero'><h1>{hello}.</h1><div class='sub'>{as_of.strftime('%A %d %B %Y')} · "
-           f"{len(g['names'])} name{'' if len(g['names']) == 1 else 's'} on the desk</div><div class='stats'>",
-           stat(len(serious), "alerts to look at"), stat(len(yours), "steps waiting on you"),
-           stat(n_ready, "agent runs ready", "#names"), stat(len(soon), "catalysts in 14 days")]
-    if inbox:
-        out.append(stat(len(inbox), "files stuck in inbox", "#workshop"))
+    moves = morning.day_moves(pod)
+    held = [r["ticker"].upper() for r in g["pos"][2]]
     ps = portfolio.summary(pod, as_of)
+    book = ""
     if ps["day_pct"] is not None:
-        out.append(f"<a class='stat' href='#book'><b class='{'good' if ps['day_pct'] > 0 else 'crit' if ps['day_pct'] < 0 else ''}'>"
-                   f"{ps['day_pct']:+.2f}%</b><span>book today ({portfolio.money(ps['day_change'], True)})</span></a>")
-    out += ["</div>", data_line(pod), "</div>"]
+        book = (f"<a class='stat' href='#book'><b class='{'good' if ps['day_pct'] > 0 else 'crit' if ps['day_pct'] < 0 else ''}'>"
+                f"{ps['day_pct']:+.2f}%</b><span>your book today</span></a>")
+    out = [f"<div class='hero'><h1>{hello}.</h1><div class='sub'>{as_of.strftime('%A %d %B %Y')}</div>"
+           f"<div class='stats'>{morning.index_tiles(moves)}{book}</div>{data_line(pod)}</div>"]
     q = queue_html(pod)
     if q:
         out.append(q)
-    out.append("<div class='today'><div>")
-
-    out.append("<h2>Needs you</h2>" + purpose("Work down this list from the top. Each line says what to do and has a "
-                                             "button for the file you need. Alerts come first, then steps of your work."))
-    out.append("<div class='card'>")
-    rows = [alert_row(a, pod) for a in sorted(serious, key=lambda x: dashboard.monitor.ORDER.index(x.kind))]
-    for n in g["names"]:
-        dr = review.drift(n["dir"], as_of) if n.get("dir") and n["ticker"] not in exempt else None
-        if dr:
-            rows.append(f"<div class='item'><div class='t'><a href='#name-{e(n['ticker'])}'>{e(n['ticker'])}</a></div><div>"
-                        f"<b>Thesis drift.</b> {e(dr)}<div>{file_buttons([thesis_rel(n)])}</div></div></div>")
-    for group in group_steps(yours):
-        if len(group) == 1:
-            t, s = group[0]
-            rows.append(f"<div class='item'><div class='t'><a href='#name-{e(t)}'>{e(t)}</a></div><div>"
-                        f"<b>Step {s.num}: {e(s.title)}.</b> {e(s.todo or s.detail)}<div>{file_buttons(s.files)}</div></div></div>")
-            continue
-        t0, s0 = group[0]
-        text = (s0.todo or s0.detail).replace(f"names/{t0}/", "names/TICKER/")
-        links = " ".join(f"<a href='#name-{e(t)}'>{e(t)}</a>" for t, _ in group)
-        edits = file_buttons([f for t, s in group for f in s.files if editor.editable(f)])
-        rows.append(f"<div class='item'><div class='t'>{len(group)} names</div><div><b>Step {s0.num}: {e(s0.title)}.</b> "
-                    f"{e(text)}<div class='tickers'>{links}</div><div>{edits}</div></div></div>")
-    out.append("".join(rows) or "<p class='muted'>Nothing needs you right now.</p>")
-    if n_ready:
-        out.append(f"<p class='small'>{n_ready} agent run(s) can go now: see the badges on <a href='#names'>Names</a> "
-                   f"<button class='run'{'' if have else ' disabled'} onclick=\"runAll('')\">Run all ready</button></p>")
-    if exempt:
-        held = [a for a in shown if a.ticker in exempt]
-        out.append(f"<p class='small muted'>You asked to keep names you already hold ({e(', '.join(sorted(exempt)))}) off "
-                   "this list for now" + (f". Their {len(held)} alert(s) are on <a href='#book'>Book</a>: "
-                                          + e(", ".join(sorted({f'{a.ticker} {a.kind}' for a in held}))) if held else "")
-                   + ". To show them here again, set \"held_exception\": false in pod_config.json.</p>")
-    if quiet:
-        out.append(f"<details id='quietalerts'><summary class='small muted'>{len(quiet)} alert(s) you've acknowledged or snoozed (hidden)</summary>"
-                   + "".join(alert_row(a, pod, quiet=True) for a in quiet) + "</details>")
-    out.append("</div>")
-    out.append("<h2>Coming up</h2>" + purpose("Dated events in the next two weeks that test one of your ideas "
-                                              "(from your rules sheets and desk/calendar.csv)."))
-    out.append("<div class='card'>")
-    out.append("".join(f"<div class='item'><div class='t'>{d.strftime('%d %b')}</div><div><b>{e(t)}</b> {e(ev)}"
-                       f"<div class='small muted'>{e(tests)}</div></div></div>" for d, t, ev, tests in soon)
-               or "<p class='muted'>Nothing dated in the next 14 days.</p>")
-    out.append("</div></div><div>")
-    out.append(rt_card(pod))
-    out.append(weekly_card(g))
-    out.append("</div></div>")
+    alerts = "".join(alert_row(a, pod) for a in sorted(serious, key=lambda x: dashboard.monitor.ORDER.index(x.kind)))
+    out.append("<div class='morning'><div class='a'>" + morning.todo_html(pod, g, held, moves, as_of, alerts))
+    if exempt or quiet:
+        held_alerts = [a for a in shown if a.ticker in exempt]
+        out.append("<p class='small muted'>" + (f"Alerts on names you already hold ({e(', '.join(sorted(exempt)))}) are on "
+                   f"<a href='#book'>Book</a>{f' ({len(held_alerts)})' if held_alerts else ''}. " if exempt else "")
+                   + (f"{len(quiet)} alert(s) you've acknowledged or snoozed are hidden." if quiet else "") + "</p>")
+    out.append("</div><div class='b'>" + morning.asia_html(pod, as_of)
+               + "<p class='small muted' style='margin-top:12px'>Catalysts are on <a href='#calendar'>Calendar</a>; "
+                 "agent runs on <a href='#workshop'>Workshop</a>.</p></div></div>")
     return "".join(out)
 
 
+def company_bottom(n: dict) -> str:
+    """Add files and the decision journal, folded at the foot of a company page."""
+    t = n["ticker"]
+    return (f"<div class='sec'><details><summary><b>Add files</b> <span class='small muted'>filings, transcripts, "
+            f"Bloomberg or Capital IQ exports</span></summary>"
+            + purpose("Each file is dated, labelled and locked so it can never be edited.")
+            + f"<div class='drop' data-ticker='{e(t)}'><b>Drop {e(t)} files here</b><pre class='log' id='uplog-{e(t)}'></pre>"
+            f"</div></details></div><div class='sec'><details><summary><b>Decision journal</b> <span class='small muted'>"
+            "before you trade: what you decided, how sure you are, a pre-mortem</span></summary>"
+            + journal_html(n, open_=True) + "</details></div>")
+
+
+def company_files(n: dict) -> str:
+    """One quiet row of the company's other files under its name: your notes, the agents' raw output, raw/."""
+    t = n["ticker"]
+    xok, xwhy = xthread.ready(n["dir"])
+    xbtn = (f"<button class='run ghost' onclick=\"xThread('{e(t)}')\"{'' if xok else ' disabled'} title='{e(xwhy)}'>"
+            "X thread + chart</button>")
+    return (f"<div class='quick'><span class='small muted'>Other files:</span> "
+            + file_buttons([f"names/{t}/notes/first_read.md", f"names/{t}/estimates.csv", f"names/{t}/memo.md",
+                            f"names/{t}/agents/", f"names/{t}/raw/"]) + f" {xbtn}</div>")
+
+
 def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
+    """The Companies tab: one research report per name (tools/company_page.py)."""
     cur, pending = queue_for(pod).snapshot()
-    out = ["<h1>Names</h1>" + purpose("Every idea you're working on. The board shows where each one stands; click a name "
-                                     "for its page, which starts with the next thing to do.")]
+    out = ["<h1>Companies</h1>" + purpose("One report per company: the fund's view. Agents fill sections as drafts; "
+                                         "nothing goes into a report until you approve it. Pick a company:")]
     if not have:
-        out.append("<p class='warn'>Claude Code isn't installed or isn't on PATH, so agents can't run. Install it, run "
+        out.append("<p class='warn'>Claude Code isn't installed or isn't on PATH, so requests can't run. Install it, run "
                    "<code>claude</code> once in Terminal to sign in with your Pro plan, then restart the app.</p>")
     q = queue_html(pod)
     if q:
         out.append(q)
-    out.append(app_board.board(g, w, pod, cur, pending, have))
-    out.append(roles_html())
+    if g["names"]:
+        def chip(n):
+            k = len(drafts.pending(pod, n["dir"]))
+            return (f"<a href='#name-{e(n['ticker'])}' style='color:{dashboard.STATUS_COLOR[n['status']]}'>{e(n['ticker'])}"
+                    + (f" <span class='small'>· {k} draft{'s' if k > 1 else ''}</span>" if k else "") + "</a>")
+        out.append(f"<nav class='chips' aria-label='Pick a company'>{''.join(chip(n) for n in g['names'])}</nav>")
+        out += [company_page.render(n, g, pod, have, cur, pending, extra_bottom=company_bottom(n),
+                                    head_extra=company_files(n)) for n in g["names"]]
     packs = sector_pack.available(pod) if (pod / "sectors").exists() else []
     opts = "".join(f"<option value='{e(p)}'>{e(p)}</option>" for p in packs if not p.startswith("_"))
-    out.append("<details class='card' id='newname'><summary><b>Start a new name</b></summary>"
-               "<p class='small muted'>Sets up the folder for a new idea and adds it to your watchlist. The sector "
-               "choice gives the agents a short briefing on that industry. Your first read comes next.</p>"
+    out.append("<details class='card' id='newname' style='margin-top:18px'><summary><b>Add a company</b></summary>"
+               "<p class='small muted'>Sets up its page and adds it to your watchlist. The sector choice gives the "
+               "agents a short briefing on that industry. Then drop in filings, or ask for a starter fact base.</p>"
                "<p><input class='txt' id='nn_t' placeholder='Ticker' size='8'> "
                f"<select id='nn_s'><option value=''>core pack only</option>{opts}</select> "
                "<input class='txt' id='nn_c' placeholder='Company name (helps the Filer)' size='28'> "
                "<button class='run' onclick='newName()'>Create</button></p></details>")
-    if g["names"]:
-        chips = "".join(f"<a href='#name-{e(n['ticker'])}' style='color:{dashboard.STATUS_COLOR[n['status']]}'>{e(n['ticker'])}</a>"
-                        for n in g["names"])
-        out.append(f"<nav class='chips' aria-label='Pick a name'>{chips}</nav>")
-        out += [dashboard.render_name(n, g["as_of"], app_parts=name_extra(n, w.get(n["ticker"]), have, pod, cur, pending))
-                for n in g["names"]]
     return "".join(out)
 
 
@@ -914,6 +892,7 @@ def book_page(g: dict, pod: Path) -> str:
                                                      "matches reality: if you say 70%, you should be right about 7 times "
                                                      "in 10.") + dashboard.render_calls(g))
     out.append(drill_card(pod, as_of))
+    out.append(weekly_card(g))
     return "".join(out)
 
 
@@ -933,7 +912,7 @@ def map_section(pod: Path, have: bool) -> str:
             if layers and m["nodes"] else "")
     return ("<h2>Supply-chain map</h2><div class='card'><p>" + file_buttons(["desk/supply_chain_map.md"])
             + f" <span class='small muted'>Yours: {e(state)}. Read-throughs follow the links you write.</span></p><p>"
-            f"<button class='run ghost' onclick=\"openChat('A10','')\"{dis}>Talk to A10 Map coach</button>"
+            f"<button class='run ghost' onclick=\"openChat('A10','')\"{dis}>Talk to the map coach</button>"
             f"<button class='run ghost' onclick=\"openChat('A10','','worldview')\"{dis}>Coach my worldview</button>"
             f"<button class='run ghost' onclick=\"openChat('A10','','news')\"{dis}>Walk the newest read-throughs</button>"
             "</p><p class='small muted'>The coach asks one question at a time (gaps, links you haven't made, who loses, "
@@ -944,18 +923,21 @@ def map_section(pod: Path, have: bool) -> str:
 
 def desk_page(g: dict, pod: Path, have: bool) -> str:
     dis = "" if have else " disabled"
-    return ("<h1>Desk</h1>" + purpose("The whole market rather than one name: your worldview, the weekly radar of new "
-                                     "ideas and shorts, and a sparring partner to test your views.")
+    return (documents.render(pod, have)
+            + "<details class='card' id='desktools' style='margin-top:10px'><summary><b>Desk tools</b> <span class='small muted'>"
+              "weekly radar, sparring partner, map coach, supply-chain signals</span></summary>"
+            + purpose("The whole market rather than one name: the weekly radar of new ideas and shorts, and a sparring "
+                      "partner to test your views.")
             + "<div class='card'><p>"
-            f"<button class='run' onclick=\"runAgent('A1','')\"{dis}>Run the weekly radar (A1)</button> "
+            f"<button class='run' onclick=\"runAgent('A1','')\"{dis}>Run the weekly radar</button> "
             "<span class='small muted'>Up to 5 new ideas, who loses to the winners (short candidates), and hedges for "
             "risks your ideas share. Once a week is enough.</span></p><p>"
-            f"<button class='run ghost' onclick=\"openChat('A0','')\"{dis}>Talk to the sparring partner (A0)</button>"
+            f"<button class='run ghost' onclick=\"openChat('A0','')\"{dis}>Talk to the sparring partner</button>"
             f"<button class='run ghost' onclick=\"openChat('A0','','review')\"{dis}>Monthly worldview review</button> "
             "<span class='small muted'>Bring a view or a headline; it argues the other side as hard as it can.</span></p>"
             "<p class='small muted'>Your desk files: " + file_buttons(["desk/worldview.md", "desk/bottleneck_map.md",
                                                                        "desk/calendar.csv"]) + "</p></div>"
-            + map_section(pod, have) + chats_html(pod) + dashboard.render_desk(g, app=True))
+            + rt_card(pod) + map_section(pod, have) + chats_html(pod) + dashboard.render_desk(g, app=True) + "</details>")
 
 
 def workshop_page(g: dict, pod: Path, have: bool) -> str:
@@ -1014,10 +996,12 @@ def page(pod: Path, main_only: bool = False) -> str:
     have = bool(agent_runner.claude_bin())
     w = walks(g, pod)
     extra = [("today", "Today", today_page(g, pod, w, have)), ("names", "Names", names_page(g, pod, w, have)),
-             ("book", "Book", book_page(g, pod)), ("desk", "Desk", desk_page(g, pod, have)),
+             ("book", "Book", book_page(g, pod)), ("calendar", "Calendar", calendar_page.render(pod, g, g["as_of"])),
+             ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=f"<style>{APP_CSS}{app_board.CSS}</style><script>{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}</script>",
+                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     full = full.replace("</body>", "<div class='live' id='livebadge'>live</div><div id='toast' role='status'></div>"
@@ -1203,6 +1187,126 @@ def start_run(pod: Path, agent: str, ticker: str, force: bool = False) -> dict:
     return {"ok": True, "message": f"Queued {agent} on {ticker or 'the desk'} ({where}). The page updates by itself."}
 
 
+def name_dir_of(pod: Path, ticker: str) -> Path | None:
+    t = (ticker or "").upper()
+    return pod / "names" / t if TICKER_RE.match(t) and (pod / "names" / t).is_dir() else None
+
+
+def ask(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
+    """The prompt box (and every 'Ask for...' / next-step button): route the request to an agent and queue it.
+    The result comes back as a draft in the company's Drafts tray."""
+    d = name_dir_of(pod, ticker)
+    if d is None:
+        return {"ok": False, "message": "Unknown company."}
+    text = (text or "").strip()[:agent_runner.MAX_REQUEST]
+    agent = (agent or "").upper()
+    if agent:
+        if agent not in drafts.AGENT_NAME:
+            return {"ok": False, "message": "Pick one of the listed helpers."}
+        why = "you picked it"
+    else:
+        if not text:
+            return {"ok": False, "message": "Type what you want first."}
+        agent, why = drafts.route(text, d)
+    who = drafts.AGENT_NAME[agent]
+    ok, gate_why = agent_runner.gate(agent, d.name, pod)
+    if not ok:
+        return {"ok": False, "message": f"The {who.lower()} can't start on {d.name} yet: {gate_why}."}
+    if not agent_runner.claude_bin():
+        return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
+    job = {"kind": "agent", "agent": agent, "ticker": d.name}
+    if text:
+        job["request"] = text
+    elif agent_runner.unchanged(agent, d.name, pod):
+        return {"ok": False, "skipped": True, "message": f"Nothing new for the {who.lower()} since its last run, so it "
+                "would give the same answer. Its draft is in the tray (or already in the report). Type a request to "
+                "ask it something specific."}
+    ahead = queue_for(pod).add(job)
+    if ahead < 0:
+        return {"ok": False, "message": f"The {who.lower()} is already on it."}
+    drafts.log_event(pod, d, f"Asked the {who.lower()}" + (f": {text[:160]}" if text else ""))
+    time.sleep(0.2)
+    where = "starting now" if ahead == 0 else f"{ahead} job(s) ahead"
+    return {"ok": True, "message": f"Sent to the {who.lower()} ({why}; {where}). The result comes back as a draft."}
+
+
+def draft_action(pod: Path, action: str, ticker: str, file: str, section: str = "", text: str | None = None) -> dict:
+    d = name_dir_of(pod, ticker)
+    if d is None:
+        return {"ok": False, "message": "Unknown company."}
+    try:
+        if action == "get":
+            p = drafts._agent_file(d, file)
+            sec = drafts.section_for(file)
+            return {"ok": True, "text": p.read_text(encoding="utf-8", errors="replace"),
+                    "title": f"{drafts.SECTION[sec]['title']} ({drafts.AGENT_NAME[drafts.OUTPUT_AGENT[file]]})",
+                    "section_title": drafts.SECTION[sec]["title"]}
+        if action == "approve":
+            return drafts.approve(pod, d, file, section, text)
+        if action == "dismiss":
+            return drafts.dismiss(pod, d, file)
+        if action == "feedback":
+            drafts._agent_file(d, file)
+            if not (text or "").strip():
+                return {"ok": False, "message": "Write your feedback first."}
+            return ask(pod, d.name, drafts.feedback_request(file, text), drafts.OUTPUT_AGENT[file])
+    except drafts.Refused as ex:
+        return {"ok": False, "message": str(ex)[:1].upper() + str(ex)[1:] + "."}
+    return {"ok": False, "message": "unknown draft action"}
+
+
+def idea_decide(pod: Path, date: str, ticker: str, status: str) -> dict:
+    t = (ticker or "").upper()
+    if not TICKER_RE.match(t):
+        return {"ok": False, "message": "Unknown ticker."}
+    r = ideas.decide(pod, date, t, status)
+    if r["ok"] and status == "look":
+        if not (pod / "names" / t).is_dir():
+            made = create_name(pod, t)
+            if not made.get("ok"):
+                return made
+        d = pod / "names" / t
+        drafts.log_event(pod, d, f"Started from the idea finder's pitch of {date} (Look closer)")
+        r["message"] = f"{t}: company page ready. Ask for a starter fact base there, or drop in filings."
+    return r
+
+
+def find_ideas(pod: Path) -> dict:
+    """Free screens now, then the pitch writer on the best 1 to 3 (queued like any agent run)."""
+    p, n = ideas.save_candidates(pod, dt.date.today())
+    if not n:
+        return {"ok": True, "message": "Screens done: nothing stood out today, so the pitch writer wasn't started."}
+    if not agent_runner.claude_bin():
+        return {"ok": False, "message": f"Screens done ({n} candidates in {p.name}), but Claude Code isn't installed, "
+                "so no pitches."}
+    ideas.sync_log(pod)
+    job = {"kind": "agent", "agent": "A11", "ticker": "", "force": True}
+    if any(x.stem == dt.date.today().isoformat() for x in ideas.pitch_files(pod)):
+        job["request"] = "You already pitched today: pick different candidates from the ones in today's idea log."
+    ahead = queue_for(pod).add(job)
+    if ahead < 0:
+        return {"ok": False, "message": "The pitch writer is already working."}
+    return {"ok": True, "message": f"Screens found {n} candidate(s). The pitch writer is picking the best 1 to 3"
+            f"{' (' + str(ahead) + ' job(s) ahead)' if ahead else ''}; they appear here when done."}
+
+
+def doc_ask(pod: Path, doc: str, text: str) -> dict:
+    """A document's prompt bar: the document helper writes a draft in desk/doc_drafts/, never in the document."""
+    if doc not in documents.DOC_BY_PATH:
+        return {"ok": False, "message": "Unknown document."}
+    text = (text or "").strip()
+    if not text:
+        return {"ok": False, "message": "Type what you want first."}
+    if not agent_runner.claude_bin():
+        return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
+    job = {"kind": "agent", "agent": "A12", "ticker": "", "request": documents.request_text(doc, text)[:agent_runner.MAX_REQUEST]}
+    ahead = queue_for(pod).add(job)
+    if ahead < 0:
+        return {"ok": False, "message": "The document helper is already on it."}
+    return {"ok": True, "message": "Sent to the document helper" + (f" ({ahead} job(s) ahead)" if ahead else "")
+            + ". Its draft appears above your document; nothing changes in the document until you use it and save."}
+
+
 def start_all(pod: Path, ticker: str = "") -> dict:
     if not agent_runner.claude_bin():
         return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
@@ -1355,6 +1459,35 @@ class Handler(BaseHTTPRequestHandler):
                                    "The write-up is yours."})
             if url.path == "/api/alert":
                 return self._json(alert_action(self.pod, s("action"), s("ticker"), s("kind")))
+            if url.path == "/api/ask":
+                return self._json(ask(self.pod, s("ticker"), s("text"), s("agent")))
+            if url.path == "/api/draft":
+                return self._json(draft_action(self.pod, s("action"), s("ticker"), s("file"), s("section"),
+                                               args.get("text") if isinstance(args.get("text"), str) else None))
+            if url.path == "/api/label":
+                d = name_dir_of(self.pod, s("ticker"))
+                if d is None:
+                    return self._json({"ok": False, "message": "Unknown company."})
+                try:
+                    return self._json(drafts.set_label(self.pod, d, s("label")))
+                except drafts.Refused as ex:
+                    return self._json({"ok": False, "message": str(ex)})
+            if url.path == "/api/idea":
+                return self._json(idea_decide(self.pod, s("date"), s("ticker"), s("status")))
+            if url.path == "/api/ideas/screen":
+                p_, n_ = ideas.save_candidates(self.pod, dt.date.today())
+                return self._json({"ok": True, "message": f"Screens done: {n_} candidate(s). Saved {p_.name}."})
+            if url.path == "/api/ideas/find":
+                return self._json(find_ideas(self.pod))
+            if url.path == "/api/doc/ask":
+                return self._json(doc_ask(self.pod, s("doc"), s("text")))
+            if url.path == "/api/doc/draft":
+                if s("action") == "aside":
+                    return self._json(documents.set_aside(self.pod, s("file")))
+                if s("action") == "body":
+                    t_ = documents.draft_body(self.pod, s("file"))
+                    return self._json({"ok": bool(t_), "text": t_, "message": "" if t_ else "That draft is gone."})
+                return self._json({"ok": False, "message": "unknown action"})
             if url.path == "/api/new-name":
                 return self._json(create_name(self.pod, s("ticker"), s("sector"), s("company")))
         except Exception as ex:

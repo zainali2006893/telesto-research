@@ -741,9 +741,9 @@ def render_desk(g: dict, app: bool = False) -> str:
                    "date to a rules sheet).</p>")
     parts = [("Latest weekly review", g.get("weekly", []), "No weekly review yet (built on Sundays by daily.sh, "
               "or: python3 tools/review.py weekly).", "")] if not app else []
-    parts += [("This week's radar (A1)", g["radar"], "No radar yet. Run it with the button above.",
+    parts += [("This week's radar" + ("" if app else " (A1)"), g["radar"], "No radar yet. Run it with the button above.",
                "New ideas, short candidates and hedges from the weekly radar. You decide which become names."),
-              ("Last sparring session (A0)", g["spar"], "No sparring session yet.",
+              ("Last sparring session" + ("" if app else " (A0)"), g["spar"], "No sparring session yet.",
                "The log of your last argument with the sparring partner: what you said, what it pushed back on."),
               ("Alternative data this week", g["digest"], "No alternative data digest yet (it is built by daily.sh).",
                "Free outside data (web traffic, hiring, prediction markets, GPU rental prices, Taiwan monthly sales): "

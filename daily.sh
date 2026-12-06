@@ -24,6 +24,7 @@ python3 tools/trackers.py run || echo "(a tracker had a problem; carrying on)"
 python3 tools/trackers.py digest --save > /dev/null && echo "Tracker digest saved in data/trackers/"
 echo "== Read-throughs (facts from companies linked on your supply-chain map) =="
 python3 tools/read_throughs.py build || echo "(read-throughs had a problem; carrying on)"
+echo "== Idea screens (free; the pitch writer runs from the Ideas tab) =="; python3 tools/ideas.py screen || echo "(idea screens had a problem; carrying on)"
 echo "== Monitor ==";   python3 tools/monitor.py --save
 echo "== Weekly review (Sundays) =="; python3 tools/review.py weekly --if-sunday
 echo "== Dashboard =="; python3 tools/dashboard.py

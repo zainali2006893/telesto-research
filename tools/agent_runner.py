@@ -57,12 +57,12 @@ POD = Path(__file__).resolve().parent.parent
 SKILLS = {"A0": "a0-sparring-partner", "A1": "a1-radar-hedges", "A2": "a2-fact-builder",
           "A3": "a3-variant-analyst", "A4": "a4-credibility-analyst", "A5": "a5-expression-analyst",
           "A6": "a6-bear-panel", "A7": "a7-synthesis-coach", "A8": "a8-post-mortem", "A9": "a9-link-hunter",
-          "A10": "a10-map-coach"}
+          "A10": "a10-map-coach", "A11": "a11-idea-pitcher", "A12": "a12-doc-helper"}
 INTERACTIVE = {"A0", "A7", "A10"}          # conversations: talked to in the app (tools/agent_chat.py), never one-shot runs
 TIMEOUT_S = 45 * 60
 
 # Your files, per name and for the desk. Agents may never change them (house rule 4).
-YOURS_PER_NAME = ["notes/**", "thesis.md", "estimates.csv", "memo.md", "rules_sheet.md"]
+YOURS_PER_NAME = ["notes/**", "thesis.md", "estimates.csv", "memo.md", "rules_sheet.md", "report/**"]   # report/ = what Zain approved
 YOURS_DESK = ["desk/worldview.md", "desk/bottleneck_map.md", "desk/supply_chain_map.md", "desk/private_marks.csv",
               "calls/call_log.csv", "watchlist.csv"]
 # What each agent may not even read (on top of "read the bundle only"). Paths relative to the name folder.
@@ -77,6 +77,8 @@ NO_READ = {
     "A7": ["raw/**", "agents/variant_note.md"],
     "A8": [], "A9": ["memo.md", "agents/fact_base.md"],
     "A10": ["notes/**", "memo.md", "estimates.csv", "raw/**"],
+    "A11": ["notes/**", "memo.md", "estimates.csv"],
+    "A12": ["notes/**", "memo.md", "estimates.csv"],
 }
 # Agents whose bundle holds the read-through files: rebuilt (mechanically) before they start.
 READ_THROUGH_AGENTS = {"A0", "A1", "A9", "A10"}
@@ -157,7 +159,7 @@ DEFAULT_LIMITS = {"turns": 25, "budget": 1.50}
 # list and notebooks are padding. Web tools only for the agents whose skill uses the web (A9 finds free sources).
 ONE_SHOT_OFF = ["Agent", "Task", "TodoWrite", "NotebookEdit"]
 NO_WEB = ["WebSearch", "WebFetch"]
-WEB_AGENTS = {"A9"}
+WEB_AGENTS = {"A9", "A12"}
 HEADLESS = "headless"   # tells the skill nobody is there to answer: do the whole job, ask nothing mid-way
 
 
@@ -167,6 +169,15 @@ def lean_rules(pod: Path | None = None) -> list[str]:
     pod = pod or POD
     return ["--settings", json.dumps({"claudeMdExcludes": [str(pod / "CLAUDE.md")]}),
             "--append-system-prompt-file", str(pod / "tools" / "agent_rules.md")]
+
+
+MAX_REQUEST = 2000
+
+
+def ask_prompt(request: str) -> str:
+    """The extra words after the skill name: always headless; plus Zain's request when he typed one."""
+    req = " ".join((request or "").split())[:MAX_REQUEST]
+    return HEADLESS + (f" Zain asks: {req}" if req else "")
 
 
 def command(agent: str, ticker: str | None, extra: str = HEADLESS) -> list[str]:
@@ -440,8 +451,9 @@ def gate(agent: str, ticker: str | None, pod: Path = POD) -> tuple[bool, str]:
 
 
 def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None = None,
-          dry_run: bool = False, on_line=None, force: bool = False) -> dict:
-    """Gate, run, guard, check. Returns the run record (also saved as runs/<id>/run.json)."""
+          dry_run: bool = False, on_line=None, force: bool = False, request: str = "") -> dict:
+    """Gate, run, guard, check. Returns the run record (also saved as runs/<id>/run.json).
+    request: what Zain typed in the app's prompt box (or his feedback on a draft); the agent focuses on it."""
     agent = agent.upper()
     ticker = ticker.upper() if ticker else None
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -449,7 +461,8 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
     rec = {"id": rid, "agent": agent, "agent_name": agent_inputs.SPECS[agent].name if agent in agent_inputs.SPECS else "",
            "ticker": ticker or "", "started": dt.datetime.now().isoformat(timespec="seconds"),
            "status": "", "message": "", "gatekeeper": "", "check": "", "problems": [], "your_files_changed": [],
-           "raw_changed": [], "output": "", "command": "", "exit_code": None, "ended": ""}
+           "raw_changed": [], "output": "", "command": "", "exit_code": None, "ended": "",
+           "request": (request or "").strip()[:MAX_REQUEST]}
     say = on_line or (lambda s: None)
 
     def finish(status: str, message: str, run_dir: Path | None = None) -> dict:
@@ -494,7 +507,7 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
     # 3. Nothing new since the last passing run? Then don't spend tokens on the same answer.
     if not as_of:
         refresh_read_throughs(agent, pod)
-    same = None if (force or as_of or dry_run) else unchanged(agent, ticker, pod)
+    same = None if (force or as_of or dry_run or rec["request"]) else unchanged(agent, ticker, pod)
     if same:
         usage.record(pod, "skipped", agent, ticker, note=same["id"])
         rec["output"] = same["output"]
@@ -507,12 +520,12 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
     say(msg)
     if not ok:
         return finish("blocked", msg)
-    if (agent == "A2" and not force and bundle is not None
+    if (agent == "A2" and not force and not rec["request"] and bundle is not None
             and "## Update or first run: UPDATE (0 new file(s))" in bundle.read_text(encoding="utf-8", errors="replace")):
         usage.record(pod, "skipped", agent, ticker, note="no new filings")
         return finish("skipped", "nothing new for the fact base: the only new files are ones A2 skips (insider forms, "
                       "older copies) or already has. Use Run anyway for a full rebuild.")
-    cmd = command(agent, ticker)
+    cmd = command(agent, ticker, ask_prompt(rec["request"]))
     rec["command"] = " ".join(shlex.quote(c) for c in cmd)
     if dry_run:
         return finish("dry-run", "gate passed; command not run")

@@ -62,7 +62,7 @@ GRADES = ["clarity of the call", "strength of the variant", "evidence", "falsifi
 MACRO_TAG = re.compile(r"\[macro:\s*([A-Za-z0-9_\-]+)\s+(\d{4}-\d{2}-\d{2})\s*\]")
 CITED = {"A2", "A3", "A4", "A5", "A6", "A8", "A9"}
 # Agents that form a judgement must show how they got there: a "Reasoning:" line followed by numbered steps.
-REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9"}
+REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9", "A11", "A12"}
 MIN_STEPS = 3
 
 
@@ -303,6 +303,52 @@ def check_radar(text: str) -> list[str]:
     return out
 
 
+PITCH_FIELDS = ["Side", "Screen", "The idea in one line", "Why it looks mispriced", "What the market may be missing",
+                "What would prove us wrong", "Next catalyst"]
+
+
+def check_pitches(text: str) -> list[str]:
+    """A11: 1 to 3 pitches, each with every field, or a reasoned 'No pitch today'."""
+    secs = sections(text)
+    pitches = [(t, s) for t, s in secs if t.lower().startswith("pitch")]
+    none = [s for t, s in secs if t.lower().startswith("no pitch")]
+    out = []
+    if not pitches and not none:
+        out.append("no '## Pitch N: TICKER' sections (or a '## No pitch today' with its reasons)")
+    if len(pitches) > 3:
+        out.append(f"{len(pitches)} pitches; the limit is 3 (fewer strong ones beat many weak ones)")
+    for t, s in pitches:
+        if not re.match(r"(?i)pitch \d+\s*:\s*\S", t):
+            out.append(f"'{t}': title must be 'Pitch N: TICKER'")
+        for f in PITCH_FIELDS:
+            if not field_value(s, f):
+                out.append(f"'{t}': missing '{f}:'")
+        side = (field_value(s, "Side") or "").strip().lower()
+        if side and side.split()[0] not in ("long", "short"):
+            out.append(f"'{t}': Side must be Long or Short")
+    return out
+
+
+DOC_TARGETS = ("desk/supply_chain_map.md", "desk/bottleneck_map.md", "desk/worldview.md")
+
+
+def check_doc_draft(text: str) -> list[str]:
+    """A12: names the document it drafts for, has a '## Draft' section, and every bullet fact is cited."""
+    out = []
+    m = re.search(r"(?im)^For:\s*(\S+)", text)
+    if not m or m.group(1) not in DOC_TARGETS:
+        out.append(f"first lines need 'For: <one of {', '.join(DOC_TARGETS)}>'")
+    draft = [s for t, s in sections(text) if t.lower().startswith("draft")]
+    if not draft:
+        out.append("no '## Draft' section")
+    else:
+        for line in draft[0].splitlines():
+            ln = line.strip()
+            if ln.startswith(("-", "*")) and len(ln) > 3 and "[your view]" not in ln and not re.search(r"\[(src|web|calc|tracker|macro)", ln):
+                out.append(f"uncited fact in the draft: '{ln[:80]}' (cite or drop)")
+    return out
+
+
 def check_post_mortem(text: str) -> list[str]:
     v = (field_value(text, "Cause") or "").lower()
     found = [c for c in CAUSES if c in v]
@@ -410,6 +456,8 @@ def check_reasoning(agent: str, text: str, partial: bool = False) -> list[str]:
         units = [(t, sec) for t, sec in sections(text)]
     elif agent == "A1":
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith("card")]
+    elif agent == "A11":
+        units = [(t, sec) for t, sec in sections(text) if t.lower().startswith(("pitch", "no pitch"))]
     elif agent == "A9":
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith(("link", "read-through"))]
     else:
@@ -443,6 +491,10 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
         problems += check_links(text)
     elif agent == "A10":
         problems += check_map_coach(text, pod)
+    elif agent == "A11":
+        problems += check_pitches(text)
+    elif agent == "A12":
+        problems += check_doc_draft(text)
     if agent in REASONED:
         problems += check_reasoning(agent, text, partial)
     if agent in CITED:
