@@ -88,7 +88,9 @@ templates, writes the sector into `watchlist.csv` and fills `kpi_terms.txt` from
 **1b. Fetch new data (Collector).** `python3 tools/collector.py all` pulls three free feeds:
 new SEC filings for every watchlist ticker (saved into `inbox/` for the Filer), FRED macro series
 (10y and 2y yields, the curve, high-yield and investment-grade credit spreads, financial conditions,
-Fed balance sheet) into `data/macro/`, and daily prices from Alpaca's market data service into
+Fed balance sheet) into `data/macro/` (one try per series, 15s limit; if FRED doesn't answer at all the
+rest are skipped, and the Treasury yields come from the US Treasury's daily file instead; for all series,
+get a free FRED key at fredaccount.stlouisfed.org and `export FRED_API_KEY=...` in Terminal), and daily prices from Alpaca's market data service into
 `data/prices/`. Setup: copy `templates/pod_config.json` to `pod_config.json` and put your name and email
 in `sec_user_agent` (the SEC asks every script to identify itself). For prices, link Alpaca once with
 `./pod setup alpaca` (see section 22). The Collector only

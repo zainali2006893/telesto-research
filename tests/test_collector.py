@@ -60,7 +60,7 @@ def test_sec_needs_contact(pod):
 def test_fred(pod):
     def get(url, headers):
         return b"observation_date,DGS10\n2026-12-01,4.10\n2026-12-02,.\n2026-12-03,4.05\n"
-    counts = collector.fred_series(pod, {**collector.DEFAULTS, "fred_series": ["DGS10"]}, get=get)
+    counts = collector.fred_series(pod, {**collector.DEFAULTS, "fred_series": ["DGS10"]}, get=get, key="")
     assert counts == {"DGS10": 2}
     assert (pod / "data" / "macro" / "DGS10.csv").read_text().splitlines()[1] == "2026-12-01,4.10"
 

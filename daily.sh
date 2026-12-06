@@ -13,7 +13,7 @@ else
   echo "  Run this once:  ./pod setup sec      (your name and email; sent only to sec.gov)"
   echo "**********************************************************************"
 fi
-python3 tools/collector.py macro || echo "(some FRED series failed after 3 tries; the last saved copies are kept)"
+python3 tools/collector.py macro || echo "(some macro series were skipped; their last saved copies are kept. A free FRED key fixes most: README 1b)"
 echo "== Alpaca (read-only: prices, positions, implied moves) =="; python3 tools/market.py refresh || echo "(Alpaca not linked or had a problem: ./pod setup alpaca)"
 echo "== Filer ==";     python3 tools/filer.py || echo "(some files left in inbox/; see reasons above)"
 echo "== Short-side data (FINRA, SEC fails, implied borrow) =="; python3 tools/collector.py short || echo "(short data had a problem; carrying on)"
