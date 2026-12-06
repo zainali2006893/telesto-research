@@ -36,11 +36,24 @@ def test_bear_panel_never_sees_notes_or_estimates(tmp_path):
 
 def test_blocked_without_first_read(tmp_path):
     d = new_name.create("FAKE", names_dir=tmp_path / "names")
-    ok, msg, out = ai.build("A2", d, tmp_path)
+    ok, msg, out = ai.build("A4", d, tmp_path)
     assert not ok and "BLOCKED" in msg and out is None
     (d / "notes" / "first_read.md").write_text("Date started: 2026-12-01\n" + WORDS)
-    ok, msg, _ = ai.build("A2", d, tmp_path)
+    ok, msg, _ = ai.build("A4", d, tmp_path)
     assert ok, msg
+
+
+def test_fact_builder_runs_before_first_read_but_needs_raw(tmp_path):
+    """Facts only (A2) may run before your first read; it still needs raw files, and never sees notes/."""
+    d = new_name.create("FAKE", names_dir=tmp_path / "names")
+    ok, msg, _ = ai.build("A2", d, tmp_path)
+    assert not ok and "raw" in msg
+    (d / "raw" / "2026-12-01").mkdir(parents=True)
+    (d / "raw" / "2026-12-01" / "FAKE_SEC_10Q_2026Q3__q.txt").write_text("FAKE revenue was $10 million.\n")
+    ok, msg, out = ai.build("A2", d, tmp_path)
+    assert ok, msg
+    for a in ("A3", "A4", "A6", "A9"):
+        assert not ai.allowed(a, d, tmp_path)[0], a
 
 
 def test_bear_panel_blocked_without_thesis(tmp_path):

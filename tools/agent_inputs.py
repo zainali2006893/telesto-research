@@ -29,6 +29,8 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import fnmatch
+import hashlib
 import io
 import re
 import sys
@@ -69,7 +71,7 @@ SPECS: dict[str, Spec] = {
                 "names/*/rules_sheet.md", "names/*/agents/links.md"],
                ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv"],
                "desk/radar/YYYY-MM-DD.md", desk=True),
-    "A2": Spec("Fact builder", "fact_base", ["raw/**/*", "packet/risk_factor_diff.md"], [],
+    "A2": Spec("Fact builder", "facts", ["raw/**/*", "packet/risk_factor_diff.md"], [],
                ["notes/ (your first read)", "thesis.md", "estimates.csv", "memo.md", "other agents' notes"],
                "agents/fact_base.md"),
     "A3": Spec("Variant analyst", "variant",
@@ -163,6 +165,27 @@ def collect(base: Path, globs: list[str], as_of: dt.date | None, ticker: str = "
     return found
 
 
+# Only lines that can't be data: a bare number may be a table cell (PDF tables come out one cell per line).
+PAGE_JUNK = re.compile(r"^(?:table of contents|page \d{1,4}(?: of \d{1,4})?)$", re.I)
+
+
+def slim(text: str) -> str:
+    """Pre-parse a filing for the bundle: same words, less padding. Collapses runs of spaces and blank lines and
+    drops "Page N of M" and repeated "Table of Contents" lines. Quotes still match raw/ (the Checker
+    compares with spaces collapsed)."""
+    out, blank = [], False
+    for line in text.splitlines():
+        line = re.sub(r"[ \t\u00a0]+", " ", line).strip()
+        if not line or PAGE_JUNK.match(line):
+            if not blank and out:
+                out.append("")
+            blank = True
+            continue
+        out.append(line)
+        blank = False
+    return "\n".join(out).strip()
+
+
 def _read(p: Path, as_of: dt.date | None) -> str:
     if p.suffix.lower() == ".csv":
         text = p.read_text(encoding="utf-8-sig", errors="replace")
@@ -170,7 +193,7 @@ def _read(p: Path, as_of: dt.date | None) -> str:
             text = _filter_rows_as_of(text, as_of)
     else:
         try:
-            text = read_text(p)
+            text = slim(read_text(p))
         except UnreadableFile as e:
             return f"(could not read: {e})"
     if len(text) > MAX_FILE_CHARS:
@@ -199,6 +222,8 @@ def allowed(agent: str, name_dir: Path | None, pod: Path) -> tuple[bool, str]:
     if name_dir is None or not name_dir.exists():
         return False, "give the name folder, e.g. names/CBRS"
     res = gatekeeper.evaluate(name_dir)
+    if spec.step == "facts":   # facts only (A2): may run before your first read
+        return res["facts"]
     if not res["fact_base"][0]:
         return False, res["fact_base"][1]
     if agent == "A8":
@@ -211,6 +236,34 @@ def allowed(agent: str, name_dir: Path | None, pod: Path) -> tuple[bool, str]:
         return ok, why
     ok, why = res[spec.step]
     return ok, why
+
+
+def sources(agent: str, name_dir: Path | None, pod: Path = POD) -> list[Path]:
+    """Every file that feeds this agent's bundle (no reading, no gate): used to tell whether anything changed
+    since the last run. The agent's own output and the bundles themselves are left out."""
+    spec = SPECS[agent.upper()]
+    ticker = name_dir.name if name_dir else ""
+    files: list[Path] = []
+    if name_dir is not None and not spec.desk:
+        files += collect(name_dir, spec.reads, None, ticker)
+    files += collect(pod, spec.pod_reads, None, ticker)
+    packs = ["core"] + ([sector_pack.sector_of(ticker, pod) or ""] if ticker else sector_pack.sectors_in_watchlist(pod))
+    for x in packs:
+        if x and (pod / "sectors" / x).is_dir():
+            files += sorted(p for p in (pod / "sectors" / x).rglob("*") if p.is_file())
+    own = spec.writes.replace("YYYY-MM-DD", "*")
+    base = pod if spec.desk else name_dir
+    out = []
+    for p in files:
+        try:
+            rel = p.relative_to(base).as_posix() if base else ""
+        except ValueError:
+            rel = ""
+        if rel and fnmatch.fnmatch(rel, own):
+            continue
+        if p not in out:
+            out.append(p)
+    return out
 
 
 def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.date | None = None,
@@ -274,8 +327,15 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
     if pack_text:
         lines += [f"- {pack_label} (sector briefing: background for your questions, never a cited fact)"]
         lines += ["", f"===== FILE: {pack_label} =====", pack_text.rstrip(), f"===== END: {pack_label} ====="]
+    seen_text: dict[str, str] = {}
     for label, p in files:
-        lines += ["", f"===== FILE: {label} =====", _read(p, as_of).rstrip(), f"===== END: {label} ====="]
+        text = _read(p, as_of).rstrip()
+        key = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
+        if key in seen_text and len(text) > 40 and not text.startswith("(could not read"):   # the same filing filed twice: include it once
+            text = f"(same text as {seen_text[key]}: not repeated)"
+        else:
+            seen_text.setdefault(key, label)
+        lines += ["", f"===== FILE: {label} =====", text, f"===== END: {label} ====="]
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     msg = f"{agent} {spec.name}: {len(files)} file(s) bundled into {out}"
     if not files:

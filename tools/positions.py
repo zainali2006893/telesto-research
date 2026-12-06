@@ -135,6 +135,35 @@ def import_history(pod: Path, account: str = "paper", get: Getter = http_get, en
     return out
 
 
+LEGACY_KEY = "legacy_pre_system"
+
+
+def legacy(pod: Path) -> set[str]:
+    """Positions you opened before the pod existed (pod_config.json "legacy_pre_system": ["AXTI", ...]).
+    They get a "pre-system" tag, a retro write-up instead of a first read, and no entry-date gaps."""
+    try:
+        cfg = json.loads((pod / "pod_config.json").read_text())
+    except (OSError, ValueError):
+        return set()
+    return {str(t).upper() for t in (cfg.get(LEGACY_KEY) or []) if str(t).strip()}
+
+
+def set_legacy(pod: Path, ticker: str, on: bool) -> set[str]:
+    """Add or remove one ticker from the legacy list in pod_config.json, keeping every other setting."""
+    p = pod / "pod_config.json"
+    try:
+        cfg = json.loads(p.read_text()) if p.exists() else {}
+    except ValueError:
+        raise ValueError("pod_config.json isn't valid JSON: fix it by hand first")
+    cur = {str(t).upper() for t in (cfg.get(LEGACY_KEY) or [])}
+    cur = (cur | {ticker.upper()}) if on else (cur - {ticker.upper()})
+    cfg[LEGACY_KEY] = sorted(cur)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2) + "\n")
+    tmp.replace(p)
+    return cur
+
+
 def load_latest(pod: Path, as_of: dt.date) -> tuple[dt.date | None, dict[str, dict]]:
     """The newest positions file dated on or before as_of (point in time)."""
     best = None

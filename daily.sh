@@ -19,10 +19,9 @@ echo "== Filer ==";     python3 tools/filer.py || echo "(some files left in inbo
 echo "== Short-side data (FINRA, SEC fails, implied borrow) =="; python3 tools/collector.py short || echo "(short data had a problem; carrying on)"
 python3 tools/short_panel.py all --save > /dev/null && echo "Short panels saved in names/*/packet/"
 echo "== Guidance ledgers =="; python3 tools/guidance.py all || echo "(a guidance.csv row failed its cite-or-drop check: see names/*/packet/guidance_check.md)"
-if [ -f trackers.json ]; then
-  echo "== Trackers =="; python3 tools/trackers.py run || echo "(a tracker had a problem; carrying on)"
-  python3 tools/trackers.py digest --save > /dev/null && echo "Tracker digest saved in data/trackers/"
-fi
+echo "== Trackers (incl. Taiwan monthly revenue from the sector packs) =="
+python3 tools/trackers.py run || echo "(a tracker had a problem; carrying on)"
+python3 tools/trackers.py digest --save > /dev/null && echo "Tracker digest saved in data/trackers/"
 echo "== Monitor ==";   python3 tools/monitor.py --save
 echo "== Weekly review (Sundays) =="; python3 tools/review.py weekly --if-sunday
 echo "== Dashboard =="; python3 tools/dashboard.py

@@ -409,6 +409,15 @@ mentions a licensed source. Read it before you publish.
 Options: `--sections 2,8,12` (memo parts), `--metrics "gross margin,revenue"`, `--as-of DATE`. Charts need
 matplotlib (`python3 -m pip install matplotlib`); without it you still get the tables.
 
+### X thread kit
+
+Once a name's variant step is done (agents/variant_note.md), its page has **X thread + chart** (or run
+`python3 tools/xthread.py names/CBRS`). It saves `names/CBRS/substack/x/<date>/`: a chart of your estimate
+against what the company reported, the price against SPY, QQQ and SMH, a 5-post thread with empty
+`[your words]` slots, and a list of numbers you can use, each with a tag that says what kind it is:
+`[SEC: 10-Q 2026Q3]` reported, `[Feed: Alpaca 2026-12-05]` a market price, `[Est: your estimate FY2027]` yours.
+It writes no sentences. Bloomberg and Capital IQ numbers are left out and listed in publish_check.md.
+
 ## 20. Telesto Research: the pod app and the `pod` command
 
 One command starts everything: **`./pod`** in Terminal (inside the pod folder), or double-click **`pod`** or
@@ -421,17 +430,24 @@ finishes, `daily.sh` runs) the page updates by itself within a few seconds.
 
 | Tab | What it's for |
 |---|---|
-| **Today** (opens first) | Your daily start: alerts to look at, every step waiting on you (with buttons that open the right file in the side panel, ready to write), agents that can run now, catalysts in the next 14 days, files stuck in inbox/, recent runs, and a box to start a new name |
-| Idea board | every name by status, as before |
-| **Names** | one name at a time (chips at the top to switch). Buttons with a pencil open your files (first read, thesis, estimates, memo, rules sheet) in the side panel to write them there; agents/ and raw/ open in Finder; **the 12 steps** with Run buttons where an agent may start; "Run all ready for TICKER" |
-| **Agents** | the queue, the run in progress with a live log, a Run button per name and agent (greyed out with the Gatekeeper's reason when BLOCKED), Talk buttons for A0 and A7 (a conversation in the side panel), recent conversations, every past run with its output check |
-| **Add data** | drag files in (transcripts, filings, exports you pulled yourself, e.g. with Claude in Chrome). Optionally pick the name first. Each file goes to `inbox/`, the Filer labels it and stores it in `names/TICKER/raw/<today>/`, raw_guard locks it. Files it can't place stay in inbox/ with the reason |
-| Monitor, Bear panels, Calls, Positions, Desk, Skill evals | as in the dashboard |
+| **Today** (opens first) | Your daily start: alerts to look at (each with Acknowledge and Snooze 7d), every step waiting on you (pencil buttons open the right file in the side panel), how many agent runs can go now with one "Run all ready" button, catalysts in the next 14 days, the calibration drill and the weekly review |
+| **Names** | The board: one card per name by status, with progress through steps 1 to 8 and a badge per agent (Locked with the reason on hover, Ready, Queued, Running, Done, Fix), "Run N ready" per card and "Run all ready across the desk". Below it, one page per name (chips to switch): your files, what's new since you last looked (new filings as one line, e.g. "3x SEC 8K, 1x Form 4"), agent badges, the 12 steps (folded), the bear panel, a drop zone for that name's files, and your decision journal. "Start a new name" sits under the board |
+| **Book** | Portfolio (value, return vs SPY/QQQ, positions with loser lines, book shape), every Monitor alert with Acknowledge / Snooze 7d, data gaps (folded), and the call log with Brier and calibration |
+| **Desk** | Run A1, talk to A0 (and its monthly review), recent conversations, your worldview and bottleneck map, the calendar, weekly review, radar, sparring log, tracker digest, X accounts |
+| **Workshop** | The machinery: the queue, the run in progress with a live log, Add data (drag files in; the Filer labels them and stores them in `names/TICKER/raw/<today>/`; raw_guard locks them), the Tokens table (what each agent used this week, and runs skipped because nothing changed), every past run with its output check and token numbers, skill evals |
+
+**Acknowledge and snooze** (`tools/alert_acks.py`). Acknowledge hides an alert while it keeps firing; if it
+stops firing and later fires again, it comes back. Snooze 7d hides it for a week. Undo brings it back at once.
+This only changes what the app shows: the Monitor still checks every rule and logs every alert in alerts/.
+
+**Facts before your first read.** The A2 fact builder may run as soon as raw/ has files (Gatekeeper step
+`facts`): it writes only quoted, sourced facts and never sees notes/. Every agent that forms a view waits for
+your dated first read.
 
 **The queue.** Every run goes through one queue, one at a time. "Run all ready" (per name, or for every name
-on Today) works like `./pod run TICKER --yes`: it walks the 12 steps, runs each agent that may start (A2, A4,
-A9, then A3, A5, then A6 once your thesis exists), and stops at the first step that is yours, or at any
-output that fails its check. At most 6 agents per name per go. On a Mac you get a notification when each job
+on Today and Names) works like `./pod run TICKER --yes`: it walks the 12 steps and runs each agent that may
+start (A2 as soon as raw/ has files, A4 and A9 after your first read, then A3, A5, then A6 once your thesis
+exists). It stops when only your steps are left, or at any output that fails its check. At most 6 agents per name per go. On a Mac you get a notification when each job
 finishes, so you can work elsewhere. "Clear the queue" drops waiting jobs (a run already going finishes).
 
 **Write your files in the app** (`tools/editor.py`). A pencil button opens a file in a side panel: type, then
@@ -488,6 +504,15 @@ Things to check on your Mac the first time: `claude` is on PATH and signed in wi
 in `-p`); the "Open in Terminal" buttons may ask once for permission to control Terminal (System Settings >
 Privacy & Security > Automation).
 
+
+### Saving tokens
+
+An agent only re-runs when something it reads has changed: a new filing, an edited thesis, a new fact
+base, a changed sector pack or skill. Otherwise the app says "nothing new since ..." and offers "Run
+anyway" (Terminal: `./pod agent A4 CBRS --force`). The Tokens table on Workshop shows what each agent
+used over the last 7 days (`python3 tools/usage.py --days 30` for longer). Input bundles are pre-parsed in
+Python (padding and page furniture dropped, duplicate filings once), and the bear panel writes its five
+bears in one pass. Every agent stays on Opus 5.5.
 
 ## 21. Judgement tools (built into Today and each name page, no new tabs)
 

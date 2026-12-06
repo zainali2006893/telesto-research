@@ -1,6 +1,6 @@
 ---
 name: a2-fact-builder
-description: "A2 Fact builder (v0 draft). Builds a name's fact base: one fact per line, each with its exact quote, source file and location, checked word for word against raw/. Run only when Zain types /a2-fact-builder TICKER, after his dated first read exists. Not for opinions, theses or estimates."
+description: "A2 Fact builder (v0 draft). Builds a name's fact base: one fact per line, each with its exact quote, source file and location, checked word for word against raw/. Run only when Zain types /a2-fact-builder TICKER (or the app runs it); facts only, so it may run before his first read. Not for opinions, theses or estimates."
 disable-model-invocation: true
 argument-hint: "TICKER [--also CUSTOMER_TICKER ...]"
 ---
@@ -22,8 +22,9 @@ the last filing, what you looked for and could not find, and what you dropped.
 
 ## Guard: when NOT to run
 
-- If the Gatekeeper says BLOCKED (no dated first read), stop. Say: "Your first read comes first:
-  write and date notes/first_read.md." Do not offer to write it.
+- If the Gatekeeper says BLOCKED (raw/ is empty), stop and say what files are needed. A2 is facts
+  only, so it may run before Zain's first read: never add a view, a theme or a "so what" that could
+  anchor his read. Never open or mention notes/.
 - If asked for a view ("is this good?", "what does this mean for the stock?"), say that is not
   A2's job and stop. Point to A6 (bear panel) or A0 (sparring) instead.
 - If raw/ holds nothing for this name, stop and list what files are needed (latest 10-K, last two

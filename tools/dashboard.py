@@ -270,6 +270,7 @@ def gather(pod: Path, as_of: dt.date) -> dict:
     if collector.load_config(pod).get("held_exception", True):
         pos_findings = [f for f in pos_findings if f[1] != "NO RULES SHEET"]
     names = []
+    legacy_set = pos.legacy(pod)
     for d in sorted(p for p in (pod / "names").glob("*") if p.is_dir()):
         sheet_path = d / "rules_sheet.md"
         sheet = rs.parse(sheet_path) if sheet_path.exists() else None
@@ -280,9 +281,12 @@ def gather(pod: Path, as_of: dt.date) -> dict:
         call = calls_by_id.get(sheet.get("linked call_id")) if sheet else None
         if not call:
             call = next((r for r in reversed(call_rows) if r.get("ticker", "").upper() == t), None)
-        lines = {}
+        lines, entry_note = {}, ""
+        held_row = next((r for r in pos_table if r["ticker"].upper() == t), None)
         if sheet:
             entry = sheet.number("entry price")
+            if not entry and held_row and held_row.get("avg_entry"):
+                entry, entry_note = held_row["avg_entry"], "Alpaca average cost"
             short = sheet.get("direction").lower() == "short" or status == "Short"
             if entry:
                 lv = pos.lines_for(sheet, entry, short)
@@ -310,7 +314,8 @@ def gather(pod: Path, as_of: dt.date) -> dict:
             "agents": sorted(p.name for p in (d / "agents").glob("*.md") if p.name != "README.md") if (d / "agents").exists() else [],
             "cards": sorted((d / "earnings_cards").glob("*.md")) if (d / "earnings_cards").exists() else [],
             "check_reports": dated_files(d / "check_reports", as_of),
-            "metrics": metrics,
+            "metrics": metrics, "entry_note": entry_note, "held": held_row is not None,
+            "legacy": t in legacy_set,
         })
     upcoming = []
     for r in rows(pod / "desk" / "calendar.csv"):
@@ -370,7 +375,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertic
 .chart{width:100%;max-width:760px;height:auto}.chart.wide{max-width:1100px}.chart .grid{stroke:var(--line);stroke-width:1}
 .chart .axis{fill:var(--muted);font-size:11px}.chart .label{fill:var(--ink2);font-size:11px}
 .chart .series{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-.chart .series.bench1{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 3}.chart .series.bench2{stroke:var(--info);stroke-width:1.5;stroke-dasharray:2 3}
+.chart .series.bench1{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 3}.chart .series.bench2{stroke:var(--info);stroke-width:1.5;stroke-dasharray:2 3}.chart .series.bench3{stroke:var(--warn);stroke-width:1.5;stroke-dasharray:8 3 2 3}
 .xaccts{display:flex;flex-wrap:wrap;gap:6px 14px;font-weight:600}
 .chart .label.strong{font-weight:700;fill:var(--ink)}
 .riskbar{display:grid;grid-template-columns:minmax(0,1.4fr) 1fr 44px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
@@ -459,7 +464,9 @@ def render_board(g: dict) -> str:
 
 def render_name(n: dict, as_of: dt.date, extra: str = "") -> str:
     t, sheet = n["ticker"], n["sheet"]
-    out = [f'<div class="namecard" id="name-{e(t)}"><h1>{e(t)} <span class="pill" style="color:{STATUS_COLOR[n["status"]]}">{e(n["status"])}</span></h1>']
+    tags = ('<span class="pill">held</span> ' if n.get("held") else "") + \
+        ('<span class="pill warn">pre-system</span>' if n.get("legacy") else "")
+    out = [f'<div class="namecard" id="name-{e(t)}"><h1>{e(t)} <span class="pill" style="color:{STATUS_COLOR[n["status"]]}">{e(n["status"])}</span> {tags}</h1>']
     if n["thesis"]:
         out.append(f'<p><b>Your call:</b> {e(n["thesis"])}</p>')
     dr = review.drift(n["dir"], as_of)
@@ -489,6 +496,8 @@ def render_name(n: dict, as_of: dt.date, extra: str = "") -> str:
         keep = ["direction", "style", "pair other leg", "entry date", "entry price", "position size (% of book)",
                 "target price", "horizon", "main catalyst date", "linked call_id"]
         trs = "".join(f"<tr><td>{e(k.capitalize())}</td><td>{e(sheet.get(k))}</td></tr>" for k in keep if sheet.get(k))
+        if n.get("entry_note") and n["lines"].get("Entry"):
+            trs += f"<tr><td>Entry ({e(n['entry_note'])})</td><td>{n['lines']['Entry']:,.2f}</td></tr>"
         out.append(f"<h3>Rules sheet: status</h3><table><tbody>{trs}</tbody></table>")
     out.append("</div></div>")
     if n["rules"] and sheet and sheet.started:
@@ -574,20 +583,25 @@ def render_numbers(n: dict, as_of: dt.date) -> str:
     return "".join(out)
 
 
+def render_bear_one(n: dict, heading: bool = True) -> str:
+    """One name's bear panel: each persona's point and whether you've rebutted it."""
+    if not n["bear"]:
+        return ""
+    done = sum(b["rebutted"] for b in n["bear"])
+    out = [f'<h2><a href="#name-{e(n["ticker"])}">{e(n["ticker"])}</a> <span class="muted small">{done} of {len(n["bear"])} rebutted</span></h2>'
+           if heading else f'<h3>Bear panel <span class="muted small">{done} of {len(n["bear"])} rebutted</span></h3>',
+           '<div class="grid2">']
+    for b in n["bear"]:
+        state = '<span class="pill good">rebutted</span>' if b["rebutted"] else '<span class="pill warn">needs your rebuttal</span>'
+        out.append(f'<div class="card"><div class="row"><b>{e(b["persona"])}</b><span class="mono">{e(b["probability"])}</span></div>'
+                   f'<p>{inline(b["argument"])}</p><p class="small"><b>Falsification test:</b> {inline(b["test"])}</p>'
+                   f'<p class="small">{state} {inline(b["rebuttal"]) if b["rebutted"] else ""}</p></div>')
+    out.append("</div>")
+    return "".join(out)
+
+
 def render_bears(g: dict) -> str:
-    out = []
-    for n in g["names"]:
-        if not n["bear"]:
-            continue
-        done = sum(b["rebutted"] for b in n["bear"])
-        out.append(f'<h2><a href="#name-{e(n["ticker"])}">{e(n["ticker"])}</a> <span class="muted small">{done} of {len(n["bear"])} rebutted</span></h2><div class="grid2">')
-        for b in n["bear"]:
-            state = '<span class="pill good">rebutted</span>' if b["rebutted"] else '<span class="pill warn">needs your rebuttal</span>'
-            out.append(f'<div class="card"><div class="row"><b>{e(b["persona"])}</b><span class="mono">{e(b["probability"])}</span></div>'
-                       f'<p>{inline(b["argument"])}</p><p class="small"><b>Falsification test:</b> {inline(b["test"])}</p>'
-                       f'<p class="small">{state} {inline(b["rebuttal"]) if b["rebutted"] else ""}</p></div>')
-        out.append("</div>")
-    return "".join(out) or '<p class="muted">No bear panels yet (names/TICKER/agents/bear_panel.md).</p>'
+    return "".join(render_bear_one(n) for n in g["names"]) or '<p class="muted">No bear panels yet (names/TICKER/agents/bear_panel.md).</p>'
 
 
 def render_monitor(g: dict) -> str:
@@ -696,34 +710,40 @@ def render_evals(g: dict) -> str:
 
 
 def render(g: dict, demo: bool = False, extra_pages=None, name_extra=None, extra_head: str = "",
-           footer: str = "", order=None) -> str:
-    """extra_pages / name_extra / extra_head are used only by the local app (tools/pod_app.py).
-    The static page this tool writes never has them: it stays read-only, with no buttons or forms."""
+           footer: str = "", order=None, only=None) -> str:
+    """extra_pages / name_extra / extra_head / only are used only by the local app (tools/pod_app.py).
+    The static page this tool writes never has them: it stays read-only, with no buttons or forms.
+    only: list of (key, label) tabs to show, in order; pages it leaves out are not rendered."""
     as_of = g["as_of"]
     tabs = [("board", "Idea board"), ("names", "Names"), ("bears", "Bear panels"), ("monitor", "Monitor"),
             ("calls", "Calls"), ("positions", "Portfolio"), ("desk", "Desk"), ("evals", "Skill evals")]
     tabs += [(k, label) for k, label, _ in (extra_pages or [])]
+    if only:
+        tabs = list(only)
     if order:
         rank = {k: i for i, k in enumerate(order)}
         tabs.sort(key=lambda kv: rank.get(kv[0], len(rank)))
     nav = "".join(f'<a href="#{k}">{v}</a>' for k, v in tabs)
     banner = '<div class="banner">Demo: FAKE sample data only (made-up companies)</div>' if demo else ""
     chips = "".join(f'<a href="#name-{e(n["ticker"])}" style="color:{STATUS_COLOR[n["status"]]}">{e(n["ticker"])}</a>' for n in g["names"])
-    names_html = (f'<h1>Names</h1><nav class="chips" aria-label="Pick a name">{chips}</nav>' if g["names"] else "") + \
-        "".join(render_name(n, as_of, name_extra(n) if name_extra else "") for n in g["names"]) or '<p class="muted">No names yet. Start one with tools/new_name.py TICKER.</p>'
-    pages = {
-        "board": "<h1>Idea board</h1>" + render_board(g),
+
+    def names_html():
+        return ((f'<h1>Names</h1><nav class="chips" aria-label="Pick a name">{chips}</nav>' if g["names"] else "") +
+                "".join(render_name(n, as_of, name_extra(n) if name_extra else "") for n in g["names"])
+                or '<p class="muted">No names yet. Start one with tools/new_name.py TICKER.</p>')
+    pages = {   # built only for the tabs shown
+        "board": lambda: "<h1>Idea board</h1>" + render_board(g),
         "names": names_html,
-        "bears": "<h1>Bear panels</h1>" + render_bears(g),
-        "monitor": "<h1>Monitor alerts</h1>" + render_monitor(g),
-        "calls": "<h1>Call log and calibration</h1>" + render_calls(g),
-        "positions": "<h1>Portfolio</h1>" + portfolio.render(g["pod"], as_of, g["pos"][1], g["pos"][2]),
-        "desk": "<h1>Desk</h1>" + render_desk(g),
-        "evals": "<h1>Skill evals</h1>" + render_evals(g),
+        "bears": lambda: "<h1>Bear panels</h1>" + render_bears(g),
+        "monitor": lambda: "<h1>Monitor alerts</h1>" + render_monitor(g),
+        "calls": lambda: "<h1>Call log and calibration</h1>" + render_calls(g),
+        "positions": lambda: "<h1>Portfolio</h1>" + portfolio.render(g["pod"], as_of, g["pos"][1], g["pos"][2]),
+        "desk": lambda: "<h1>Desk</h1>" + render_desk(g),
+        "evals": lambda: "<h1>Skill evals</h1>" + render_evals(g),
     }
     for k, _, html_ in extra_pages or []:
-        pages[k] = html_
-    body = "".join(f'<section class="page" id="{k}">{pages[k]}</section>' for k, _ in tabs)
+        pages[k] = (lambda h=html_: h)
+    body = "".join(f'<section class="page" id="{k}">{pages[k]()}</section>' for k, _ in tabs)
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>Telesto Research · {as_of.isoformat()}</title><link rel="icon" href="{FAVICON}"><style>{CSS}</style><script>{JS}</script>{extra_head}</head><body>'
             f'<header class="top"><a class="brand" href="#{tabs[0][0]}">{MARK_SVG}<div><div class="wm">Telesto Research</div><div class="sub">As of {as_of.strftime("%A %d %B %Y")} · research only, no trading</div></div></a>'

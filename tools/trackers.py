@@ -56,6 +56,9 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sector_pack  # noqa: E402
+
 POD = Path(__file__).resolve().parent.parent
 FIELDS = ["date", "series", "value", "unit", "tickers", "source"]
 MARK_FIELDS = ["date", "company", "mark_type", "valuation_usd_bn", "amount_usd_bn", "price_per_share", "source", "note"]
@@ -358,10 +361,87 @@ def t_form_d(cfg, fetch: Fetch, today: dt.date, env: dict):
     return rows, raw
 
 
+TW_LISTED = "https://openapi.twse.com.tw/v1/opendata/t187ap05_L"        # TWSE-listed companies (checked 2026-12-06)
+TW_OTC = "https://www.tpex.org.tw/openapi/v1/mopsfe_t187ap05_O"          # TPEx (OTC) companies: same summary, untested
+
+
+def _roc_date(x) -> dt.date | None:
+    """Taiwan's ROC calendar: '1151117' -> 2026-11-17 (year 115 + 1911)."""
+    s = re.sub(r"\D", "", str(x or ""))
+    if len(s) < 7:
+        return None
+    try:
+        return dt.date(int(s[:-4]) + 1911, int(s[-4:-2]), int(s[-2:]))
+    except ValueError:
+        return None
+
+
+def _roc_month(x) -> tuple[int, int] | None:
+    """'11510' -> (2026, 10)."""
+    s = re.sub(r"\D", "", str(x or ""))
+    if len(s) < 4:
+        return None
+    y, m = int(s[:-2]) + 1911, int(s[-2:])
+    return (y, m) if 1 <= m <= 12 else None
+
+
+def t_tw_revenue(cfg, fetch: Fetch, today: dt.date, env: dict):
+    """Taiwan monthly revenue (TSMC, Quanta, Wiwynn, Wistron...): every listed Taiwanese company must publish
+    last month's revenue by the 10th, so it's the earliest hard number on AI hardware demand. Free, no key.
+    Dated the day it was public: the summary's own date, or the 10th of the next month if that is earlier."""
+    want = _live(cfg if isinstance(cfg, list) else cfg.get("companies", []), "code")
+    if not want:
+        return [], {}
+    raw, recs = {}, {}
+    for label, url in (("twse", TW_LISTED), ("tpex", TW_OTC)):
+        if all(str(e["code"]) in recs for e in want):
+            break
+        try:
+            data = _json(fetch, url)
+        except Exception as ex:   # the OTC feed is optional; say so in the digest's raw snapshot
+            raw[label] = f"FAILED: {type(ex).__name__}: {ex}"
+            continue
+        raw[label] = [r for r in data if str(r.get("公司代號", "")).strip() in {str(e["code"]) for e in want}] \
+            if isinstance(data, list) else data
+        for r in data if isinstance(data, list) else []:
+            code = str(r.get("公司代號", "")).strip()
+            if code and code not in recs:
+                recs[code] = (label, r)
+    rows, missing = [], []
+    for e in want:
+        code = str(e["code"])
+        if code not in recs:
+            missing.append(code)
+            continue
+        label, r = recs[code]
+        ym = _roc_month(r.get("資料年月"))
+        if not ym:
+            continue
+        deadline = dt.date(ym[0] + (ym[1] == 12), ym[1] % 12 + 1, 10)
+        made = _roc_date(r.get("出表日期")) or today
+        day = min(made, deadline, today)
+        name = e.get("name") or str(r.get("公司名稱", "")).strip()
+        src = (f"{'TWSE' if label == 'twse' else 'TPEx'} monthly revenue summary ({'t187ap05_L' if label == 'twse' else 't187ap05_O'}), "
+               f"{code} {name}, {ym[0]}-{ym[1]:02d}")
+        for key, suffix, unit in (("營業收入-當月營收", "", "twd_thousand"),
+                                  ("營業收入-去年同月增減(%)", ":yoy_pct", "pct"),
+                                  ("營業收入-上月比較增減(%)", ":mom_pct", "pct"),
+                                  ("累計營業收入-前期比較增減(%)", ":ytd_yoy_pct", "pct")):
+            v = _num(r.get(key))
+            if v is not None:
+                rows.append(_row(day, f"twrev:{code}{suffix}", v, unit, _tick(e), src))
+    if missing and not rows:
+        raise ValueError(f"tw_revenue: no revenue rows for {', '.join(missing)} (check the company codes)")
+    if missing:
+        raw["missing"] = missing
+    return rows, raw
+
+
 TRACKERS = {
     "wikipedia": t_wikipedia, "jobs": t_jobs, "huggingface": t_huggingface,
     "openrouter_prices": t_openrouter_prices, "openrouter_usage": t_openrouter_usage,
     "gpu_prices": t_gpu_prices, "polymarket": t_polymarket, "kalshi": t_kalshi, "form_d": t_form_d,
+    "tw_revenue": t_tw_revenue,
 }
 
 
@@ -405,6 +485,13 @@ def run(pod: Path, only: list[str] | None = None, fetch: Fetch = http_fetch, tod
         env["SEC_USER_AGENT"] = json.loads(pc.read_text()).get("sec_user_agent", "")
     cfg = load_config(pod)
     report = []
+    if "tw_revenue" not in cfg:   # Taiwan monthly revenue comes from the sector packs unless you set your own
+        try:
+            tw = sector_pack.tw_revenue_companies(pod)
+        except Exception:
+            tw = []
+        if tw:
+            cfg["tw_revenue"] = {"companies": tw}
     if not cfg:
         return ["No trackers.json yet: copy templates/trackers.json to the pod folder and edit it."]
     for name, fn in TRACKERS.items():

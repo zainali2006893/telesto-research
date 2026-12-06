@@ -23,6 +23,7 @@ class UnreadableFile(Exception):
 
 def strip_html(raw: str) -> str:
     raw = re.sub(r"(?is)<(script|style).*?</\1>", " ", raw)
+    raw = re.sub(r"(?is)<ix:header>.*?</ix:header>", " ", raw)   # inline-XBRL tag block: hidden, never readable text
     raw = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</tr>|</h\d>|</li>", "\n", raw)
     raw = re.sub(r"(?i)</td>|</th>", " | ", raw)
     raw = re.sub(r"<[^>]+>", " ", raw)

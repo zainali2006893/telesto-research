@@ -65,6 +65,8 @@ def test_walk_through_the_steps(tmp_path):
 def test_agent_work_before_first_read_is_flagged(tmp_path):
     d = new_name.create("FAKECO", names_dir=tmp_path)
     (d / "agents" / "fact_base.md").write_text("FAKE")
+    assert "WARNING" not in gk.evaluate(d)["first_read"][1]   # facts only may come first
+    (d / "agents" / "variant_note.md").write_text("FAKE")
     assert "WARNING" in gk.evaluate(d)["first_read"][1]
 
 

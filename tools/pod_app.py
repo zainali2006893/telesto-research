@@ -50,6 +50,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_chat  # noqa: E402
+import alert_acks  # noqa: E402
+import app_board  # noqa: E402
 import agent_inputs  # noqa: E402
 import collector  # noqa: E402
 import alpaca_keys  # noqa: E402
@@ -67,6 +69,9 @@ import portfolio  # noqa: E402
 import positions as pos  # noqa: E402
 import raw_guard  # noqa: E402
 import review  # noqa: E402
+import scorecard  # noqa: E402
+import xthread  # noqa: E402
+import usage  # noqa: E402
 import sector_pack  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -78,7 +83,10 @@ STATE_TONE = {"done": "good", "ready": "info", "you": "warn", "blocked": "muted"
 STATE_WORD = {"done": "done", "ready": "can run now", "you": "waiting on you", "blocked": "not yet",
               "later": "later", "optional": "any time"}
 HEADLESS = [a for a in agent_runner.SKILLS if a not in agent_runner.INTERACTIVE]
-TAB_ORDER = ["today", "board", "names", "agents", "intake", "monitor", "bears", "calls", "positions", "desk", "evals"]
+TABS = [("today", "Today"), ("names", "Names"), ("book", "Book"), ("desk", "Desk"), ("workshop", "Workshop")]
+# Old links (#positions, #monitor, #agents ...) land on the tab that holds that page now.
+OLD_TABS = {"board": "names", "bears": "names", "agents": "names", "positions": "book", "monitor": "book",
+            "calls": "book", "intake": "workshop", "evals": "workshop"}
 OPENABLE_ROOTS = ("names/", "desk/", "calls/", "alerts/", "runs/", "inbox/", "data/", "watchlist.csv", "trackers.json")
 OPENABLE_SUFFIX = {".md", ".csv", ".txt", ".json", ".log"}
 ASSETS = {"banner.jpg": "image/jpeg", "mark.png": "image/png", "wordmark.png": "image/png"}
@@ -112,7 +120,9 @@ button.ghost{background:transparent;color:var(--accent)}button.file{background:t
 button.file:before{content:"\\2197  "}button.file.edit:before{content:"\\270E  "}
 .quick{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}
 #drop{border:2px dashed var(--line);border-radius:14px;padding:40px;text-align:center;background:var(--card);margin:10px 0;transition:.15s}
-#drop.over{border-color:var(--accent);background:var(--card2)}
+#drop.over,.drop.over{border-color:var(--accent);background:var(--card2)}
+.drop{border:1px dashed var(--line);border-radius:12px;padding:12px 14px;margin:12px 0;background:var(--card)}
+.item.quiet{opacity:.7}
 pre.log{background:#0D0919;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:420px;overflow:auto;
 font-size:12px;white-space:pre-wrap}pre.log:empty{display:none}
 .live{position:fixed;left:14px;bottom:10px;font-size:11px;color:var(--muted)}
@@ -166,7 +176,8 @@ function poll(){fetch('/api/stamp').then(function(r){return r.json()}).then(func
 }).catch(function(){var b=document.getElementById('livebadge'); b.className='live off'; b.textContent='app stopped: run ./pod again';});}
 setInterval(poll, 2500); document.addEventListener('DOMContentLoaded', poll);
 function after(j){ toast(j.message); refresh(true); }
-function runAgent(a,t){ api('/api/run',{agent:a,ticker:t}).then(after); }
+function runAgent(a,t,force){ api('/api/run',{agent:a,ticker:t,force:!!force}).then(function(j){
+  if(j.skipped){ if(confirm(j.message+'\n\nRun it anyway? It uses your Pro plan.')) runAgent(a,t,true); return; } after(j); }); }
 function runAll(t){ var what=t?('every agent that can run on '+t):'every agent that can run, on every name';
   if(!confirm('Queue '+what+'? Each run uses your Claude Pro plan. It stops at the first step that is yours.')) return;
   api('/api/run-all',{ticker:t}).then(after); }
@@ -224,19 +235,27 @@ function buildWeekly(){ api('/api/weekly',{}).then(after); }
 function markSeen(){ var c=document.querySelector('.namecard.on'); if(c&&location.hash.indexOf('#name-')===0)
   setTimeout(function(){ api('/api/seen',{ticker:c.id.slice(5)}); },1500); }
 window.addEventListener('hashchange',markSeen); document.addEventListener('DOMContentLoaded',markSeen);
-function upload(files){ var t=document.getElementById('hint').value; var out=document.getElementById('uplog');
-  POD_BUSY=true; var left=files.length, lines=[];
+function upload(files,t,out){ out=out||document.getElementById('uplog');
+  POD_BUSY=true; var left=files.length, lines=[], id=out?out.id:'';
   [].forEach.call(files,function(f){
-    fetch('/api/upload?filename='+encodeURIComponent(f.name)+'&ticker='+encodeURIComponent(t),
+    fetch('/api/upload?filename='+encodeURIComponent(f.name)+'&ticker='+encodeURIComponent(t||''),
       {method:'POST',headers:{'X-Pod':'1'},body:f}).then(function(r){return r.json()}).then(function(j){
-        lines.push((j.ok?'✓ ':'✗ ')+j.message); out.textContent=lines.join('\n');
-        if(--left===0){ POD_BUSY=false; refresh(true); setTimeout(function(){var o=document.getElementById('uplog'); if(o) o.textContent=lines.join('\n');},400); }
+        lines.push((j.ok?'✓ ':'✗ ')+j.message); if(out) out.textContent=lines.join('\n');
+        if(--left===0){ POD_BUSY=false; refresh(true); setTimeout(function(){var o=id&&document.getElementById(id); if(o) o.textContent=lines.join('\n');},400); }
       });});}
-document.addEventListener('dragover',function(ev){ if(ev.target.closest && ev.target.closest('#drop')){ev.preventDefault();
-  document.getElementById('drop').classList.add('over');}});
-document.addEventListener('dragleave',function(ev){var d=document.getElementById('drop'); if(d) d.classList.remove('over');});
-document.addEventListener('drop',function(ev){ if(ev.target.closest && ev.target.closest('#drop')){ev.preventDefault();
-  document.getElementById('drop').classList.remove('over'); upload(ev.dataTransfer.files);} });
+function dropZone(ev){ return ev.target.closest && (ev.target.closest('#drop')||ev.target.closest('.drop')); }
+document.addEventListener('dragover',function(ev){ var z=dropZone(ev); if(z){ev.preventDefault(); z.classList.add('over');}});
+document.addEventListener('dragleave',function(ev){ var z=dropZone(ev); if(z) z.classList.remove('over');});
+document.addEventListener('drop',function(ev){ var z=dropZone(ev); if(!z) return; ev.preventDefault(); z.classList.remove('over');
+  if(z.id==='drop'){ upload(ev.dataTransfer.files, document.getElementById('hint').value, document.getElementById('uplog')); }
+  else { var t=z.getAttribute('data-ticker'); upload(ev.dataTransfer.files, t, document.getElementById('uplog-'+t)); } });
+function setLegacy(t,on){ api('/api/legacy',{ticker:t,on:on}).then(after); }
+function xThread(t){ api('/api/xthread',{ticker:t}).then(function(j){ toast(j.message); }); }
+function exportScorecard(){ api('/api/scorecard',{}).then(function(j){ toast(j.message); }); }
+function alertAct(act,t,k){ api('/api/alert',{action:act,ticker:t,kind:k}).then(after); }
+var OLD_TABS=__OLD_TABS__;
+function oldTab(){ var h=(location.hash||'').slice(1); if(OLD_TABS[h]) history.replaceState(null,'','#'+OLD_TABS[h]); }
+oldTab(); window.addEventListener('hashchange',oldTab,true);
 """
 
 
@@ -374,7 +393,8 @@ class Queue:
             job = self.current
             try:
                 if job["kind"] == "agent":
-                    rec = agent_runner.start(job["agent"], job.get("ticker") or None, self.pod)
+                    rec = agent_runner.start(job["agent"], job.get("ticker") or None, self.pod,
+                                             force=bool(job.get("force")))
                     self.history.append(f"{job['agent']} {job.get('ticker', '')}: {rec['status']} {rec.get('check', '')}")
                 else:
                     lines: list[str] = []
@@ -456,15 +476,28 @@ def steps_html(t: str, steps, have: bool) -> str:
     return "".join(out)
 
 
-def name_extra(n: dict, steps, have: bool) -> str:
+def name_extra(n: dict, steps, have: bool, pod: Path | None = None, cur=None, pending=()) -> str:
+    """The app's part of a name page, in workflow order: your files, what's new, agents, the 12 steps,
+    the bear panel, a drop zone for this name's files, and your decision journal."""
     t = n["ticker"]
+    pod = pod or n["dir"].parent.parent
     quick = file_buttons([f"names/{t}/notes/first_read.md", f"names/{t}/thesis.md", f"names/{t}/estimates.csv",
                           f"names/{t}/memo.md", f"names/{t}/rules_sheet.md", f"names/{t}/agents/", f"names/{t}/raw/"])
-    ready = not isinstance(steps, Exception) and any(s.agents and s.num <= 8 for s in steps)
+    run, wait = app_board.queued_pairs(cur, list(pending))
+    row, ready = app_board.badges(n, pod, run, wait, have)
     run_all = (f"<button class='run' onclick=\"runAll('{e(t)}')\"{'' if have and ready else ' disabled'}>"
-               f"Run all ready for {e(t)}</button>")
+               f"Run all ready for {e(t)}{f' ({ready})' if ready else ''}</button>")
     step8 = next((s for s in steps if s.num == 8), None) if not isinstance(steps, Exception) else None
-    return (f"<div class='quick'>{quick}</div>" + since_html(n) + f"<h3>The 12 steps {run_all}</h3>" + steps_html(t, steps, have)
+    drop = (f"<div class='drop' data-ticker='{e(t)}'><b>Drop {e(t)} files here</b> <span class='small muted'>"
+            "(filings, transcripts, Bloomberg or Capital IQ exports: dated, labelled and locked in raw/)</span>"
+            f"<pre class='log' id='uplog-{e(t)}'></pre></div>")
+    xok, xwhy = xthread.ready(n["dir"])
+    xbtn = (f"<button class='run ghost' onclick=\"xThread('{e(t)}')\"{'' if xok else ' disabled'} title='{e(xwhy)}'>"
+            "X thread + chart</button>")
+    return (f"<div class='quick'>{quick} {xbtn}</div>" + since_html(n) + f"<h3>Agents {run_all}</h3>{row}"
+            + f"<details id='steps-{e(t)}'><summary><b>The 12 steps</b> <span class='small muted'>"
+            f"{e(app_board.progress(steps)[1])}</span></summary>" + steps_html(t, steps, have) + "</details>"
+            + dashboard.render_bear_one(n, heading=False) + drop
             + journal_html(n, open_=bool(step8 and step8.state == "you" and "journal" in (step8.todo + step8.detail))))
 
 
@@ -476,8 +509,11 @@ def since_html(n: dict) -> str:
     items = review.changes_since(n["dir"], pod, when)
     if not items:
         return f"<p class='small muted'>Nothing new since you last looked ({when:%d %b %H:%M}).</p>"
+    files = review.new_raw_files(n["dir"], when)
+    more = (f"<details id='newraw-{e(n['ticker'])}'><summary class='small'>Show the {len(files)} file name(s)</summary>"
+            "<ul class='small muted'>" + "".join(f"<li><code>{e(f)}</code></li>" for f in files[:60]) + "</ul></details>") if files else ""
     return (f"<div class='new small'><b>New since you last looked</b> ({when:%d %b %H:%M}): "
-            + "; ".join(e(x) for x in items) + "</div>")
+            + "; ".join(e(x) for x in items) + more + "</div>")
 
 
 def journal_html(n: dict, open_: bool = False) -> str:
@@ -525,11 +561,20 @@ def run_card(r: dict, pod: Path, live: bool = False) -> str:
             + log)
     head = (f"<b>{e(r['agent'])} {e(r.get('agent_name', ''))}</b> {e(r.get('ticker', ''))} "
             f"<span class='pill {tone}'>{e(r.get('status', ''))}{' · ' + e(r['check']) if r.get('check') else ''}</span> "
-            f"<span class='small muted'>{e(r.get('started', '').replace('T', ' '))}</span>"
+            f"<span class='small muted'>{e(r.get('started', '').replace('T', ' '))}{usage_note(r)}</span>"
             f"<div class='small'>{e(r.get('message', ''))}</div>")
     if live:
         return f"<div class='card'>{head}{body}</div>"
     return f"<details class='card' id='run-{e(r['id'])}' style='margin-bottom:8px'><summary>{head}</summary>{body}</details>"
+
+
+def usage_note(r: dict) -> str:
+    u = r.get("usage") or {}
+    if not u:
+        return ""
+    fresh = int(u.get("input", 0)) + int(u.get("cache_write", 0))
+    return (f" · {usage._k(fresh)} new tokens in, {usage._k(int(u.get('cache_read', 0)))} cache reads, "
+            f"{usage._k(int(u.get('output', 0)))} out, {u.get('turns', 0)} turns, API-price ${float(u.get('cost_usd', 0)):.2f}")
 
 
 def queue_html(pod: Path) -> str:
@@ -596,11 +641,29 @@ def weekly_card(g: dict) -> str:
             f"{dashboard.md(dashboard.read(p))}</details><p>{btn}</p></div>")
 
 
+def alert_row(a, pod: Path, quiet: bool = False) -> str:
+    """One alert line with Acknowledge / Snooze 7d (or Undo when it is already quiet)."""
+    t, k = e(a.ticker), e(a.kind)
+    if quiet:
+        entry = alert_acks.load(pod).get(alert_acks.key(a.ticker, a.kind), {})
+        btns = (f"<span class='small muted'>{e(alert_acks.describe(entry))}</span> "
+                f"<button class='run ghost' onclick=\"alertAct('undo','{t}','{k}')\">Undo</button>")
+    else:
+        btns = (f"<button class='run ghost' onclick=\"alertAct('ack','{t}','{k}')\" title='Hide while it keeps firing; "
+                f"it comes back if it stops and fires again'>Acknowledge</button>"
+                f"<button class='run ghost' onclick=\"alertAct('snooze','{t}','{k}')\" title='Hide for 7 days'>Snooze 7d</button>")
+    sheet = file_buttons([f"names/{a.ticker}/rules_sheet.md"] if (pod / "names" / a.ticker).exists() else [])
+    return (f"<div class='item{' quiet' if quiet else ''}'><div class='t'><a href='#name-{t}'>{t}</a></div><div>"
+            f"{dashboard.pill(a.kind)} {e(a.message)}<div>{sheet}{btns}</div></div></div>")
+
+
 def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     as_of = g["as_of"]
     exempt = held_exempt(pod, as_of)
-    serious = [a for a in g["alerts"] if dashboard.ALERT_TONE.get(a.kind) in ("crit", "warn") and a.ticker not in exempt]
-    yours, ready = [], []
+    serious_all = [a for a in g["alerts"] if dashboard.ALERT_TONE.get(a.kind) in ("crit", "warn")]
+    shown, quiet = alert_acks.split(pod, serious_all, as_of)
+    serious = [a for a in shown if a.ticker not in exempt]
+    yours, n_ready = [], 0
     for n in g["names"]:
         steps = w.get(n["ticker"])
         if isinstance(steps, Exception) or not steps:
@@ -608,24 +671,24 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
         cur = next((s for s in steps if s.num <= 8 and s.state != "done"), None)
         if cur and cur.state == "you" and n["ticker"] not in exempt:
             yours.append((n["ticker"], cur))
-        agents = [a for s in steps if s.state == "ready" for a in s.agents]
-        if agents:
-            ready.append((n["ticker"], agents))
+        n_ready += sum(len(s.agents) for s in steps if s.state == "ready")
     inbox = sorted(p.name for p in (pod / "inbox").glob("*") if p.is_file() and not p.name.startswith("."))
     soon = [u for u in g["upcoming"] if u[0] <= as_of + dt.timedelta(days=14)]
     hour = dt.datetime.now().hour
     hello = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
 
-    def stat(v, k):
-        return f"<div class='stat'><b>{v}</b><span>{k}</span></div>"
+    def stat(v, k, href=""):
+        tag = f"a class='stat' href='{href}'" if href else "div class='stat'"
+        return f"<{tag}><b>{v}</b><span>{k}</span></{tag.split()[0]}>"
     out = [f"<div class='hero'><h1>{hello}.</h1><div class='sub'>{as_of.strftime('%A %d %B %Y')} · "
            f"{len(g['names'])} name{'' if len(g['names']) == 1 else 's'} on the desk</div><div class='stats'>",
            stat(len(serious), "alerts to look at"), stat(len(yours), "steps waiting on you"),
-           stat(sum(len(a) for _, a in ready), "agent runs ready"), stat(len(soon), "catalysts in 14 days"),
-           stat(len(inbox), "files stuck in inbox")]
+           stat(n_ready, "agent runs ready", "#names"), stat(len(soon), "catalysts in 14 days")]
+    if inbox:
+        out.append(stat(len(inbox), "files stuck in inbox", "#workshop"))
     ps = portfolio.summary(pod, as_of)
     if ps["day_pct"] is not None:
-        out.append(f"<a class='stat' href='#positions'><b class='{'good' if ps['day_pct'] > 0 else 'crit' if ps['day_pct'] < 0 else ''}'>"
+        out.append(f"<a class='stat' href='#book'><b class='{'good' if ps['day_pct'] > 0 else 'crit' if ps['day_pct'] < 0 else ''}'>"
                    f"{ps['day_pct']:+.2f}%</b><span>book today ({portfolio.money(ps['day_change'], True)})</span></a>")
     out += ["</div>", data_line(pod), "</div>"]
     q = queue_html(pod)
@@ -634,13 +697,7 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     out.append("<div class='today'><div>")
 
     out.append("<h2>Needs you</h2><div class='card'>")
-    rows = []
-    for a in sorted(g["alerts"], key=lambda x: dashboard.monitor.ORDER.index(x.kind)):
-        if dashboard.ALERT_TONE.get(a.kind) not in ("crit", "warn") or a.ticker in exempt:
-            continue
-        rows.append(f"<div class='item'><div class='t'><a href='#name-{e(a.ticker)}'>{e(a.ticker)}</a></div><div>"
-                    f"{dashboard.pill(a.kind)} {e(a.message)}"
-                    f"<div>{file_buttons([f'names/{a.ticker}/rules_sheet.md'] if (pod / 'names' / a.ticker).exists() else [])}</div></div></div>")
+    rows = [alert_row(a, pod) for a in sorted(serious, key=lambda x: dashboard.monitor.ORDER.index(x.kind))]
     for n in g["names"]:
         dr = review.drift(n["dir"], as_of) if n.get("dir") and n["ticker"] not in exempt else None
         if dr:
@@ -655,106 +712,110 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
         t0, s0 = group[0]
         text = (s0.todo or s0.detail).replace(f"names/{t0}/", "names/TICKER/")
         links = " ".join(f"<a href='#name-{e(t)}'>{e(t)}</a>" for t, _ in group)
+        edits = file_buttons([f for t, s in group for f in s.files if editor.editable(f)])
         rows.append(f"<div class='item'><div class='t'>{len(group)} names</div><div><b>Step {s0.num}: {e(s0.title)}.</b> "
-                    f"{e(text)}<div class='tickers'>{links}</div></div></div>")
+                    f"{e(text)}<div class='tickers'>{links}</div><div>{edits}</div></div></div>")
     out.append("".join(rows) or "<p class='muted'>Nothing needs you right now.</p>")
+    if n_ready:
+        out.append(f"<p class='small'>{n_ready} agent run(s) can go now: see the badges on <a href='#names'>Names</a> "
+                   f"<button class='run'{'' if have else ' disabled'} onclick=\"runAll('')\">Run all ready</button></p>")
     if exempt:
-        n_al = sum(1 for a in g["alerts"] if a.ticker in exempt and dashboard.ALERT_TONE.get(a.kind) in ("crit", "warn"))
-        out.append(f"<p class='small muted'>Names you already hold ({e(', '.join(sorted(exempt)))}) are left out of this list "
-                   "for now" + (f"; their {n_al} alert(s) are on the <a href='#monitor'>Monitor</a> and "
-                                "<a href='#positions'>Portfolio</a> pages" if n_al else "") +
-                   ". To bring them back, set \"held_exception\": false in pod_config.json.</p>")
+        held = [a for a in shown if a.ticker in exempt]
+        out.append(f"<p class='small muted'>Names you hold ({e(', '.join(sorted(exempt)))}) are left out of this list "
+                   "for now (held exception)" + (f"; {len(held)} of their alert(s) are on <a href='#book'>Book</a>: "
+                                                 + e(", ".join(sorted({f'{a.ticker} {a.kind}' for a in held}))) if held else "")
+                   + ". To bring them back, set \"held_exception\": false in pod_config.json.</p>")
+    if quiet:
+        out.append(f"<details id='quietalerts'><summary class='small muted'>{len(quiet)} acknowledged or snoozed</summary>"
+                   + "".join(alert_row(a, pod, quiet=True) for a in quiet) + "</details>")
     out.append("</div>")
-
-    out.append("<h2>Agents ready to run</h2><div class='card'>")
-    if not have:
-        out.append("<p class='warn'>Claude Code isn't installed or isn't on PATH, so agents can't run. Install it, run "
-                   "<code>claude</code> once in Terminal to sign in with your Pro plan, then restart the app.</p>")
-    rows = []
-    for t, agents in ready:
-        btns = "".join(f"<button class='run' onclick=\"runAgent('{a}','{e(t)}')\"{'' if have else ' disabled'}>"
-                       f"{a} {e(agent_inputs.SPECS[a].name)}</button>" for a in agents)
-        rows.append(f"<div class='item'><div class='t'><a href='#name-{e(t)}'>{e(t)}</a></div><div>{btns}</div></div>")
-    out.append("".join(rows) or "<p class='muted'>No agent can run right now: every name is waiting on you or done.</p>")
-    if ready:
-        out.append(f"<p><button class='run'{'' if have else ' disabled'} onclick=\"runAll('')\">Run all ready, on every name</button> "
-                   "<span class='small muted'>Queued one at a time; each stops at the first step that is yours.</span></p>")
-    out.append("</div></div><div>")
-
-    out.append(drill_card(pod, as_of))
-    out.append(weekly_card(g))
     out.append("<h2>Coming up</h2><div class='card'>")
     out.append("".join(f"<div class='item'><div class='t'>{d.strftime('%d %b')}</div><div><b>{e(t)}</b> {e(ev)}"
                        f"<div class='small muted'>{e(tests)}</div></div></div>" for d, t, ev, tests in soon)
                or "<p class='muted'>No catalysts in the next 14 days (desk/calendar.csv, rules sheets).</p>")
-    out.append("</div>")
-    if inbox:
-        out.append("<h2>Stuck in inbox/</h2><div class='card'>" + "".join(f"<div class='small'><code>{e(x)}</code></div>" for x in inbox)
-                   + "<p class='small muted'>The Filer couldn't place these: see <a href='#intake'>Add data</a>.</p></div>")
-    runs = agent_runner.list_runs(pod, 5)
-    out.append("<h2>Recent agent runs</h2><div class='card'>")
-    out.append("".join(
-        f"<div class='item'><div class='t'>{e(r.get('ticker') or 'desk')}</div><div><b>{e(r['agent'])}</b> "
-        f"<span class='small'>{e(r.get('status', ''))} {e(r.get('check', ''))}</span>"
-        f"<div class='small muted'>{e(r.get('started', '').replace('T', ' '))}</div></div></div>" for r in runs)
-        or "<p class='muted'>None yet.</p>")
-    out.append("<p class='small'><a href='#agents'>All runs</a></p></div>")
-
-    packs = sector_pack.available(pod) if (pod / "sectors").exists() else []
-    opts = "".join(f"<option value='{e(p)}'>{e(p)}</option>" for p in packs if not p.startswith("_"))
-    out.append("<h2>Start a new name</h2><div class='card'><p class='small muted'>Makes names/TICKER/ from the templates "
-               "and adds it to watchlist.csv. Your first read comes next.</p>"
-               "<p><input class='txt' id='nn_t' placeholder='Ticker' size='8'> "
-               f"<select id='nn_s'><option value=''>core pack only</option>{opts}</select></p>"
-               "<p><input class='txt' id='nn_c' placeholder='Company name (helps the Filer)' size='32'> "
-               "<button class='run' onclick='newName()'>Create</button></p></div>")
+    out.append("</div></div><div>")
+    out.append(drill_card(pod, as_of))
+    out.append(weekly_card(g))
     out.append("</div></div>")
     return "".join(out)
 
 
-def agents_page(g: dict, pod: Path, have: bool) -> str:
+def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
+    cur, pending = queue_for(pod).snapshot()
+    out = ["<h1>Names</h1>"]
+    if not have:
+        out.append("<p class='warn'>Claude Code isn't installed or isn't on PATH, so agents can't run. Install it, run "
+                   "<code>claude</code> once in Terminal to sign in with your Pro plan, then restart the app.</p>")
+    q = queue_html(pod)
+    if q:
+        out.append(q)
+    out.append(app_board.board(g, w, pod, cur, pending, have))
+    packs = sector_pack.available(pod) if (pod / "sectors").exists() else []
+    opts = "".join(f"<option value='{e(p)}'>{e(p)}</option>" for p in packs if not p.startswith("_"))
+    out.append("<details class='card' id='newname'><summary><b>Start a new name</b></summary>"
+               "<p class='small muted'>Makes names/TICKER/ from the templates and adds it to watchlist.csv. "
+               "Your first read comes next.</p>"
+               "<p><input class='txt' id='nn_t' placeholder='Ticker' size='8'> "
+               f"<select id='nn_s'><option value=''>core pack only</option>{opts}</select> "
+               "<input class='txt' id='nn_c' placeholder='Company name (helps the Filer)' size='28'> "
+               "<button class='run' onclick='newName()'>Create</button></p></details>")
+    if g["names"]:
+        chips = "".join(f"<a href='#name-{e(n['ticker'])}' style='color:{dashboard.STATUS_COLOR[n['status']]}'>{e(n['ticker'])}</a>"
+                        for n in g["names"])
+        out.append(f"<nav class='chips' aria-label='Pick a name'>{chips}</nav>")
+        out += [dashboard.render_name(n, g["as_of"], name_extra(n, w.get(n["ticker"]), have, pod, cur, pending))
+                for n in g["names"]]
+    return "".join(out)
+
+
+def book_page(g: dict, pod: Path) -> str:
+    as_of = g["as_of"]
+    shown, quiet = alert_acks.split(pod, g["alerts"], as_of, prune=False)
+    out = ["<h1>Book</h1><p><button class='run ghost' onclick='exportScorecard()' title='Percentages only: no dollar "
+           "amounts, quantities or costs'>Export public scorecard</button> <span class='small muted'>Return vs SPY, QQQ "
+           "and SMH, positions as % of book, calls and Brier. No dollar amounts. Read it before you post it.</span></p>",
+           portfolio.render(pod, as_of, g["pos"][1], g["pos"][2], app=True),
+           f"<h2>Monitor alerts</h2><p class='small muted'>Checked {g['checked']} open idea(s) (Watch, Long, Short) as of "
+           f"{as_of.isoformat()}. Alerts are information only. Every decision is yours.</p><div class='card'>"]
+    out.append("".join(alert_row(a, pod) for a in sorted(shown, key=lambda x: dashboard.monitor.ORDER.index(x.kind)))
+               or "<p class='good'>No alerts. Nothing fired.</p>")
+    if quiet:
+        out.append(f"<details id='bookquiet'><summary class='small muted'>{len(quiet)} acknowledged or snoozed</summary>"
+                   + "".join(alert_row(a, pod, quiet=True) for a in quiet) + "</details>")
+    out.append("</div>")
+    if g["gaps"]:
+        out.append(f"<details class='card' id='gaps'><summary><b>Data gaps</b> <span class='small muted'>({len(g['gaps'])} rule(s) "
+                   "couldn't be checked)</span></summary><ul class='small'>" + "".join(f"<li>{e(x)}</li>" for x in g["gaps"])
+                   + "</ul></details>")
+    out.append("<h2>Calls and calibration</h2>" + dashboard.render_calls(g))
+    return "".join(out)
+
+
+def desk_page(g: dict, pod: Path, have: bool) -> str:
+    dis = "" if have else " disabled"
+    return ("<h1>Desk</h1><p>"
+            f"<button class='run' onclick=\"runAgent('A1','')\"{dis}>Run A1 Radar and hedges</button>"
+            f"<button class='run ghost' onclick=\"openChat('A0','')\"{dis}>Talk to A0 Sparring partner</button>"
+            f"<button class='run ghost' onclick=\"openChat('A0','','review')\"{dis}>A0 monthly review</button> "
+            + file_buttons(["desk/worldview.md", "desk/bottleneck_map.md", "desk/calendar.csv"]) + "</p>"
+            + chats_html(pod) + dashboard.render_desk(g))
+
+
+def workshop_page(g: dict, pod: Path, have: bool) -> str:
     runs = agent_runner.list_runs(pod)
     current = next((r for r in runs if r.get("status") == "running"), None)
-    out = ["<h1>Agents</h1>",
-           "<p class='small muted'>Each run asks the Gatekeeper first, reads only its input bundle, and is checked afterwards. "
-           "Runs use Claude Code with your Claude Pro login and go through a queue, one at a time.</p>"]
-    if not have:
-        out.append("<p class='warn'>Claude Code isn't installed (or isn't on PATH). Install it, run <code>claude</code> once in "
-                   "Terminal to sign in with your Pro plan, then restart the app.</p>")
+    out = ["<h1>Workshop</h1><p class='small muted'>The machinery: agent runs, files you add by hand, skill tests. "
+           "Each run asks the Gatekeeper first, reads only its input bundle, and is checked afterwards.</p>"]
     q = queue_html(pod)
     if q:
         out.append(q)
     if current:
         out.append("<h2>Running now</h2>" + run_card(current, pod, live=True))
-    names = [n["ticker"] for n in g["names"]]
-    per_name = [a for a in HEADLESS if not agent_inputs.SPECS[a].desk]
-    out.append("<h2>Run an agent</h2><div class='scroll'><table><thead><tr><th>Name</th>")
-    out += [f"<th>{a}<div class='small muted'>{e(agent_inputs.SPECS[a].name)}</div></th>" for a in per_name]
-    out.append("<th>A7<div class='small muted'>Synthesis coach</div></th></tr></thead><tbody>")
-    for t in names:
-        out.append(f"<tr><td><a href='#name-{e(t)}'><b>{e(t)}</b></a></td>")
-        for a in per_name:
-            try:
-                ok, why = agent_runner.gate(a, t, pod)
-            except Exception as ex:
-                ok, why = False, str(ex)
-            done = (pod / "names" / t / agent_inputs.SPECS[a].writes).exists()
-            dis = "" if ok and have else " disabled"
-            out.append(f"<td><button class='run' title='{e(why)}' onclick=\"runAgent('{a}','{e(t)}')\"{dis}>"
-                       f"{'Run again' if done else 'Run'}</button><div class='small {'good' if ok else 'muted'}'>{e(why[:70])}</div></td>")
-        ok, why = agent_runner.gate("A7", t, pod)
-        out.append(f"<td><button class='run ghost' onclick=\"openChat('A7','{e(t)}')\"{'' if ok and have else ' disabled'}>"
-                   f"Talk</button><div class='small muted'>{e(why[:70])}</div></td></tr>")
-    out.append("</tbody></table></div>")
-    if not names:
-        out.append("<p class='muted'>No names yet. Start one on the <a href='#today'>Today</a> screen.</p>")
-    out.append("<h2>Desk agents</h2><p>"
-               f"<button class='run' onclick=\"runAgent('A1','')\"{'' if have else ' disabled'}>Run A1 Radar and hedges</button>"
-               f"<button class='run ghost' onclick=\"openChat('A0','')\"{'' if have else ' disabled'}>Talk to A0 Sparring partner</button>"
-               f"<button class='run ghost' onclick=\"openChat('A0','','review')\"{'' if have else ' disabled'}>A0 monthly review</button></p>"
-               + chats_html(pod))
-    out.append("<h2>Past runs</h2>")
+    out.append(intake_page(g, pod).replace("<h1>Add data</h1>", "<h2>Add data</h2>", 1))
+    out.append("<h2>Tokens</h2>" + usage.html_table(pod))
+    out.append("<h2>Past agent runs</h2>")
     out += [run_card(r, pod) for r in runs if r is not current] or ["<p class='muted'>No runs yet.</p>"]
+    out.append("<h2>Skill evals</h2>" + dashboard.render_evals(g))
     return "".join(out)
 
 
@@ -788,10 +849,11 @@ def page(pod: Path, main_only: bool = False) -> str:
     g["x_links"] = True   # the app may link out to x.com; the static page never does
     have = bool(agent_runner.claude_bin())
     w = walks(g, pod)
-    extra = [("today", "Today", today_page(g, pod, w, have)), ("agents", "Agents", agents_page(g, pod, have)),
-             ("intake", "Add data", intake_page(g, pod))]
-    full = dashboard.render(g, extra_pages=extra, name_extra=lambda n: name_extra(n, w.get(n["ticker"]), have),
-                            extra_head=f"<style>{APP_CSS}</style><script>{APP_JS}</script>", order=TAB_ORDER,
+    extra = [("today", "Today", today_page(g, pod, w, have)), ("names", "Names", names_page(g, pod, w, have)),
+             ("book", "Book", book_page(g, pod)), ("desk", "Desk", desk_page(g, pod, have)),
+             ("workshop", "Workshop", workshop_page(g, pod, have))]
+    full = dashboard.render(g, extra_pages=extra, only=TABS,
+                            extra_head=f"<style>{APP_CSS}{app_board.CSS}</style><script>{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}</script>",
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     full = full.replace("</body>", "<div class='live' id='livebadge'>live</div><div id='toast' role='status'></div>"
@@ -938,7 +1000,7 @@ def chats_html(pod: Path) -> str:
     return f"<h2>Recent conversations</h2><ul class='small'>{rows}</ul>"
 
 
-def start_run(pod: Path, agent: str, ticker: str) -> dict:
+def start_run(pod: Path, agent: str, ticker: str, force: bool = False) -> dict:
     agent = agent.upper()
     ticker = ticker.upper()
     if agent not in agent_runner.SKILLS:
@@ -952,7 +1014,15 @@ def start_run(pod: Path, agent: str, ticker: str) -> dict:
         return {"ok": False, "message": f"BLOCKED: {agent} may not start on {ticker}: {why}"}
     if not agent_runner.claude_bin():
         return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
-    ahead = queue_for(pod).add({"kind": "agent", "agent": agent, "ticker": ticker})
+    same = None if force else agent_runner.unchanged(agent, ticker or None, pod)
+    if same:
+        return {"ok": False, "skipped": True,
+                "message": f"Nothing new for {agent} on {ticker or 'the desk'} since {same['started'][:16].replace('T', ' ')}: "
+                "same inputs as a run that passed its check, so it would give you the same answer."}
+    job = {"kind": "agent", "agent": agent, "ticker": ticker}
+    if force:
+        job["force"] = True
+    ahead = queue_for(pod).add(job)
     if ahead < 0:
         return {"ok": False, "message": f"{agent} on {ticker or 'the desk'} is already queued or running."}
     time.sleep(0.3)
@@ -969,8 +1039,7 @@ def start_all(pod: Path, ticker: str = "") -> dict:
         if not TICKER_RE.match(t) or not (pod / "names" / t).is_dir():
             continue
         steps = pod_steps.walk(pod / "names" / t, pod)
-        cur = next((s for s in steps if s.num <= 8 and s.state != "done"), None)
-        if cur and cur.state == "ready":
+        if any(s.num <= 8 and s.state == "ready" and s.agents for s in steps):
             queue_for(pod).add({"kind": "auto", "ticker": t})
             queued.append(t)
     if not queued:
@@ -1040,7 +1109,7 @@ class Handler(BaseHTTPRequestHandler):
             args = json.loads(body or b"{}")
             s = lambda k: str(args.get(k, ""))  # noqa: E731
             if url.path == "/api/run":
-                return self._json(start_run(self.pod, s("agent"), s("ticker")))
+                return self._json(start_run(self.pod, s("agent"), s("ticker"), args.get("force") is True))
             if url.path == "/api/run-all":
                 return self._json(start_all(self.pod, s("ticker")))
             if url.path == "/api/queue/clear":
@@ -1075,11 +1144,56 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/weekly":
                 p = review.save_weekly(self.pod)
                 return self._json({"ok": True, "message": f"Weekly review saved: desk/weekly/{p.name}"})
+            if url.path == "/api/legacy":
+                t = s("ticker").upper()
+                if not TICKER_RE.match(t):
+                    return self._json({"ok": False, "message": "Unknown ticker."})
+                on = args.get("on") is True
+                pos.set_legacy(self.pod, t, on)
+                return self._json({"ok": True, "message": f"{t} marked as opened before the pod: its first read becomes a "
+                                   "retro write-up." if on else f"{t} is no longer marked pre-system."})
+            if url.path == "/api/scorecard":
+                page_, image = scorecard.save(self.pod, dt.date.today())
+                rel = page_.relative_to(self.pod).as_posix()
+                opened = open_path(self.pod, "data/scorecard/")   # the folder, in Finder: double-click to view
+                return self._json({"ok": True, "message": f"Saved {rel}" + (f" and {image.name}" if image else
+                                   " (install matplotlib for a PNG)") + (". Opened the folder." if opened.get("ok") else ".")
+                                   + " Read it before you post it."})
+            if url.path == "/api/xthread":
+                t = s("ticker").upper()
+                if not TICKER_RE.match(t) or not (self.pod / "names" / t).is_dir():
+                    return self._json({"ok": False, "message": "Unknown ticker."})
+                try:
+                    out = xthread.build(self.pod / "names" / t, self.pod, dt.date.today())
+                except xthread.NotReady as ex:
+                    return self._json({"ok": False, "message": f"Not yet: {ex}"})
+                rel = out.relative_to(self.pod).as_posix() + "/"
+                open_path(self.pod, rel)
+                return self._json({"ok": True, "message": f"Saved {rel}thread.md with empty slots for your words, "
+                                   "tagged numbers and the charts. Read publish_check.md before you post."})
+            if url.path == "/api/alert":
+                return self._json(alert_action(self.pod, s("action"), s("ticker"), s("kind")))
             if url.path == "/api/new-name":
                 return self._json(create_name(self.pod, s("ticker"), s("sector"), s("company")))
         except Exception as ex:
             return self._json({"ok": False, "message": f"{ex.__class__.__name__}: {ex}"}, 500)
         return self._send(404, "not found")
+
+
+def alert_action(pod: Path, action: str, ticker: str, kind: str) -> dict:
+    t, k = ticker.upper().strip(), kind.upper().strip()
+    if not TICKER_RE.match(t) or not re.fullmatch(r"[A-Z0-9 /&()+\-]{2,40}", k):
+        return {"ok": False, "message": "Unknown alert."}
+    if action == "ack":
+        alert_acks.ack(pod, t, k)
+        return {"ok": True, "message": f"{t} {k} acknowledged: hidden while it keeps firing. It comes back if it stops and fires again."}
+    if action == "snooze":
+        e_ = alert_acks.snooze(pod, t, k)
+        return {"ok": True, "message": f"{t} {k} snoozed until {e_['until']}."}
+    if action == "undo":
+        alert_acks.undo(pod, t, k)
+        return {"ok": True, "message": f"{t} {k} is back on the list."}
+    return {"ok": False, "message": "Unknown action."}
 
 
 def save_journal(pod: Path, args: dict) -> dict:

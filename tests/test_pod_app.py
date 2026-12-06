@@ -44,7 +44,9 @@ if mode == "sneaky":
     th.write_text("agent words that must never stay\n")
     (pathlib.Path("names") / t / "notes" / "agent_note.md").write_text("agent note\n")
 print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "FAKE run done"}]}}))
-print(json.dumps({"type": "result", "subtype": "success"}))
+print(json.dumps({"type": "result", "subtype": "success", "num_turns": 3, "duration_ms": 4000,
+                  "total_cost_usd": 0.42, "usage": {"input_tokens": 1200, "output_tokens": 800,
+                                                    "cache_read_input_tokens": 50000, "cache_creation_input_tokens": 3000}}))
 '''
 
 
@@ -164,8 +166,19 @@ def test_walk_has_twelve_steps_and_waits_on_you(pod):
     assert fakeco[2].state == "ready" and "A4" in fakeco[2].agents
 
 
+def test_pod_run_runs_facts_before_first_read(pod):
+    """A2 is facts only: Run all ready starts it even though step 2 (your first read) is still yours."""
+    (pod / "names" / "FAKEMART" / "notes" / "first_read.md").write_text("# first read\nDate started: YYYY-MM-DD\n")
+    out = []
+    code = pod_cli.run_name("FAKEMART", pod, yes=True, out=out.append)
+    assert code == 2
+    assert "/a2-fact-builder FAKEMART" in json.loads((pod / "fake_claude_args.json").read_text())[1]
+
+
 def test_pod_run_stops_at_first_read(pod):
     (pod / "names" / "FAKEMART" / "notes" / "first_read.md").write_text("# first read\nDate started: YYYY-MM-DD\n")
+    import shutil
+    shutil.rmtree(pod / "names" / "FAKEMART" / "raw")
     out = []
     code = pod_cli.run_name("FAKEMART", pod, yes=True, out=out.append)
     assert code == 2
@@ -201,7 +214,7 @@ def test_app_page_has_no_trade_controls(pod):
     assert not re.search(r"/api/(?:order|trade|buy|sell)", html, re.I)
     assert "alpaca.markets" not in html
     assert check_agent_output.trade_talk(re.sub(r"<[^>]+>", " ", html)) == []
-    assert "The 12 steps" in html and 'id="agents"' in html and 'id="intake"' in html
+    assert "The 12 steps" in html and 'id="workshop"' in html and "Add data" in html
 
 
 def test_app_tools_never_write_your_files():
@@ -249,7 +262,7 @@ def test_server_local_only_and_csrf_guard(pod):
     th.start()
     try:
         base = f"http://127.0.0.1:{port}"
-        assert b"Idea board" in urllib.request.urlopen(base + "/").read()
+        assert b"Workshop" in urllib.request.urlopen(base + "/").read()
         assert "stamp" in json.loads(urllib.request.urlopen(base + "/api/stamp").read())
         req = urllib.request.Request(base + "/api/run", data=b'{"agent":"A4","ticker":"FAKECO"}', method="POST")
         with pytest.raises(urllib.error.HTTPError) as ex:   # no X-Pod header: refused
@@ -279,7 +292,8 @@ def test_today_screen_lists_what_needs_you(pod):
     (pod / "names" / "FAKEMART" / "notes" / "first_read.md").write_text("# first read\nDate started: YYYY-MM-DD\n")
     html = pod_app.page(pod)
     assert "Telesto Research" in html and 'id="today"' in html
-    assert html.index('href="#today"') < html.index('href="#board"')      # Today is the first tab
+    tabs = re.findall(r'<nav class="tabs"[^>]*>(.*?)</nav>', html)[0]
+    assert re.findall(r'href="#(\w+)"', tabs) == ["today", "names", "book", "desk", "workshop"]   # 5 tabs, Today first
     assert "Step 2: First read" in html and "editFile('names/FAKEMART/notes/first_read.md')" in html
     assert "Run all ready" in html
 

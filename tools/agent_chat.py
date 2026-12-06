@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_inputs  # noqa: E402
 import agent_runner as ar  # noqa: E402
 import check_agent_output  # noqa: E402
+import usage  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
 TURN_TIMEOUT_S = 15 * 60
@@ -193,6 +194,20 @@ def parse_reply(out: str) -> tuple[str, str | None, bool]:
     return out.strip(), None, True
 
 
+def result_event(out: str) -> dict | None:
+    """The "result" JSON object in `claude -p --output-format json` output, for the token log."""
+    for line in reversed((out or "").strip().splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                j = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(j, dict) and ("usage" in j or j.get("type") == "result"):
+                return j
+    return None
+
+
 def _turn(pod: Path, chat: dict, prompt: str) -> None:
     agent, ticker = chat["agent"], chat.get("ticker") or None
     notes: list[str] = []
@@ -208,6 +223,9 @@ def _turn(pod: Path, chat: dict, prompt: str) -> None:
             text, err = ar.LOGIN_HINT, True
         else:
             text, sid, err = parse_reply(proc.stdout or out)
+            ev = result_event(proc.stdout or "")
+            if ev:
+                usage.record(pod, "chat", agent, ticker, usage.from_result(ev), note=chat["id"])
             if proc.returncode not in (0, None) and not text:
                 text = f"Claude Code stopped with exit code {proc.returncode}."
     except subprocess.TimeoutExpired:
