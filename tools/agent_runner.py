@@ -153,7 +153,20 @@ def disallowed(agent: str, ticker: str | None) -> list[str]:
 # (on Pro you pay nothing extra: it is just a yardstick for how much of the limit a run uses).
 LIMITS = {"A2": {"turns": 30, "budget": 2.50}}
 DEFAULT_LIMITS = {"turns": 25, "budget": 1.50}
+# Tools a one-shot run never needs. Sub-agents start cold and re-read everything (the old A6 cost); the to-do
+# list and notebooks are padding. Web tools only for the agents whose skill uses the web (A9 finds free sources).
+ONE_SHOT_OFF = ["Agent", "Task", "TodoWrite", "NotebookEdit"]
+NO_WEB = ["WebSearch", "WebFetch"]
+WEB_AGENTS = {"A9"}
 HEADLESS = "headless"   # tells the skill nobody is there to answer: do the whole job, ask nothing mid-way
+
+
+def lean_rules(pod: Path | None = None) -> list[str]:
+    """Agents get the short tools/agent_rules.md instead of the pod's CLAUDE.md (about 16k characters of coding
+    rules for building the pod, loaded on every turn otherwise)."""
+    pod = pod or POD
+    return ["--settings", json.dumps({"claudeMdExcludes": [str(pod / "CLAUDE.md")]}),
+            "--append-system-prompt-file", str(pod / "tools" / "agent_rules.md")]
 
 
 def command(agent: str, ticker: str | None, extra: str = HEADLESS) -> list[str]:
@@ -161,9 +174,10 @@ def command(agent: str, ticker: str | None, extra: str = HEADLESS) -> list[str]:
     lim = LIMITS.get(agent, DEFAULT_LIMITS)
     return [claude_bin() or "claude", "-p", prompt, "--permission-mode", "acceptEdits",
             "--allowedTools", "Bash(python3 tools/*)",
-            "--disallowedTools", *disallowed(agent, ticker),
+            "--disallowedTools", *disallowed(agent, ticker), *ONE_SHOT_OFF,
+            *([] if agent in WEB_AGENTS else NO_WEB),
             "--max-turns", str(lim["turns"]), "--max-budget-usd", f"{lim['budget']:.2f}",
-            "--output-format", "stream-json", "--verbose"]
+            *lean_rules(), "--output-format", "stream-json", "--verbose"]
 
 
 def interactive_command(agent: str, ticker: str | None, pod: Path = POD) -> str:
@@ -317,6 +331,8 @@ def fingerprint(agent: str, ticker: str | None, pod: Path = POD) -> str:
     skill = pod / "skills" / SKILLS[agent]
     if skill.is_dir():
         files += sorted(p for p in skill.rglob("*") if p.is_file())
+    if (pod / "tools" / "agent_rules.md").is_file():
+        files.append(pod / "tools" / "agent_rules.md")
     h = hashlib.sha256()
     for p in files:
         try:

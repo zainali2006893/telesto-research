@@ -342,3 +342,80 @@ def test_a2_skips_when_only_insider_forms_arrived(pod):
     (d / "FAKECO_SEC_4_2026-12-05.txt").write_text("FAKE Form 4\n")
     rec = agent_runner.start("A2", "FAKECO", pod)
     assert rec["status"] == "skipped" and "nothing new for the fact base" in rec["message"]
+
+
+# ---------- token review, round 2 (A4 bundle, dated tables, tools, rules file) ----------
+
+def test_a4_bundle_puts_calls_first_and_drops_duplicates(pod):
+    import agent_inputs
+    nd = pod / "names" / "FAKECO"
+    (nd / "packet" / "transcripts").mkdir(parents=True, exist_ok=True)
+    for i in range(10):
+        d = nd / "raw" / f"2025-{i + 1:02d}-10"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"FAKECO_TRANSCRIPT_2025Q{i}.txt").write_text(f"FAKE call {i}: we guide to growth.\n" * 50)
+        (nd / "packet" / "transcripts" / f"FAKECO_TRANSCRIPT_2025Q{i}.csv").write_text(f"speaker,text\nCEO,FAKE {i}\n")
+        (d / f"FAKECO_SEC_10Q_2025Q{i}.txt").write_text(f"FAKE 10-Q {i}\n" * 50)
+    ok, msg, out = agent_inputs.build("A4", nd, pod)
+    text = out.read_text()
+    files = re.findall(r"===== FILE: (.+?) =====", text)
+    assert sum("TRANSCRIPT" in f and "/raw/" in f for f in files) == 8          # the newest 8 calls
+    assert "FAKECO_TRANSCRIPT_2025Q9.txt" in text and "===== FILE: FAKECO/raw/2025-01-10/" not in text
+    assert sum("_SEC_10Q_" in f for f in files) == 1                           # actuals come from the XBRL table
+    assert not any("packet/transcripts/" in f for f in files)                  # same call twice: no
+    assert "same call as the raw transcript" in text and "older 10Q" in text
+
+
+def test_a4_bundle_has_a_size_cap(pod, monkeypatch):
+    import agent_inputs
+    monkeypatch.setattr(agent_inputs, "A4_MAX_CHARS", 3000)
+    nd = pod / "names" / "FAKECO"
+    for i in range(5):
+        d = nd / "raw" / f"2025-0{i + 1}-10"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"FAKECO_TRANSCRIPT_2025Q{i}.txt").write_text((f"FAKE call {i} line.\n") * 100)
+    ok, msg, out = agent_inputs.build("A4", nd, pod)
+    assert "over the bundle size cap" in out.read_text() and "left out" in msg
+
+
+def test_macro_tables_keep_recent_rows_for_a6_but_not_a2(pod):
+    import agent_inputs
+    rows = "".join(f"{y}-01-0{d},{y % 7}.{d}\n" for y in range(1962, 2027) for d in range(1, 6))
+    (pod / "data" / "macro").mkdir(parents=True, exist_ok=True)
+    (pod / "data" / "macro" / "FAKE10Y.csv").write_text("date,value\n" + rows)
+    text = agent_inputs._read(pod / "data" / "macro" / "FAKE10Y.csv", None, agent_inputs.CSV_WINDOW_DAYS["A6"])
+    assert "1962-01-01" not in text and "2026-01-05" in text and "older rows left out" in text
+    assert "1962-01-01" in agent_inputs._read(pod / "data" / "macro" / "FAKE10Y.csv", None)   # no window: whole file
+    assert "A2" not in agent_inputs.CSV_WINDOW_DAYS and "A4" not in agent_inputs.CSV_WINDOW_DAYS
+
+
+def test_cut_files_say_do_not_open_the_rest(pod):
+    import agent_inputs
+    p = pod / "FAKE_long.txt"
+    p.write_text("FAKE words here.\n" * 10_000)
+    text = agent_inputs._read(p, None)
+    assert "Do not open the file" in text and "read the rest" not in text
+
+
+def test_one_shot_runs_get_no_subagents_or_web_and_lean_rules(pod):
+    import agent_runner
+    a2 = agent_runner.command("A2", "FAKECO")
+    for tool in ("Agent", "Task", "WebSearch", "WebFetch"):
+        assert tool in a2
+    a9 = agent_runner.command("A9", "FAKECO")
+    assert "Agent" in a9 and "WebSearch" not in a9                    # A9 looks for free sources on the web
+    settings = a2[a2.index("--settings") + 1]
+    assert "claudeMdExcludes" in settings and settings.endswith('CLAUDE.md"]}')
+    rules = Path(a2[a2.index("--append-system-prompt-file") + 1])
+    assert rules.name == "agent_rules.md"
+    text = (ROOT / "tools" / "agent_rules.md").read_text()
+    assert len(text) < 5000 and "Reasoning:" in text and "No trading" in text and "Cite or drop" in text
+
+
+def test_agent_rules_change_counts_as_new_input(pod):
+    import agent_runner
+    (pod / "tools").mkdir(exist_ok=True)
+    (pod / "tools" / "agent_rules.md").write_text("FAKE rules v1\n")
+    before = agent_runner.fingerprint("A6", "FAKECO", pod)
+    (pod / "tools" / "agent_rules.md").write_text("FAKE rules v2\n")
+    assert agent_runner.fingerprint("A6", "FAKECO", pod) != before

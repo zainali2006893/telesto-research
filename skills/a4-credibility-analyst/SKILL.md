@@ -67,8 +67,11 @@ sub-scores out of 10 (guidance, candour, capital allocation), each with a `Reaso
 ## Inputs (only these)
 
     python3 tools/agent_inputs.py A4 names/<TICKER>
-    -> names/<TICKER>/agents/inputs/A4.md   (transcripts, filings and press releases, guidance.csv,
-       packet/guidance_check.md + guidance_draft.csv + actuals_xbrl.csv, packet/transcripts/*.csv)
+    -> names/<TICKER>/agents/inputs/A4.md   (the newest calls and press releases first, the newest 10-Q/10-K,
+       guidance.csv, packet/guidance_check.md + guidance_draft.csv + actuals_xbrl.csv)
+
+Older calls and filings are listed under "Left out" in the bundle. Work with what is there; if an older
+call matters, say so in Gaps. Never open a raw file yourself.
 
 Mechanical helpers to run first:
 `python3 tools/guidance.py names/<TICKER>` (the guidance ledger: management's exact guidance words from

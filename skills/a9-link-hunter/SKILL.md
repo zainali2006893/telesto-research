@@ -73,6 +73,9 @@ next print, ending with the weakest link). This is a hypothesis for Zain to weig
 
 ## Inputs (only these)
 
+Macro and tracker tables in the bundle hold the last two years of rows (older rows are left out on
+purpose: the note at the end of each table says so).
+
     python3 tools/agent_inputs.py A9 names/<TICKER>
     -> names/<TICKER>/agents/inputs/A9.md   (thesis, rules sheet, earlier links, the read-through log,
                                              worldview, bottleneck map, supply-chain map, macro, the

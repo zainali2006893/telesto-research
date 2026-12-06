@@ -67,6 +67,9 @@ a kill rule or ends the idea.
 
 ## Inputs (only these)
 
+Macro and tracker tables in the bundle hold the last two years of rows (older rows are left out on
+purpose: the note at the end of each table says so).
+
     python3 tools/agent_inputs.py A6 names/<TICKER>
     -> names/<TICKER>/agents/inputs/A6.md      (thesis.md, agents/fact_base.md, data/macro/*.csv, sector pack)
 

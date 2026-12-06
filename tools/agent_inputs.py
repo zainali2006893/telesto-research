@@ -196,18 +196,48 @@ def slim(text: str) -> str:
     return "\n".join(out).strip()
 
 
-def _read(p: Path, as_of: dt.date | None) -> str:
+def _recent_rows(text: str, days: int) -> str:
+    """For a dated CSV (date column), keep only the last `days` days before its newest row. Undated CSVs are
+    left alone. A note at the end says how many older rows were left out."""
+    rows = list(csv.reader(io.StringIO(text)))
+    if len(rows) < 2:
+        return text
+    head = [h.strip().lower() for h in rows[0]]
+    col = next((head.index(c) for c in ("date", "as_of", "period_end") if c in head), None)
+    if col is None:
+        return text
+    def day(r):
+        try:
+            return dt.date.fromisoformat(r[col].strip()[:10])
+        except (ValueError, IndexError):
+            return None
+    dates = [d for d in (day(r) for r in rows[1:]) if d]
+    if not dates:
+        return text
+    start = max(dates) - dt.timedelta(days=days)
+    keep = [rows[0]] + [r for r in rows[1:] if (day(r) or start) >= start]
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows(keep)
+    dropped = len(rows) - len(keep)
+    return out.getvalue() + (f"(older rows left out to keep the bundle small: {dropped}; this file covers "
+                             f"{start} to {max(dates)})\n" if dropped else "")
+
+
+def _read(p: Path, as_of: dt.date | None, window_days: int | None = None) -> str:
     if p.suffix.lower() == ".csv":
         text = p.read_text(encoding="utf-8-sig", errors="replace")
         if as_of:
             text = _filter_rows_as_of(text, as_of)
+        if window_days:
+            text = _recent_rows(text, window_days)
     else:
         try:
             text = slim(read_text(p))
         except UnreadableFile as e:
             return f"(could not read: {e})"
     if len(text) > MAX_FILE_CHARS:
-        text = text[:MAX_FILE_CHARS] + f"\n\n(CUT: file is {len(text):,} characters; read the rest from the file itself)"
+        text = (text[:MAX_FILE_CHARS] + f"\n\n(CUT: file is {len(text):,} characters; the rest is left out on "
+                "purpose. Do not open the file: work with what is here and say in Gaps what may be missing)")
     return text
 
 
@@ -297,24 +327,43 @@ def raw_kind(path: Path) -> str:
     return parts[1].upper()
 
 
+def _select(raw: list[tuple[str, Path]], skip: set, caps: dict, who: str) -> tuple[list, list]:
+    """Newest first: drop skipped kinds, keep at most caps[kind] of each kind. Returns (keep, left_out)."""
+    newest = sorted(raw, key=lambda x: (_dated(x[0]) or dt.date.min, x[1].name), reverse=True)
+    keep, left, seen = [], [], {}
+    for lbl, p in newest:
+        k = raw_kind(p)
+        if k in skip:
+            left.append((lbl, f"Form {k}: insider/ownership or boilerplate (the short panel covers these)"))
+            continue
+        seen[k] = seen.get(k, 0) + 1
+        cap = caps.get(k)
+        if cap is not None and seen[k] > cap:
+            left.append((lbl, f"older {k} ({who} reads the newest {cap})" if cap else f"{k}: {who} does not need it"))
+            continue
+        keep.append((lbl, p))
+    return keep, left
+
+
+def _size_cap(files: list[tuple[str, Path]], max_chars: int, left: list) -> list:
+    total, final = 0, []
+    for lbl, p in files:
+        size = p.stat().st_size if p.suffix.lower() not in (".pdf", ".xlsx", ".xlsm") else 60_000
+        size = min(size, MAX_FILE_CHARS)
+        if final and total + size > max_chars:
+            left.append((lbl, "over the bundle size cap (newest files went first)"))
+            continue
+        total += size
+        final.append((lbl, p))
+    return final
+
+
 def a2_plan(name_dir: Path, files: list[tuple[str, Path]], full: bool = False) -> dict:
     """Which raw files go into A2's bundle. Returns keep (label, path), left_out [(label, why)], previous
     fact base (or None) and how many raw files are new since it."""
     raw = [(lbl, p) for lbl, p in files if "/raw/" in "/" + lbl]
     rest = [(lbl, p) for lbl, p in files if "/raw/" not in "/" + lbl]
-    newest = sorted(raw, key=lambda x: (_dated(x[0]) or dt.date.min, x[1].name), reverse=True)
-    keep, left, seen = [], [], {}
-    for lbl, p in newest:
-        k = raw_kind(p)
-        if k in A2_SKIP:
-            left.append((lbl, f"Form {k}: insider/ownership or boilerplate (the short panel covers these)"))
-            continue
-        seen[k] = seen.get(k, 0) + 1
-        cap = A2_KEEP.get(k)
-        if cap is not None and seen[k] > cap:
-            left.append((lbl, f"older {k} (A2 reads the newest {cap})"))
-            continue
-        keep.append((lbl, p))
+    keep, left = _select(raw, A2_SKIP, A2_KEEP, "A2")
     prev = name_dir / "agents" / "fact_base.md"
     prev_text = prev.read_text(encoding="utf-8", errors="replace") if prev.exists() and not full else ""
     previous = prev if "| Exact quote" in prev_text or "|exact quote" in prev_text.lower() else None
@@ -324,16 +373,38 @@ def a2_plan(name_dir: Path, files: list[tuple[str, Path]], full: bool = False) -
         covered = prev_text + "\n" + (done_list.read_text(encoding="utf-8", errors="replace") if done_list.exists() else "")
         new = [(lbl, p) for lbl, p in keep if p.name not in covered]
         left += [(lbl, "already read for the earlier fact base") for lbl, p in keep if p.name in covered]
-    total, final = 0, []
-    for lbl, p in new:
-        size = p.stat().st_size if p.suffix.lower() not in (".pdf", ".xlsx", ".xlsm") else 60_000
-        size = min(size, MAX_FILE_CHARS)
-        if final and total + size > A2_MAX_CHARS:
-            left.append((lbl, "over the bundle size cap (newest files went first)"))
-            continue
-        total += size
-        final.append((lbl, p))
+    final = _size_cap(new, A2_MAX_CHARS, left)
     return {"keep": final + rest, "left_out": left, "previous": previous, "new": len(final)}
+
+
+# ---------- A4: the credibility analyst needs what management SAID (calls, press releases) and what HAPPENED
+# (the XBRL actuals in packet/). Old 10-Qs and 10-Ks repeat the actuals, so only the newest of each goes in.
+A4_KEEP = {"TRANSCRIPT": 8, "CALL": 8, "EX99": 8, "8K": 2, "6K": 8, "10Q": 1, "10K": 1, "20F": 1, "40F": 1,
+           "S1": 1, "F1": 1, "424B": 1, "PROXY": 0, "DEF14A": 0}
+A4_MAX_CHARS = 400_000   # about 100k tokens (it was over 450k on a name with 8 calls and 2 years of filings)
+
+# Dated tables (macro series, alternative data, Bloomberg/Capital IQ exports) are cut to their most recent rows
+# for the agents that only need the recent trend. A2 and A4 keep whole files: they check numbers against raw.
+CSV_WINDOW_DAYS = {"A5": 730, "A6": 730, "A9": 730}
+
+
+def a4_plan(files: list[tuple[str, Path]]) -> dict:
+    raw = [(lbl, p) for lbl, p in files if "/raw/" in "/" + lbl]
+    rest = [(lbl, p) for lbl, p in files if "/raw/" not in "/" + lbl]
+    keep, left = _select(raw, A2_SKIP, A4_KEEP, "A4")
+    # What management said comes first (calls, press releases), then the newest results filings, then the rest.
+    order = {"TRANSCRIPT": 0, "CALL": 0, "EX99": 0, "6K": 0, "10Q": 1, "10K": 1, "20F": 1, "40F": 1}
+    keep.sort(key=lambda x: (order.get(raw_kind(x[1]), 2), -(_dated(x[0]) or dt.date.min).toordinal()))
+    keep = _size_cap(keep, A4_MAX_CHARS, left)
+    kept_stems = {p.stem for _, p in keep}
+    out = []
+    for lbl, p in rest:
+        if "/packet/transcripts/" in "/" + lbl:   # the same call split by speaker: the raw transcript is enough
+            left.append((lbl, "same call as the raw transcript" if p.stem in kept_stems
+                         else "split copy of an older call that is left out"))
+            continue
+        out.append((lbl, p))
+    return {"keep": keep + out, "left_out": left, "previous": None, "new": len(keep)}
 
 
 def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.date | None = None,
@@ -369,6 +440,10 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
             files = [(f"{ticker}/agents/fact_base.md (your earlier fact base: keep its rows, add the new files)",
                       plan["previous"])] + files
 
+    if agent == "A4" and name_dir is not None:
+        plan = a4_plan(files)
+        files = plan["keep"]
+
     pack_text, pack_label = "", ""
     if not (pod / "sectors" / "core" / "pack.json").exists():
         pass
@@ -403,7 +478,11 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
              "Read ONLY what is in this file. Everything you need is here; anything else is off limits.", "",
              "## Deliberately left out", ""]
     lines += [f"- {n}" for n in spec.never] or ["- nothing"]
-    if plan is not None:
+    if plan is not None and agent == "A4":
+        lines += ["", "## Left out to keep this bundle small", "",
+                  "Newest calls and press releases went first. Ask Zain if one of these matters:", ""]
+        lines += [f"- {lbl}: {why}" for lbl, why in plan["left_out"][:80]] or ["- nothing"]
+    elif plan is not None:
         lines += ["", f"## Update or first run: {'UPDATE (' + str(plan['new']) + ' new file(s))' if plan['previous'] else 'FIRST RUN'}",
                   "", "Left out to keep this bundle small (ask Zain for a full rebuild if one of these matters):", ""]
         lines += [f"- {lbl}: {why}" for lbl, why in plan["left_out"][:80]] or ["- nothing"]
@@ -416,7 +495,7 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
         lines += ["", f"===== FILE: {pack_label} =====", pack_text.rstrip(), f"===== END: {pack_label} ====="]
     seen_text: dict[str, str] = {}
     for label, p in files:
-        text = _read(p, as_of).rstrip()
+        text = _read(p, as_of, CSV_WINDOW_DAYS.get(agent)).rstrip()
         key = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
         if key in seen_text and len(text) > 40 and not text.startswith("(could not read"):   # the same filing filed twice: include it once
             text = f"(same text as {seen_text[key]}: not repeated)"
@@ -425,7 +504,9 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
         lines += ["", f"===== FILE: {label} =====", text, f"===== END: {label} ====="]
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     msg = f"{agent} {spec.name}: {len(files)} file(s) bundled into {out}"
-    if plan is not None:
+    if plan is not None and agent == "A4":
+        msg += f" ({len(plan['left_out'])} left out)"
+    elif plan is not None:
         msg += f" ({plan['new']} new raw file(s); {len(plan['left_out'])} left out)"
     if not files:
         msg += " (WARNING: nothing to read)"

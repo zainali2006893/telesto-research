@@ -209,3 +209,14 @@ def test_your_save_during_an_agent_turn_is_kept(pod, monkeypatch):
     assert "agent words" not in (pod / "names/FAKECO/memo.md").read_text()
     assert changed == ["names/FAKECO/memo.md (changed, put back)"]
     assert "Edit(./runs/**)" in ar.disallowed("A7", "FAKECO")   # agents can't fake a save record
+
+
+def test_chat_turns_are_capped_and_long_chats_get_a_hint(pod, monkeypatch):
+    monkeypatch.setattr(agent_chat, "LONG_CHAT", 3)
+    c = agent_chat.start(pod, "A7", "FAKECO", "before", wait=True, now=NOW)
+    c = agent_chat.send(pod, c["id"], "FAKE: first answer", wait=True)
+    a = calls(pod)[-1]["args"]
+    assert a[a.index("--max-turns") + 1] == str(agent_chat.TURN_CAP) and "Agent" in a and "--settings" in a
+    assert any("press New conversation" in n for n in c["messages"][-1]["notes"])
+    c = agent_chat.send(pod, c["id"], "FAKE: second answer", wait=True)
+    assert not any("New conversation" in n for n in c["messages"][-1]["notes"])   # said once

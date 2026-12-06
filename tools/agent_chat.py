@@ -35,6 +35,8 @@ TURN_TIMEOUT_S = 15 * 60
 MAX_MESSAGE = 20_000
 # A0 may check a claim on the web; the map coach may fetch a fact when you ask (both skills say: cite the link)
 EXTRA_TOOLS = {"A0": ["WebSearch"], "A10": ["WebSearch", "WebFetch"]}
+TURN_CAP = 12        # tool steps per reply: one reply never runs away with the 5-hour limit
+LONG_CHAT = 24       # messages: past this the app suggests a new conversation (every reply re-reads the whole chat)
 MODES = {"A0": ["", "review"], "A7": ["", "before", "after"], "A10": ["", "worldview", "news"]}
 _locks: dict[str, threading.Lock] = {}
 _guard = threading.Lock()
@@ -95,8 +97,8 @@ def command(chat: dict, prompt: str) -> list[str]:
         cmd += ["--resume", chat["session_id"]]
     cmd += ["--permission-mode", "acceptEdits",
             "--allowedTools", "Bash(python3 tools/*)", *EXTRA_TOOLS.get(agent, []),
-            "--disallowedTools", *ar.disallowed(agent, ticker),
-            "--output-format", "json"]
+            "--disallowedTools", *ar.disallowed(agent, ticker), *ar.ONE_SHOT_OFF,
+            "--max-turns", str(TURN_CAP), *ar.lean_rules(), "--output-format", "json"]
     return cmd
 
 
@@ -228,6 +230,9 @@ def _turn(pod: Path, chat: dict, prompt: str) -> None:
             ev = result_event(proc.stdout or "")
             if ev:
                 usage.record(pod, "chat", agent, ticker, usage.from_result(ev), note=chat["id"])
+                if ev.get("subtype") == "error_max_turns":
+                    notes.append(f"It hit the limit of {TURN_CAP} steps for one reply. Send 'go on' to let it finish.")
+                    err = not text
             if proc.returncode not in (0, None) and not text:
                 text = f"Claude Code stopped with exit code {proc.returncode}."
     except subprocess.TimeoutExpired:
@@ -255,6 +260,11 @@ def _turn(pod: Path, chat: dict, prompt: str) -> None:
         chat["session_id"] = sid
     chat["messages"].append({"who": "agent", "text": text or "(no reply)", "error": err,
                              "notes": notes, "at": dt.datetime.now().isoformat(timespec="seconds")})
+    if len(chat["messages"]) >= LONG_CHAT and not chat.get("long_hint"):
+        chat["long_hint"] = True
+        chat["messages"][-1]["notes"].append(
+            "This conversation is getting long: every reply re-reads all of it, so each one costs more of your "
+            "limit. For a new topic, press New conversation.")
     chat["status"] = "idle"
     _save(pod, chat)
 
