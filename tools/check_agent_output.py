@@ -20,6 +20,10 @@ Every agent document must pass this before you rely on it. It checks:
                read-through's Signal keeps its tag from the read-through log
   A10          map coach log: questions only where it asks, every fetched fact linked or tagged, no map entries
                written for you, and no 10-word run of it inside your map, worldview or bottleneck map
+  A13          limits to growth: 1-6 '## Limit N:' blocks, each with Metric, Bites at (a level or 'set by you'),
+               Applies to, Why it matters, a tagged Now number, and its own Reasoning steps
+  A14          investor-lens log: Questions asked / Principles used / Open for you; no quote put in Alix
+               Pasquet's mouth unless it is word for word in the principles file
 
 Usage:
     python tools/check_agent_output.py A2 names/CBRS/agents/fact_base.md
@@ -37,6 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_memo  # noqa: E402
+import limits  # noqa: E402
 from rawtext import normalise  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -62,7 +67,7 @@ GRADES = ["clarity of the call", "strength of the variant", "evidence", "falsifi
 MACRO_TAG = re.compile(r"\[macro:\s*([A-Za-z0-9_\-]+)\s+(\d{4}-\d{2}-\d{2})\s*\]")
 CITED = {"A2", "A3", "A4", "A5", "A6", "A8", "A9"}
 # Agents that form a judgement must show how they got there: a "Reasoning:" line followed by numbered steps.
-REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9", "A11", "A12"}
+REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9", "A11", "A12", "A13"}
 MIN_STEPS = 3
 
 
@@ -349,6 +354,34 @@ def check_doc_draft(text: str) -> list[str]:
     return out
 
 
+LENS_HEADINGS = ["Questions asked", "Principles used", "Open for you"]
+PRINCIPLES = Path("skills") / "a14-investor-lens" / "principles.md"
+
+
+def check_lens(text: str, pod: Path = POD) -> list[str]:
+    """A14: the debate log has its three sections, and never puts words in Alix Pasquet's mouth: a quote next
+    to his name must appear word for word in the principles file (which only holds what he said in the interview)."""
+    out = []
+    heads = [t.lower() for t, _ in sections(text)]
+    for h in LENS_HEADINGS:
+        if not any(x.startswith(h.lower()) for x in heads):
+            out.append(f"no '## {h}' section")
+    src = ""
+    for base in (pod, POD):
+        if (base / PRINCIPLES).exists():
+            src = (base / PRINCIPLES).read_text(encoding="utf-8")
+            break
+    norm = lambda s: re.sub(r"[^a-z0-9 ]+", "", re.sub(r"\s+", " ", s.lower())).strip()
+    hay = norm(src)
+    for i, line in enumerate(text.splitlines(), 1):
+        if not re.search(r"(?i)pasquet|alix", line):
+            continue
+        for q in re.findall(r"[\"“]([^\"”]{12,})[\"”]", line):
+            if norm(q) not in hay:
+                out.append(f"line {i}: quote attributed to Pasquet that isn't in the principles file: '{q[:60]}'")
+    return out
+
+
 def check_post_mortem(text: str) -> list[str]:
     v = (field_value(text, "Cause") or "").lower()
     found = [c for c in CAUSES if c in v]
@@ -460,6 +493,8 @@ def check_reasoning(agent: str, text: str, partial: bool = False) -> list[str]:
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith(("pitch", "no pitch"))]
     elif agent == "A9":
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith(("link", "read-through"))]
+    elif agent == "A13":
+        units = [(t, sec) for t, sec in sections(text) if t.lower().startswith("limit")]
     else:
         units = [("the output", text)]
     out = []
@@ -495,6 +530,10 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
         problems += check_pitches(text)
     elif agent == "A12":
         problems += check_doc_draft(text)
+    elif agent == "A13":
+        problems += limits.check(text)
+    elif agent == "A14":
+        problems += check_lens(text, pod)
     if agent in REASONED:
         problems += check_reasoning(agent, text, partial)
     if agent in CITED:

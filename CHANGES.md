@@ -2,6 +2,10 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Limits to growth and a thesis-debate lens (2026-12-06)
+- **Limits to growth, as KPIs.** A new section on every company page. Ask "what limits growth here?" (or press the section's button) and the limits-to-growth analyst drafts 2 to 6 limits. Each one is a KPI: the metric, today's number, the level where it starts to hold growth back, an optional level that shows it loosening, why it matters and what to watch. Limits every company in the sector shares (power, permits, funding) are marked as shared, so they don't get mistaken for an edge. Once you approve the draft, the section shows a card per limit marked Hit, Near (within 10%), Lifting or OK. The latest number in metrics.csv wins over the text. Any limit that is hit, near or lifting shows on Morning's to-do list.
+- **Debate my thesis.** A button on every company page opens a conversation that pushes on that company's thesis, one question at a time, using a Pasquet-style rulebook taken from the interview you shared. Your approved top 10 lessons come first, then 7 supporting ones. It names the principle behind each question, shows its reasoning, never claims to be him, quotes only his exact words, never writes your thesis and never talks trades. The checker fails a debate log that puts words in his mouth.
+
 ## Companies tab: book names split out (2026-12-06)
 - The company picker now has two rows: **In the book** (names you hold in Alpaca, or marked Long or Short on their rules sheet) and **Working on** (watch names and ideas, such as ANT and GOOG). Book names come first on the page too.
 

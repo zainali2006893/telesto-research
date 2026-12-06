@@ -1140,7 +1140,11 @@ CHAT_HELP = {"A0": "Bring a view, a headline or a half-formed idea. It asks what
              "A10": "It asks one question at a time about your map and worldview, like a PM questioning an analyst. "
                     "Answer in your own words, then write what you decide in your map yourself. Say 'fact: ...' to "
                     "have it look something up (with a link), 'who loses?' or 'show progress' any time. It never "
-                    "writes your map or tells you the answer."}
+                    "writes your map or tells you the answer.",
+             "A14": "A debate on this company's thesis, through a Pasquet-style rulebook (make money rather than be "
+                    "right; how big is the mistake if wrong; limits to growth; who is on the other side). One question "
+                    "at a time. It is a lens, not Alix Pasquet: it never puts words in his mouth, never writes your "
+                    "thesis and never talks trades. Say 'next', 'harder', 'which principle?' or 'log it' any time."}
 
 
 def chat_view(c: dict) -> dict:

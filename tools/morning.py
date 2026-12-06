@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drafts  # noqa: E402
 import ideas  # noqa: E402
+import limits  # noqa: E402
 import market  # noqa: E402
 import read_throughs  # noqa: E402
 
@@ -111,6 +112,13 @@ def todo_html(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date, 
                     "Read pitches</a></div>")
     if alerts_html:
         rows.append("<h3>Alerts</h3>" + alerts_html)
+    near = limits.alerts(g["names"])
+    if near:
+        rows.append("<h3>Limits to growth</h3>" + "".join(
+            f"<div class='row'><span><b>{e(t)}</b> {e(x['title'])}: <b class='{limits.STATUS_CLASS[x['status']]}'>"
+            f"{limits.STATUS_WORD[x['status']].lower()}</b> <span class='small muted'>({e(limits._fmt(x['value']))} "
+            f"{e(x['metric'])}, bites {e(x['bites_at'])}; {e(limits.STATUS_HELP[x['status']])})</span></span>"
+            f"<a class='run ghost' style='text-decoration:none' href='#name-{e(t)}'>Open</a></div>" for t, x in near))
     waiting = [(n["ticker"], len(drafts.pending(pod, n["dir"]))) for n in g["names"]]
     waiting = [(t, k) for t, k in waiting if k]
     if waiting:

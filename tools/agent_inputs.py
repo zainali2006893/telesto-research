@@ -127,6 +127,17 @@ SPECS: dict[str, Spec] = {
                  "LATEST:data/trackers/digest_*.md"],
                 ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv"],
                 "desk/doc_drafts/YYYY-MM-DD.md", desk=True),
+    "A13": Spec("Limits-to-growth analyst", None,
+                ["agents/fact_base.md", "agents/variant_note.md", "metrics.csv", "raw/**/*TRANSCRIPT*", "raw/**/*CALL*"],
+                [], ["notes/", "thesis.md (it finds the limits from the company's facts, not from your view)",
+                     "memo.md", "estimates.csv", "all but the newest call transcripts"],
+                "agents/limits.md"),
+    "A14": Spec("Investor lens", None,
+                ["thesis.md", "notes/why_we_differ.md", "rules_sheet.md", "report/*.md", "agents/lens_debate.md"],
+                ["skills/a14-investor-lens/principles.md"],
+                ["raw/ (it debates the thesis; it does not research)", "memo.md", "estimates.csv",
+                 "your other notes and journal"],
+                "agents/lens_debate.md"),
 }
 
 DATE_DIR = re.compile(r"(?:^|/)(\d{4}-\d{2}-\d{2})(?:/|$)")
@@ -286,6 +297,8 @@ def allowed(agent: str, name_dir: Path | None, pod: Path) -> tuple[bool, str]:
         # Before drafting: needs the bear panel answered. After drafting: memo must exist.
         ok, why = res["memo"]
         return ok, why
+    if spec.step is None:   # A13 limits, A14 lens: no gate step, any name with a folder
+        return True, "no gate step for this agent"
     ok, why = res[spec.step]
     return ok, why
 
@@ -393,6 +406,7 @@ def a2_plan(name_dir: Path, files: list[tuple[str, Path]], full: bool = False) -
 # (the XBRL actuals in packet/). Old 10-Qs and 10-Ks repeat the actuals, so only the newest of each goes in.
 A4_KEEP = {"TRANSCRIPT": 8, "CALL": 8, "EX99": 8, "8K": 2, "6K": 8, "10Q": 1, "10K": 1, "20F": 1, "40F": 1,
            "S1": 1, "F1": 1, "424B": 1, "PROXY": 0, "DEF14A": 0}
+A13_CALLS = 2         # newest call transcripts the limits analyst reads
 A4_MAX_CHARS = 400_000   # about 100k tokens (it was over 450k on a name with 8 calls and 2 years of filings)
 
 # Dated tables (macro series, alternative data, Bloomberg/Capital IQ exports) are cut to their most recent rows
@@ -455,6 +469,10 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
     if agent == "A4" and name_dir is not None:
         plan = a4_plan(files)
         files = plan["keep"]
+
+    if agent == "A13" and name_dir is not None:   # lean: only the newest calls (what management says limits growth)
+        calls = sorted([x for x in files if "/raw/" in "/" + x[0]], key=lambda x: _dated(x[0]) or dt.date.min, reverse=True)
+        files = [x for x in files if "/raw/" not in "/" + x[0]] + calls[:A13_CALLS]
 
     pack_text, pack_label = "", ""
     if not (pod / "sectors" / "core" / "pack.json").exists():
