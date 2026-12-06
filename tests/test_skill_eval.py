@@ -46,6 +46,16 @@ def test_prepare_builds_a_clean_sandbox(tmp_path):
     assert (sb / "desk" / "worldview.md").exists() and "FAKECO" in (sb / "watchlist.csv").read_text()
     run = (run_dir / "run.sh").read_text()
     assert 'claude -p "/a6-bear-panel FAKECO"' in run and "skill_eval.py grade a6_fakeco" in run
+    assert "not logged in" in run and "/login" in run          # signed-out Claude stops before grading
+
+
+def test_missing_output_is_reported_not_a_crash(tmp_path):
+    pod = fake_pod(tmp_path)
+    case = se.load_case(pod, "a2_fakeco")
+    res, text = se.grade_case(pod, case, str(tmp_path / "nothing.md"), False, True, TODAY)
+    assert not res["passed"] and res["no_output"]
+    assert "NO OUTPUT" in text and "/login" in text
+    assert not se.history_path(pod).exists()                   # nothing saved for an empty run
 
 
 def test_regression_and_fixed_are_spotted(tmp_path):

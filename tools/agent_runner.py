@@ -76,6 +76,15 @@ class Busy(Exception):
     pass
 
 
+
+LOGIN_HINT = ("Claude Code is not signed in. In Terminal type `claude`, then `/login`, pick your Pro plan, "
+              "close it with /exit and run the agent again.")
+
+
+def logged_out(line: str) -> bool:
+    """True if Claude Code said it is not signed in (it prints 'Not logged in · Please run /login')."""
+    return "not logged in" in line.lower()
+
 def claude_bin() -> str | None:
     return os.environ.get("POD_CLAUDE") or shutil.which("claude")
 
@@ -321,6 +330,8 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
             deadline = time.time() + TIMEOUT_S
             for line in proc.stdout:
                 events.write(line)
+                if logged_out(line):
+                    rec["not_logged_in"] = True
                 try:
                     lines = _readable(json.loads(line))
                 except ValueError:
@@ -358,7 +369,10 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
             flags.append(f"the agent touched {len(rec['your_files_changed'])} of your files; they were put back")
         if rec["raw_changed"]:
             flags.append("raw/ changed during the run: run raw_guard verify")
-        if rec["exit_code"] not in (0, None):
+        if rec.get("not_logged_in"):
+            status = "failed"
+            msg = LOGIN_HINT
+        elif rec["exit_code"] not in (0, None):
             status = "failed"
             msg = f"Claude Code stopped with exit code {rec['exit_code']} (see log)"
         else:

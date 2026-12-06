@@ -102,7 +102,11 @@ def prepare(pod: Path, case: dict, today: dt.date | None = None) -> Path:
     cmd = f'claude -p "/{case["skill"]} {t}" --permission-mode acceptEdits --allowedTools "Bash(python3 tools/*)"'
     run = run_dir / "run.sh"
     run.write_text("#!/bin/bash\n# Runs the skill once in the sandbox with your Claude Code (Pro) login. FAKE data only.\n"
-                   f'cd "$(dirname "$0")/pod" && {cmd}\n'
+                   f'cd "$(dirname "$0")/pod" || exit 1\n'
+                   f'{cmd} 2>&1 | tee ../claude_output.txt\n'
+                   'if grep -qi "not logged in" ../claude_output.txt; then\n'
+                   '  echo; echo "Claude Code is not signed in. Type: claude   then: /login   (pick your Pro plan), then run this again."\n'
+                   '  exit 1\nfi\n'
                    f'cd .. && python3 ../../../../tools/skill_eval.py grade {case["id"]} --file "pod/names/{t}/{case["output"]}" --save\n')
     return run_dir
 
@@ -228,6 +232,13 @@ def render(res: dict, notes: list[str], source: str) -> str:
 
 def grade_case(pod: Path, case: dict, file: str | None, golden: bool, save: bool, today: dt.date) -> tuple[dict, str]:
     out, name_dir, source = resolve_output(pod, case, file, golden)
+    if not out.exists():
+        res = {"case": case["id"], "skill": case["skill"], "skill_hash": skill_hash(pod, case["skill"]),
+               "file": str(out), "results": [], "passed": False, "no_output": True}
+        return res, (f"### {case['id']} ({source}) : NO OUTPUT\n\n"
+                     f"The agent wrote nothing: `{out.name}` doesn't exist, so there is nothing to grade.\n"
+                     "If the line above says 'Not logged in', type `claude` in Terminal, then `/login`, "
+                     "then run this again.\n")
     res = grade(pod, case, out, name_dir)
     notes = compare(last_result(pod, case["id"], source), {**res, "date": today.isoformat()})
     if save:
