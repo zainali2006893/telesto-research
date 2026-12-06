@@ -393,3 +393,26 @@ def test_fred_one_later_failure_does_not_skip_the_rest(tmp_path):
 
 def test_forms_backfill_takes_exactly_the_forms_asked():
     assert collector.wanted_forms({"sec_forms": ["8-K", "10-Q"], "_only": True}) == {"8-K", "10-Q"}
+
+
+def test_filer_keeps_short_tail_for_collector_names_and_still_spots_duplicates(tmp_path):
+    lab = filer.Label("FAKECO", "SEC", "FORM4", "2026-11-03")
+    long = "FAKECO SEC FORM 4 period 2026-11-03 filed 2026-11-05 0000000000-26-000009.xml"
+    assert lab.filename(long) == "FAKECO_SEC_FORM4_2026-11-03__filed_2026-11-05_0000000000-26-000009.xml"
+    assert lab.filename("FAKE notes.pdf").endswith("__FAKE notes.pdf")       # other files unchanged
+    ex = filer.Label("FAKECO", "SEC", "EX99", "2026-11-03")
+    assert ex.filename("FAKECO SEC 8-K period 2026-11-03 filed 2026-11-05 X EX-99.1.htm").endswith(
+        "__filed_2026-11-05_X_EX-99.1.htm")
+    # tools that read the filed date from the name accept both the old and the new form
+    for n in ["FAKECO_SEC_FORM4__FAKECO SEC FORM 4 filed 2026-11-05 A.xml", "FAKECO_SEC_FORM4__filed_2026-11-05_A.xml"]:
+        assert short_panel._filed(tmp_path / "2026-12-06" / n) == "2026-11-05"
+
+
+def test_no_release_hint_says_new_listing_instead_of_refetch(tmp_path):
+    name = tmp_path / "FAKEIPO"
+    (name / "raw" / "2026-12-05").mkdir(parents=True)
+    (name / "raw" / "2026-12-05" / "FAKEIPO_SEC_424B__filed_2026-11-18_A.htm").write_text("FAKE")
+    assert "new listing" in guidance._no_releases_hint(name)
+    (name / "raw" / "2026-12-05" / "FAKEIPO_SEC_10Q__filed_2026-12-01_B.htm").write_text("FAKE")
+    assert "--days 800" in guidance._no_releases_hint(name)
+    assert "--days 800" in guidance._no_releases_hint(tmp_path / "EMPTY")
