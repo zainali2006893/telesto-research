@@ -296,7 +296,7 @@ def test_app_shows_signals_banner_and_coach(pod):
     html = pod_app.page(pod)
     assert "Supply-chain signals" in html
     assert "FAKECO &rarr; <a href='#name-FAKEB'>FAKEB</a>" in pod_app.rt_card(pod)
-    assert "Talk to A10 Map coach" in html and "Gaps in the map" in html
+    assert "Talk to the map coach" in html and "Gaps in the map" in html
     assert "new read-through" in pod_app.rt_banner({"ticker": "FAKEB"}, pod)
     for word in ("Buy", "Sell", "order"):
         assert f">{word}<" not in html

@@ -84,6 +84,7 @@ import company_page  # noqa: E402
 import morning  # noqa: E402
 import calendar_page  # noqa: E402
 import ideas  # noqa: E402
+import documents  # noqa: E402
 import drafts  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -96,7 +97,7 @@ STATE_WORD = {"done": "done", "ready": "can run now", "you": "waiting on you", "
               "later": "later", "optional": "any time"}
 HEADLESS = [a for a in agent_runner.SKILLS if a not in agent_runner.INTERACTIVE]
 TABS = [("today", "Morning"), ("names", "Companies"), ("book", "Book"), ("calendar", "Calendar"), ("ideas", "Ideas"),
-        ("desk", "Desk"), ("workshop", "Workshop")]
+        ("desk", "Documents"), ("workshop", "Workshop")]
 # Old links (#positions, #monitor, #agents ...) land on the tab that holds that page now.
 OLD_TABS = {"board": "names", "bears": "names", "agents": "names", "positions": "book", "monitor": "book",
             "calls": "book", "intake": "workshop", "evals": "workshop"}
@@ -184,7 +185,7 @@ function typing(){var a=document.activeElement; return a&&(a.tagName==='INPUT'||
 function refresh(force){ if(POD_BUSY||(!force&&typing())) return;
   fetch('/api/main').then(function(r){return r.text()}).then(function(h){
     var y=window.scrollY, open=[].map.call(document.querySelectorAll('details[open]'),function(d){return d.id});
-    document.querySelector('main').innerHTML=h; show(true); if(window.vsInit) vsInit();
+    document.querySelector('main').innerHTML=h; show(true); if(window.vsInit) vsInit(); if(window.docShow) docShow();
     open.forEach(function(id){var d=id&&document.getElementById(id); if(d) d.open=true}); window.scrollTo(0,y);
     var lv=document.getElementById('livelog'); if(lv) lv.scrollTop=lv.scrollHeight; });}
 function poll(){fetch('/api/stamp').then(function(r){return r.json()}).then(function(j){
@@ -911,7 +912,7 @@ def map_section(pod: Path, have: bool) -> str:
             if layers and m["nodes"] else "")
     return ("<h2>Supply-chain map</h2><div class='card'><p>" + file_buttons(["desk/supply_chain_map.md"])
             + f" <span class='small muted'>Yours: {e(state)}. Read-throughs follow the links you write.</span></p><p>"
-            f"<button class='run ghost' onclick=\"openChat('A10','')\"{dis}>Talk to A10 Map coach</button>"
+            f"<button class='run ghost' onclick=\"openChat('A10','')\"{dis}>Talk to the map coach</button>"
             f"<button class='run ghost' onclick=\"openChat('A10','','worldview')\"{dis}>Coach my worldview</button>"
             f"<button class='run ghost' onclick=\"openChat('A10','','news')\"{dis}>Walk the newest read-throughs</button>"
             "</p><p class='small muted'>The coach asks one question at a time (gaps, links you haven't made, who loses, "
@@ -922,18 +923,21 @@ def map_section(pod: Path, have: bool) -> str:
 
 def desk_page(g: dict, pod: Path, have: bool) -> str:
     dis = "" if have else " disabled"
-    return ("<h1>Desk</h1>" + purpose("The whole market rather than one name: your worldview, the weekly radar of new "
-                                     "ideas and shorts, and a sparring partner to test your views.")
+    return (documents.render(pod, have)
+            + "<details class='card' id='desktools' style='margin-top:10px'><summary><b>Desk tools</b> <span class='small muted'>"
+              "weekly radar, sparring partner, map coach, supply-chain signals</span></summary>"
+            + purpose("The whole market rather than one name: the weekly radar of new ideas and shorts, and a sparring "
+                      "partner to test your views.")
             + "<div class='card'><p>"
-            f"<button class='run' onclick=\"runAgent('A1','')\"{dis}>Run the weekly radar (A1)</button> "
+            f"<button class='run' onclick=\"runAgent('A1','')\"{dis}>Run the weekly radar</button> "
             "<span class='small muted'>Up to 5 new ideas, who loses to the winners (short candidates), and hedges for "
             "risks your ideas share. Once a week is enough.</span></p><p>"
-            f"<button class='run ghost' onclick=\"openChat('A0','')\"{dis}>Talk to the sparring partner (A0)</button>"
+            f"<button class='run ghost' onclick=\"openChat('A0','')\"{dis}>Talk to the sparring partner</button>"
             f"<button class='run ghost' onclick=\"openChat('A0','','review')\"{dis}>Monthly worldview review</button> "
             "<span class='small muted'>Bring a view or a headline; it argues the other side as hard as it can.</span></p>"
             "<p class='small muted'>Your desk files: " + file_buttons(["desk/worldview.md", "desk/bottleneck_map.md",
                                                                        "desk/calendar.csv"]) + "</p></div>"
-            + rt_card(pod) + map_section(pod, have) + chats_html(pod) + dashboard.render_desk(g, app=True))
+            + rt_card(pod) + map_section(pod, have) + chats_html(pod) + dashboard.render_desk(g, app=True) + "</details>")
 
 
 def workshop_page(g: dict, pod: Path, have: bool) -> str:
@@ -996,8 +1000,8 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}</script>"),
+                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     full = full.replace("</body>", "<div class='live' id='livebadge'>live</div><div id='toast' role='status'></div>"
@@ -1286,6 +1290,23 @@ def find_ideas(pod: Path) -> dict:
             f"{' (' + str(ahead) + ' job(s) ahead)' if ahead else ''}; they appear here when done."}
 
 
+def doc_ask(pod: Path, doc: str, text: str) -> dict:
+    """A document's prompt bar: the document helper writes a draft in desk/doc_drafts/, never in the document."""
+    if doc not in documents.DOC_BY_PATH:
+        return {"ok": False, "message": "Unknown document."}
+    text = (text or "").strip()
+    if not text:
+        return {"ok": False, "message": "Type what you want first."}
+    if not agent_runner.claude_bin():
+        return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
+    job = {"kind": "agent", "agent": "A12", "ticker": "", "request": documents.request_text(doc, text)[:agent_runner.MAX_REQUEST]}
+    ahead = queue_for(pod).add(job)
+    if ahead < 0:
+        return {"ok": False, "message": "The document helper is already on it."}
+    return {"ok": True, "message": "Sent to the document helper" + (f" ({ahead} job(s) ahead)" if ahead else "")
+            + ". Its draft appears above your document; nothing changes in the document until you use it and save."}
+
+
 def start_all(pod: Path, ticker: str = "") -> dict:
     if not agent_runner.claude_bin():
         return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
@@ -1458,6 +1479,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "message": f"Screens done: {n_} candidate(s). Saved {p_.name}."})
             if url.path == "/api/ideas/find":
                 return self._json(find_ideas(self.pod))
+            if url.path == "/api/doc/ask":
+                return self._json(doc_ask(self.pod, s("doc"), s("text")))
+            if url.path == "/api/doc/draft":
+                if s("action") == "aside":
+                    return self._json(documents.set_aside(self.pod, s("file")))
+                if s("action") == "body":
+                    t_ = documents.draft_body(self.pod, s("file"))
+                    return self._json({"ok": bool(t_), "text": t_, "message": "" if t_ else "That draft is gone."})
+                return self._json({"ok": False, "message": "unknown action"})
             if url.path == "/api/new-name":
                 return self._json(create_name(self.pod, s("ticker"), s("sector"), s("company")))
         except Exception as ex:
