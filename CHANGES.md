@@ -2,6 +2,10 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Checker accepts CSV lines as quotes, quieter agent runs (2026-12-06)
+- **CSV quotes match now.** The Checker reads a CSV as a table ("Gross margin (%) | 39.1 | 40.2"), so a quote copied straight from the file's line ("Gross margin (%),39.1,40.2") used to fail even though it was word for word. Both forms count now; a wrong number still fails. (The "(%)" wasn't the problem, the commas were.)
+- **No connector warnings in agent runs.** Agent runs (practice `run.sh`, the app and `./pod`) now start Claude Code without your claude.ai connectors, so the `[mcp-sdk] SEP-2352` lines are gone. Agents never used connectors. Your normal Claude Code sessions are unchanged.
+
 ## Practice agent runs explain themselves (2026-12-06)
 - **Signed-out Claude Code gets a plain hint.** If Claude Code isn't signed in, practice runs (`run.sh`) and app/`./pod` agent runs now stop with: type `claude`, then `/login`, pick your Pro plan, and run again. Before, the practice run went on to the grader and crashed with a traceback.
 - **No output, no crash.** If an agent writes nothing, the grader says "NO OUTPUT" and saves nothing to the eval history.

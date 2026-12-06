@@ -24,6 +24,7 @@ FAKE_CLAUDE = r'''#!/usr/bin/env python3
 import json, os, sys, pathlib
 args = sys.argv[1:]
 pathlib.Path("fake_claude_args.json").write_text(json.dumps(args))
+pathlib.Path("fake_claude_env.txt").write_text(os.environ.get("ENABLE_CLAUDEAI_MCP_SERVERS", ""))
 prompt = args[args.index("-p") + 1]
 skill, *rest = prompt.lstrip("/").split()
 t = rest[0] if rest else ""
@@ -80,6 +81,7 @@ def test_good_run_is_checked_and_recorded(pod):
     saved = json.loads((pod / "runs" / rec["id"] / "run.json").read_text())
     assert saved["check"] == "PASS"
     assert "FAKE run done" in (pod / "runs" / rec["id"] / "log.txt").read_text()
+    assert (pod / "fake_claude_env.txt").read_text() == "false"       # connectors kept out
     assert not (pod / "runs" / ".running").exists()
 
 

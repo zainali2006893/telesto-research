@@ -118,3 +118,17 @@ def test_cli_exit_codes(name_dir, capsys):
     (name_dir / "memo.md").write_text("Revenue was $9.9 million.")
     assert check_memo.main([str(name_dir / "memo.md"), "--save"]) == 1
     assert list((name_dir / "check_reports").glob("*_check.md"))
+
+
+def test_csv_row_quoted_as_it_sits_in_the_file(tmp_path):
+    """FAKE: a quote copied straight from a CSV line ("a (%),1.5,2.5") matches, as does the table view."""
+    raw = tmp_path / "raw" / "2026-01-02"
+    raw.mkdir(parents=True)
+    (raw / "FAKE_consensus.csv").write_text("metric,FY1,FY2\nGross margin (%),39.1,40.2\n")
+    memo = tmp_path / "memo.md"
+    memo.write_text('Line "Gross margin (%),39.1,40.2" [src: FAKE_consensus.csv].\n\n'
+                    'Table view "Gross margin (%) | 39.1 | 40.2" [src: FAKE_consensus.csv].\n\n'
+                    'Wrong "Gross margin (%),39.1,41.0" [src: FAKE_consensus.csv].\n')
+    rep = check_memo.check(memo, tmp_path / "raw")
+    quotes = [f for f in rep.findings if f.kind == "quote"]
+    assert [f.status for f in quotes] == ["ok", "ok", "FAIL"]
