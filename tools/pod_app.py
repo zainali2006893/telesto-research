@@ -70,6 +70,7 @@ import positions as pos  # noqa: E402
 import raw_guard  # noqa: E402
 import review  # noqa: E402
 import scorecard  # noqa: E402
+import xthread  # noqa: E402
 import sector_pack  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -247,6 +248,7 @@ document.addEventListener('drop',function(ev){ var z=dropZone(ev); if(!z) return
   if(z.id==='drop'){ upload(ev.dataTransfer.files, document.getElementById('hint').value, document.getElementById('uplog')); }
   else { var t=z.getAttribute('data-ticker'); upload(ev.dataTransfer.files, t, document.getElementById('uplog-'+t)); } });
 function setLegacy(t,on){ api('/api/legacy',{ticker:t,on:on}).then(after); }
+function xThread(t){ api('/api/xthread',{ticker:t}).then(function(j){ toast(j.message); }); }
 function exportScorecard(){ api('/api/scorecard',{}).then(function(j){ toast(j.message); }); }
 function alertAct(act,t,k){ api('/api/alert',{action:act,ticker:t,kind:k}).then(after); }
 var OLD_TABS=__OLD_TABS__;
@@ -486,7 +488,10 @@ def name_extra(n: dict, steps, have: bool, pod: Path | None = None, cur=None, pe
     drop = (f"<div class='drop' data-ticker='{e(t)}'><b>Drop {e(t)} files here</b> <span class='small muted'>"
             "(filings, transcripts, Bloomberg or Capital IQ exports: dated, labelled and locked in raw/)</span>"
             f"<pre class='log' id='uplog-{e(t)}'></pre></div>")
-    return (f"<div class='quick'>{quick}</div>" + since_html(n) + f"<h3>Agents {run_all}</h3>{row}"
+    xok, xwhy = xthread.ready(n["dir"])
+    xbtn = (f"<button class='run ghost' onclick=\"xThread('{e(t)}')\"{'' if xok else ' disabled'} title='{e(xwhy)}'>"
+            "X thread + chart</button>")
+    return (f"<div class='quick'>{quick} {xbtn}</div>" + since_html(n) + f"<h3>Agents {run_all}</h3>{row}"
             + f"<details id='steps-{e(t)}'><summary><b>The 12 steps</b> <span class='small muted'>"
             f"{e(app_board.progress(steps)[1])}</span></summary>" + steps_html(t, steps, have) + "</details>"
             + dashboard.render_bear_one(n, heading=False) + drop
@@ -1133,6 +1138,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "message": f"Saved {rel}" + (f" and {image.name}" if image else
                                    " (install matplotlib for a PNG)") + (". Opened the folder." if opened.get("ok") else ".")
                                    + " Read it before you post it."})
+            if url.path == "/api/xthread":
+                t = s("ticker").upper()
+                if not TICKER_RE.match(t) or not (self.pod / "names" / t).is_dir():
+                    return self._json({"ok": False, "message": "Unknown ticker."})
+                try:
+                    out = xthread.build(self.pod / "names" / t, self.pod, dt.date.today())
+                except xthread.NotReady as ex:
+                    return self._json({"ok": False, "message": f"Not yet: {ex}"})
+                rel = out.relative_to(self.pod).as_posix() + "/"
+                open_path(self.pod, rel)
+                return self._json({"ok": True, "message": f"Saved {rel}thread.md with empty slots for your words, "
+                                   "tagged numbers and the charts. Read publish_check.md before you post."})
             if url.path == "/api/alert":
                 return self._json(alert_action(self.pod, s("action"), s("ticker"), s("kind")))
             if url.path == "/api/new-name":

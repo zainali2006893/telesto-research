@@ -189,3 +189,37 @@ def test_no_trade_or_order_code():
     src = (POD / "tools" / "trackers.py").read_text().lower()
     for bad in ("place_order", "/orders", "submit_order", "api.alpaca"):
         assert bad not in src
+
+
+def test_taiwan_monthly_revenue_dated_when_public(tmp_path):
+    """FAKE TWSE summary: ROC dates convert, the date is when it was public, the OTC feed is only tried if needed."""
+    seen = []
+
+    def fetch(url, headers, body=None):
+        seen.append(url)
+        if "twse" in url:
+            return (FIX / "twse_revenue.json").read_bytes()
+        raise OSError("FAKE: should not be called")
+    rows, raw = trackers.t_tw_revenue({"companies": [{"code": "9990", "name": "FAKE Foundry", "tickers": ["FAKECO"]}]},
+                                      fetch, dt.date(2026, 12, 6), {})
+    by = {r["series"]: r for r in rows}
+    assert by["twrev:9990"]["value"] == "120000" and by["twrev:9990"]["unit"] == "twd_thousand"
+    assert float(by["twrev:9990:yoy_pct"]["value"]) == 50.0 and float(by["twrev:9990:mom_pct"]["value"]) == 20.0
+    assert by["twrev:9990"]["date"] == "2026-11-10"          # the 10th deadline came before the 17 Nov summary
+    assert "2026-10" in by["twrev:9990"]["source"] and by["twrev:9990"]["tickers"] == "FAKECO"
+    assert len(seen) == 1                                     # everything found on the listed feed
+
+
+def test_taiwan_revenue_comes_from_the_sector_pack(tmp_path):
+    import shutil
+    pod = tmp_path / "pod"
+    shutil.copytree(POD / "sectors", pod / "sectors")
+    (pod / "watchlist.csv").write_text("ticker,company,aliases,sector\nFAKECO,FakeCo,,semis_ai_infra\n")
+    calls = []
+
+    def fetch(url, headers, body=None):
+        calls.append(url)
+        return b"[]"
+    report = trackers.run(pod, fetch=fetch, today=dt.date(2026, 12, 6), env={})
+    assert any(u.startswith("https://openapi.twse.com.tw/") for u in calls)
+    assert any(line.startswith("tw_revenue") for line in report)

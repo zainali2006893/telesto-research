@@ -2,27 +2,139 @@
   "name": "semis_ai_infra",
   "title": "Semiconductors, memory, networking and AI infrastructure",
   "extends": "core",
-  "benchmarks": ["SMH", "SOXX"],
-  "kpi_terms": ["book-to-bill", "lead times", "utilization", "supply constrained", "allocation", "design win",
-                "HBM", "CoWoS", "wafer", "ASP", "bit growth", "channel inventory", "MW", "megawatt",
-                "power", "GPU", "accelerator", "inference", "training", "tokens", "RPO", "contracted",
-                "useful life", "depreciation", "sovereign", "hyperscaler", "capex"],
-  "fact_topics": ["end-market mix", "inventory (own and channel)", "supply agreements and prepayments",
-                  "capacity (wafers, MW, GPUs) live vs contracted", "customer prepayments and take-or-pay terms",
-                  "depreciation lives of servers and GPUs", "asset-backed (GPU-backed) financing", "power contracts"],
-  "metrics": [
-    {"metric": "book-to-bill", "why": "orders vs shipments; above 1 means demand ahead of supply"},
-    {"metric": "inventory days", "why": "first place a down-cycle shows"},
-    {"metric": "data center revenue", "why": "the AI-exposed slice"},
-    {"metric": "live capacity MW", "why": "neoclouds: what is earning today"},
-    {"metric": "contracted capacity MW", "why": "neoclouds: what is signed but not live"},
-    {"metric": "revenue per MW", "why": "neoclouds: pricing and utilisation in one number"},
-    {"metric": "RPO", "why": "remaining performance obligations: signed future revenue"},
-    {"metric": "capex", "why": "capacity being built; customers' capex is your revenue"},
-    {"metric": "GPU hourly price", "why": "rental price of the asset being financed"}
+  "benchmarks": [
+    "SMH",
+    "SOXX"
   ],
-  "trackers": ["openrouter_prices", "openrouter_usage", "huggingface", "gpu_prices", "jobs", "polymarket",
-               "kalshi", "private_marks", "form_d", "wikipedia", "google_trends"],
+  "kpi_terms": [
+    "book-to-bill",
+    "lead times",
+    "utilization",
+    "supply constrained",
+    "allocation",
+    "design win",
+    "HBM",
+    "CoWoS",
+    "wafer",
+    "ASP",
+    "bit growth",
+    "channel inventory",
+    "MW",
+    "megawatt",
+    "power",
+    "GPU",
+    "accelerator",
+    "inference",
+    "training",
+    "tokens",
+    "RPO",
+    "contracted",
+    "useful life",
+    "depreciation",
+    "sovereign",
+    "hyperscaler",
+    "capex"
+  ],
+  "fact_topics": [
+    "end-market mix",
+    "inventory (own and channel)",
+    "supply agreements and prepayments",
+    "capacity (wafers, MW, GPUs) live vs contracted",
+    "customer prepayments and take-or-pay terms",
+    "depreciation lives of servers and GPUs",
+    "asset-backed (GPU-backed) financing",
+    "power contracts"
+  ],
+  "metrics": [
+    {
+      "metric": "book-to-bill",
+      "why": "orders vs shipments; above 1 means demand ahead of supply"
+    },
+    {
+      "metric": "inventory days",
+      "why": "first place a down-cycle shows"
+    },
+    {
+      "metric": "data center revenue",
+      "why": "the AI-exposed slice"
+    },
+    {
+      "metric": "live capacity MW",
+      "why": "neoclouds: what is earning today"
+    },
+    {
+      "metric": "contracted capacity MW",
+      "why": "neoclouds: what is signed but not live"
+    },
+    {
+      "metric": "revenue per MW",
+      "why": "neoclouds: pricing and utilisation in one number"
+    },
+    {
+      "metric": "RPO",
+      "why": "remaining performance obligations: signed future revenue"
+    },
+    {
+      "metric": "capex",
+      "why": "capacity being built; customers' capex is your revenue"
+    },
+    {
+      "metric": "GPU hourly price",
+      "why": "rental price of the asset being financed"
+    }
+  ],
+  "trackers": [
+    "openrouter_prices",
+    "openrouter_usage",
+    "huggingface",
+    "gpu_prices",
+    "jobs",
+    "polymarket",
+    "kalshi",
+    "private_marks",
+    "form_d",
+    "wikipedia",
+    "google_trends",
+    "tw_revenue"
+  ],
   "valuation": "reverse_dcf",
-  "valuation_note": "reverse_dcf.py fits. For cyclicals (memory, equipment) also look at value on mid-cycle margins, not peak or trough. For neoclouds, check depreciation life: the margin you plug in depends on it."
+  "valuation_note": "reverse_dcf.py fits. For cyclicals (memory, equipment) also look at value on mid-cycle margins, not peak or trough. For neoclouds, check depreciation life: the margin you plug in depends on it.",
+  "tw_revenue": [
+    {
+      "code": "2330",
+      "name": "TSMC",
+      "tickers": []
+    },
+    {
+      "code": "2317",
+      "name": "Hon Hai (Foxconn)",
+      "tickers": []
+    },
+    {
+      "code": "2382",
+      "name": "Quanta",
+      "tickers": []
+    },
+    {
+      "code": "3231",
+      "name": "Wistron",
+      "tickers": []
+    },
+    {
+      "code": "6669",
+      "name": "Wiwynn",
+      "tickers": []
+    },
+    {
+      "code": "2345",
+      "name": "Accton",
+      "tickers": []
+    },
+    {
+      "code": "3711",
+      "name": "ASE Technology",
+      "tickers": []
+    }
+  ],
+  "tw_revenue_note": "Taiwan exchange codes for monthly revenue (tools/trackers.py tw_revenue). Used when trackers.json has no tw_revenue section of its own. Add tickers to link a company to names on your watchlist."
 }

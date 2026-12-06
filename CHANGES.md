@@ -2,6 +2,10 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Taiwan monthly revenue, X thread kit (2026-12-06)
+- **Taiwan monthly revenue in the daily run.** TSMC, Hon Hai, Quanta, Wistron, Wiwynn, Accton and ASE report revenue every month, weeks before US prints. The tracker pulls them from the free TWSE open data (no key) into data/trackers/: revenue in thousand NTD, year on year %, month on month % and year to date %. Each row is dated the day it became public. The list lives in the semis/AI infra sector pack, so you edit it there. Rules can use it, e.g. `tracker:twrev:2382:yoy_pct`. daily.sh runs the trackers every time now.
+- **X thread + chart** on a name page, once the variant step is done: a chart of your estimate vs what was reported, the price vs SPY/QQQ/SMH, 5 empty post slots and the numbers you can use, each tagged [SEC], [Call], [Feed] (market price) or [Est] (your estimate). The words are yours; it writes none. Licensed data stays out.
+
 ## Alpaca entries, pre-system tag, SMH, public scorecard (2026-12-06)
 - **Alpaca is the source of truth for what you hold.** For a held name with no entry in its rules sheet, Alpaca's average cost is the entry: the loser lines, the price chart and the name page use it (shown as "Entry (Alpaca average cost)"). It no longer shows up as a data gap. Your rules sheet is never written for you: when you type an entry, yours wins, and ENTRY CHECK still flags a big difference.
 - **Pre-system positions.** On Book, "Mark" tags a position you opened before the pod (late October to mid November). It shows a "pre-system" tag, step 2 asks for a retro write-up in your first read (why you bought, what would make you sell), and the Monitor stops asking for an entry date it can't have. Saved in pod_config.json as "legacy_pre_system".

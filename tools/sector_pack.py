@@ -110,6 +110,21 @@ def all_benchmarks(pod: Path = POD) -> list[str]:
     return out
 
 
+def tw_revenue_companies(pod: Path = POD) -> list[dict]:
+    """Taiwan revenue companies from the packs of every sector on the watchlist (deduplicated by code)."""
+    out, seen = [], set()
+    for s in ["core"] + sectors_in_watchlist(pod):
+        try:
+            entries = read_pack(s, pod).get("tw_revenue") or []
+        except SystemExit:
+            continue
+        for e in entries:
+            if isinstance(e, dict) and str(e.get("code", "")).strip() and str(e["code"]) not in seen:
+                seen.add(str(e["code"]))
+                out.append(e)
+    return out
+
+
 def bundle_text(merged: dict) -> str:
     """The text agents read: core briefing then the sector briefing."""
     parts = [f"Sector packs for this name: {' + '.join(merged['packs'])}.", ""]

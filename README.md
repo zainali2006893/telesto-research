@@ -409,6 +409,15 @@ mentions a licensed source. Read it before you publish.
 Options: `--sections 2,8,12` (memo parts), `--metrics "gross margin,revenue"`, `--as-of DATE`. Charts need
 matplotlib (`python3 -m pip install matplotlib`); without it you still get the tables.
 
+### X thread kit
+
+Once a name's variant step is done (agents/variant_note.md), its page has **X thread + chart** (or run
+`python3 tools/xthread.py names/CBRS`). It saves `names/CBRS/substack/x/<date>/`: a chart of your estimate
+against what the company reported, the price against SPY, QQQ and SMH, a 5-post thread with empty
+`[your words]` slots, and a list of numbers you can use, each with a tag that says what kind it is:
+`[SEC: 10-Q 2026Q3]` reported, `[Feed: Alpaca 2026-12-05]` a market price, `[Est: your estimate FY2027]` yours.
+It writes no sentences. Bloomberg and Capital IQ numbers are left out and listed in publish_check.md.
+
 ## 20. Telesto Research: the pod app and the `pod` command
 
 One command starts everything: **`./pod`** in Terminal (inside the pod folder), or double-click **`pod`** or

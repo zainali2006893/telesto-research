@@ -159,3 +159,48 @@ def test_pre_system_tag_and_retro_first_read(pod):
     assert "retro write-up" in steps[1].todo
     html = pod_app.page(pod, main_only=True)
     assert "pre-system" in html
+
+
+# ---------- patch 3: X thread kit, Taiwan monthly revenue (tracker tests live in test_trackers.py) ----------
+
+def test_xthread_waits_for_variant_step(pod):
+    import xthread
+    with pytest.raises(xthread.NotReady):
+        xthread.build(pod / "names" / "FAKECO", pod, D)
+    assert "disabled title='the X kit opens after the variant step" in pod_app.page(pod)
+
+
+def test_xthread_has_empty_slots_and_tagged_numbers(pod):
+    import xthread
+    nd = pod / "names" / "FAKECO"
+    (nd / "agents" / "variant_note.md").write_text("# FAKE variant note\n")
+    out = xthread.build(nd, pod, D)
+    text = (out / "thread.md").read_text()
+    assert text.count("[your words]") == xthread.POSTS
+    assert "[Est: your estimate FY2027]" in text and "[SEC: " in text
+    assert "Bloomberg" not in text and "buy" not in text.lower()
+    assert (out / "publish_check.md").exists()
+    assert out == nd / "substack" / "x" / D.isoformat()
+
+
+def test_xthread_app_route(pod, monkeypatch):
+    import json
+    import threading
+    import urllib.request
+    monkeypatch.setattr(pod_app, "open_path", lambda p, rel: {"ok": True})
+    (pod / "names" / "FAKECO" / "agents" / "variant_note.md").write_text("# FAKE variant note\n")
+    srv = pod_app.make_server(pod, 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        def call(t):
+            req = urllib.request.Request(base + "/api/xthread", data=json.dumps({"ticker": t}).encode(),
+                                         method="POST", headers={"X-Pod": "1"})
+            return json.loads(urllib.request.urlopen(req).read())
+        assert call("FAKECO")["ok"]
+        res = call("FAKEMART")
+        assert not res["ok"] and "variant step" in res["message"]
+        assert not call("../etc")["ok"]
+    finally:
+        srv.shutdown()
+        srv.server_close()
