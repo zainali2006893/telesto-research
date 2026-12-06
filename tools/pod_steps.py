@@ -27,11 +27,12 @@ import check_memo  # noqa: E402
 import gatekeeper  # noqa: E402
 import journal  # noqa: E402
 import monitor  # noqa: E402
+import positions  # noqa: E402
 
 TITLES = {1: "Radar", 2: "First read", 3: "Fact base", 4: "Variant and expression", 5: "Bear panel",
           6: "Memo", 7: "Check", 8: "Your decision", 9: "Monitor", 10: "Exit or promote",
           11: "Post-mortem", 12: "Worldview review"}
-WHO = {1: "A1", 2: "You", 3: "A2, A4, A9", 4: "You, then A3, A5", 5: "You, then A6, then you", 6: "You (A7 coaches)",
+WHO = {1: "A1", 2: "You", 3: "A2 (any time), then A4, A9", 4: "You, then A3, A5", 5: "You, then A6, then you", 6: "You (A7 coaches)",
        7: "Checker", 8: "You (in Alpaca, yourself)", 9: "Monitor", 10: "You", 11: "A8, then Scorer", 12: "A0, then you"}
 
 
@@ -92,20 +93,33 @@ def walk(name_dir: str | Path, pod: Path | None = None, as_of: dt.date | None = 
     if g["fact_base"][0]:
         steps.append(Step(2, "done", g["fact_base"][1]))
     else:
+        legacy = t in positions.legacy(pod)
         steps.append(Step(2, "you", g["fact_base"][1],
-                          todo=f"Read the raw filings and transcripts yourself, then write and date names/{t}/notes/first_read.md"))
+                          todo=(f"Pre-system position: write names/{t}/notes/first_read.md as a retro write-up (why you "
+                                "bought, what you knew then, what would make you sell). It gets today's date, which is "
+                                "honest about when it was written") if legacy else
+                          f"Read the raw filings and transcripts yourself, then write and date names/{t}/notes/first_read.md",
+                          files=[f"names/{t}/notes/first_read.md"]))
 
-    # 3 Fact base
-    if not g["fact_base"][0]:
-        steps.append(Step(3, "blocked", "waits for your first read"))
-    elif not has_raw(d):
-        steps.append(Step(3, "you", "raw/ is empty: the agents need filings and transcripts to cite",
-                          todo="Add raw files: drag them into the app's Add data tab (or put them in inbox/ and run ./pod file)"))
+    # 3 Fact base. A2 (facts only) may run as soon as raw/ has files, even before your first read;
+    #   A4 and A9 form views, so they wait for it.
+    if not has_raw(d):
+        steps.append(Step(3, "you" if g["fact_base"][0] else "blocked",
+                          "raw/ is empty: the agents need filings and transcripts to cite",
+                          todo="Add raw files: drop them on this name's page (or put them in inbox/ and run ./pod file)"
+                          if g["fact_base"][0] else ""))
     else:
         pending = [(a, agent_done(a, d, pod)) for a in ("A2", "A4", "A9")]
+        if not g["fact_base"][0]:
+            pending = pending[:1]
         todo = [a for a, (ok, _) in pending if not ok]
         detail = "; ".join(f"{a}: {why}" for a, (ok, why) in pending)
-        steps.append(Step(3, "done" if not todo else "ready", detail, agents=todo))
+        if not g["fact_base"][0]:
+            detail += "; A4 and A9 wait for your first read"
+            state = "ready" if todo else "blocked"
+        else:
+            state = "done" if not todo else "ready"
+        steps.append(Step(3, state, detail, agents=todo))
 
     # 4 Variant and expression
     if not g["fact_base"][0] or not (d / "agents" / "fact_base.md").exists():
@@ -185,7 +199,7 @@ def walk(name_dir: str | Path, pod: Path | None = None, as_of: dt.date | None = 
     if alerts:
         kinds = ", ".join(sorted({a.kind for a in alerts}))
         steps.append(Step(10, "you", f"alerts to look at: {kinds}",
-                          todo="Read the alerts on the Monitor tab and decide; write your decision in the call log"))
+                          todo="Read the alerts on Today or Book (Acknowledge or Snooze once decided) and decide; write your decision in the call log"))
     else:
         steps.append(Step(10, "later", "nothing to decide today (no alerts)"))
 
@@ -198,7 +212,7 @@ def walk(name_dir: str | Path, pod: Path | None = None, as_of: dt.date | None = 
         steps.append(Step(11, "done" if ok else "ready", w, agents=[] if ok else ["A8"]))
 
     # 12 Worldview review
-    steps.append(Step(12, "optional", "A0 is a conversation: open it in Terminal whenever you like "
+    steps.append(Step(12, "optional", "A0 is a conversation: open it on the Desk tab whenever you like "
                                       "(full review on the first Sunday of each month)"))
     files = {2: [f"names/{t}/notes/first_read.md", f"names/{t}/raw/"], 3: [f"names/{t}/raw/"],
              4: [f"names/{t}/estimates.csv"],

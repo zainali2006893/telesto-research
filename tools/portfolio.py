@@ -27,7 +27,7 @@ import book_risk  # noqa: E402
 import positions as pos  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
-BENCHMARKS = ("SPY", "QQQ")
+BENCHMARKS = ("SPY", "QQQ", "SMH")   # SMH: semis, so readers see return above sector beta
 e = html.escape
 
 
@@ -118,15 +118,15 @@ def growth_chart(series: dict[str, list[tuple[dt.date, float]]], w: int = 960, h
     span = max((d1 - d0).days, 1)
     x = lambda d: pad_l + (d - d0).days / span * (w - pad_l - pad_r)  # noqa: E731
     y = lambda v: pad_t + (hi - v) / (hi - lo) * (h - pad_t - pad_b)  # noqa: E731
-    parts = [f'<svg viewBox="0 0 {w} {h}" role="img" class="chart wide" aria-label="Return since {d0.isoformat()}: your book against SPY and QQQ">']
+    parts = [f'<svg viewBox="0 0 {w} {h}" role="img" class="chart wide" aria-label="Return since {d0.isoformat()}: your book against SPY, QQQ and SMH">']
     for frac in (0, 0.5, 1):
         v = lo + (hi - lo) * frac
         parts.append(f'<line x1="{pad_l}" x2="{w - pad_r}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
                      f'<text x="{pad_l - 6}" y="{y(v) + 4:.1f}" class="axis" text-anchor="end">{v:+.0f}%</text>')
     parts.append(f'<line x1="{pad_l}" x2="{w - pad_r}" y1="{y(0):.1f}" y2="{y(0):.1f}" class="ref-entry"/>')
-    cls = {"Your book": "series", "SPY": "series bench1", "QQQ": "series bench2"}
+    cls = {"Your book": "series", "SPY": "series bench1", "QQQ": "series bench2", "SMH": "series bench3"}
     placed = []
-    for name in ("SPY", "QQQ", "Your book"):   # yours drawn last, on top
+    for name in ("SPY", "QQQ", "SMH", "Your book"):   # yours drawn last, on top
         s = series.get(name)
         if not s:
             continue
@@ -182,7 +182,8 @@ def risk_html(pod: Path, as_of: dt.date) -> str:
     return "".join(out)
 
 
-def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None) -> str:
+def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool = False) -> str:
+    """app=True (the local app only) adds the pre-system toggle and the scorecard button; the static page has none."""
     s = summary(pod, as_of)
     if not s["rows"] and not s["equity"]:
         return ("<p class='muted'>Nothing from Alpaca yet. Link it once with <code>./pod setup alpaca</code>, then "
@@ -208,7 +209,7 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None) -> str:
         start, end = s["growth"][0][0], s["growth"][-1][0]
         series = {"Your book": s["growth"], **{b: bench(pod, b, start, end) for b in BENCHMARKS}}
         out.append("<h2>How the book is doing</h2><div class='card'>" + growth_chart(series) +
-                   "<p class='small muted'>Return since the account opened, against SPY and QQQ over the same days. "
+                   "<p class='small muted'>Return since the account opened, against SPY, QQQ and SMH (semis) over the same days. "
                    "Money you add or take out doesn't count as return.</p></div>")
     else:
         out.append("<p class='small muted'>The performance chart appears after the next Alpaca refresh "
@@ -219,18 +220,27 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None) -> str:
         status = {r["ticker"]: r.get("status") or "" for r in (sheet_rows or [])}
         out.append("<h2>Positions</h2><div class='scroll'><table><thead><tr><th>Ticker</th><th>Side</th><th>Qty</th>"
                    "<th>Avg cost</th><th>Last</th><th>Value</th><th>% of book</th><th>P/L</th><th>P/L %</th>"
-                   "<th>Review at</th><th>Exit at</th><th>Sheet</th></tr></thead><tbody>")
+                   "<th>Review at</th><th>Exit at</th><th>Sheet</th>" + ("<th>Pre-system?</th>" if app else "")
+                   + "</tr></thead><tbody>")
+        old_book = pos.legacy(pod)
         for r in s["rows"]:
             ln = lines.get(r["ticker"], {})
-            out.append(f"<tr><td><a href='#name-{e(r['ticker'])}'><b>{e(r['ticker'])}</b></a></td><td>{e(r['side'])}</td>"
+            t = r["ticker"]
+            tag = " <span class='pill warn'>pre-system</span>" if t in old_book else ""
+            toggle = (f"<td><button class='run ghost' onclick=\"setLegacy('{e(t)}',{'false' if t in old_book else 'true'})\">"
+                      f"{'Unmark' if t in old_book else 'Mark'}</button></td>") if app else ""
+            out.append(f"<tr><td><a href='#name-{e(t)}'><b>{e(t)}</b></a>{tag}</td><td>{e(r['side'])}</td>"
                        f"<td class='mono'>{f2(r['qty'])}</td><td class='mono'>{f2(r['avg'])}</td><td class='mono'>{f2(r['last'])}</td>"
                        f"<td class='mono'>{money(r['value'])}</td><td class='mono'>{f2(r['pct'])}</td>"
                        f"<td class='mono {tone(r['pl'])}'>{money(r['pl'], True)}</td>"
                        f"<td class='mono {tone(r['pl_pct'])}'>{(format(r['pl_pct'], '+.1f') + '%') if r['pl_pct'] is not None else '-'}</td>"
                        f"<td class='mono warn'>{f2(ln.get('review_price'))}</td><td class='mono crit'>{f2(ln.get('exit_price'))}</td>"
-                       f"<td>{e(status.get(r['ticker']) or 'none')}</td></tr>")
+                       f"<td>{e(status.get(r['ticker']) or 'none')}</td>{toggle}</tr>")
         out.append("</tbody></table></div><p class='small muted'>Review and exit prices are your loser lines from entry "
-                   "(the sheet's entry, or Alpaca's average cost until you write one).</p>")
+                   "(the sheet's entry, or Alpaca's average cost until you write one: Alpaca is the source of truth for "
+                   "what you hold, and your sheet is never written for you)."
+                   + (" Pre-system marks positions opened before the pod: their first read becomes a retro write-up."
+                      if app else "") + "</p>")
     if findings:
         out.append("<ul class='small'>" + "".join(f"<li><b>{e(t)}</b> {e(k)}: {e(m)}</li>" for t, k, m in findings) + "</ul>")
     out.append(risk_html(pod, as_of))

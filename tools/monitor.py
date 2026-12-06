@@ -270,6 +270,7 @@ def run(pod: Path, as_of: dt.date, warn_days: int = 14) -> tuple[list[Alert], li
     alerts, gaps, checked = [], [], 0
     tracker_values = trackers.latest_values(pod, as_of)
     pos_day, held = pos.load_latest(pod, as_of)   # read-only Alpaca import, if you have run it
+    old_book = pos.legacy(pod)
     for sheet_path in sorted((pod / "names").glob("*/rules_sheet.md")):
         sheet = rs.parse(sheet_path)
         if sheet.get("status").lower() not in CHECKED or not sheet.started:
@@ -279,15 +280,17 @@ def run(pod: Path, as_of: dt.date, warn_days: int = 14) -> tuple[list[Alert], li
         p = held.get(sheet.ticker.upper())
         if p and sheet.get("status").lower() in ("long", "short"):
             if not sheet.number("entry price") and pos._f(p.get("avg_entry_price")):
+                # Alpaca is the source of truth for what you hold: its average cost is the entry until you
+                # write one. Your rules sheet is never written to (your words only), and this is not a gap.
                 sheet.status["entry price"] = p["avg_entry_price"]
-                gaps.append(f"{sheet.ticker}: no Entry price in the rules sheet, so the loser lines use Alpaca's "
-                            f"average cost {p['avg_entry_price']} (imported {pos_day.isoformat()}); write the entry into the sheet")
             last = pos._f(p.get("current_price"))
             if last and (not prices or prices[-1][0] < pos_day):
                 prices = prices + [(pos_day, last)]
         metrics = {**tracker_values, **load_metrics(sheet_path.parent / "metrics.csv", as_of)}
         a, g = check_sheet(sheet, prices, metrics, as_of, warn_days)
         alerts += a
+        if sheet.ticker.upper() in old_book:   # opened before the pod: no entry date to give
+            g = [x for x in g if "Entry date" not in x]
         gaps += g
     # Safety net: a position you hold whose sheet isn't Long/Short yet still gets the house loser lines,
     # measured from Alpaca's average cost, so real money is never unwatched while the sheet is being written.

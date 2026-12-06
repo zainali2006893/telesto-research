@@ -79,7 +79,7 @@ def get_json(path: str, params: dict, keys: dict, get: Getter = http_get) -> dic
 
 def symbols(pod: Path, as_of: dt.date) -> list[str]:
     cfg = collector.load_config(pod)
-    out = set(cfg.get("benchmarks") or ["SPY", "QQQ"])
+    out = set(cfg.get("benchmarks") or []) | {"SPY", "QQQ", "SMH"}   # the return chart compares against all three
     if (pod / "watchlist.csv").exists():
         out |= set(filer.load_watchlist(pod / "watchlist.csv"))
     if (pod / "sectors" / "core" / "pack.json").exists():

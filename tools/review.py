@@ -81,7 +81,7 @@ def changes_since(name_dir: str | Path, pod: Path, since: dt.datetime, limit: in
     d = Path(name_dir)
     t = d.name
     cut = since.timestamp()
-    out = []
+    out, raw_new = [], []
     for p in sorted(d.rglob("*"), key=lambda x: x.stat().st_mtime if x.exists() else 0, reverse=True):
         if not p.is_file() or set(p.relative_to(d).parts) & SKIP or p.name.startswith(".") or p.name == "raw_manifest.json":
             continue
@@ -89,7 +89,7 @@ def changes_since(name_dir: str | Path, pod: Path, since: dt.datetime, limit: in
             continue
         rel = p.relative_to(d).as_posix()
         if rel.startswith("raw/"):
-            out.append(f"new raw file: {p.name}")
+            raw_new.append(p.name)
         elif rel.startswith("agents/"):
             out.append(f"agent output updated: {p.name}")
         elif rel.startswith("check_reports/"):
@@ -106,6 +106,8 @@ def changes_since(name_dir: str | Path, pod: Path, since: dt.datetime, limit: in
             out.append(f"metrics.csv: {n} new number(s)" if n else "metrics.csv edited")
         else:
             out.append(f"{rel} saved")
+    if raw_new:
+        out.insert(0, f"new raw files: {raw_summary(raw_new)}")
     px = book_risk.load_prices(pod, t.upper(), dt.date.today())
     if px:
         days = sorted(px)
@@ -114,6 +116,38 @@ def changes_since(name_dir: str | Path, pod: Path, since: dt.datetime, limit: in
             move = (px[days[-1]] / px[before[-1]] - 1) * 100
             out.append(f"price {move:+.1f}% since {before[-1].isoformat()} (last close {days[-1].isoformat()})")
     return out[:limit]
+
+
+def raw_kind(filename: str) -> str:
+    """'CBRS_SEC_8K_2026-09-30__x.htm' -> 'SEC 8K'; 'CBRS_TRANSCRIPT_2026Q3__x.pdf' -> 'TRANSCRIPT'."""
+    head = filename.split("__", 1)[0]
+    parts = head.split("_")
+    if len(parts) >= 3:
+        src, typ = parts[1], parts[2]
+        if src == "SEC":
+            return f"Form {typ}" if typ.isdigit() else f"{src} {typ}"
+        return src if not typ or typ[:1].isdigit() or typ.startswith("FY") else f"{src} {typ}"
+    return parts[1] if len(parts) == 2 else "other"
+
+
+def raw_summary(filenames: list[str]) -> str:
+    """'3x SEC 8K, 2x SEC EX99, 1x TRANSCRIPT': one short line instead of a list of long file names."""
+    counts: dict[str, int] = {}
+    for f in filenames:
+        k = raw_kind(f)
+        counts[k] = counts.get(k, 0) + 1
+    return ", ".join(f"{n}\u00d7 {k}" for k, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
+def new_raw_files(name_dir: str | Path, since: dt.datetime) -> list[str]:
+    """Raw file names added after `since`, newest first (the expandable detail under the summary)."""
+    d = Path(name_dir) / "raw"
+    if not d.exists():
+        return []
+    cut = since.timestamp()
+    files = [p for p in d.rglob("*") if p.is_file() and not p.name.startswith(".")
+             and p.name not in ("README.md", "raw_manifest.json") and p.stat().st_mtime > cut]
+    return [p.name for p in sorted(files, key=lambda x: x.stat().st_mtime, reverse=True)]
 
 
 # ---------- "last looked" state (the app's own memory, not your files) ----------

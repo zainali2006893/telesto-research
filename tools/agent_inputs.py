@@ -69,7 +69,7 @@ SPECS: dict[str, Spec] = {
                 "names/*/rules_sheet.md", "names/*/agents/links.md"],
                ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv"],
                "desk/radar/YYYY-MM-DD.md", desk=True),
-    "A2": Spec("Fact builder", "fact_base", ["raw/**/*", "packet/risk_factor_diff.md"], [],
+    "A2": Spec("Fact builder", "facts", ["raw/**/*", "packet/risk_factor_diff.md"], [],
                ["notes/ (your first read)", "thesis.md", "estimates.csv", "memo.md", "other agents' notes"],
                "agents/fact_base.md"),
     "A3": Spec("Variant analyst", "variant",
@@ -199,6 +199,8 @@ def allowed(agent: str, name_dir: Path | None, pod: Path) -> tuple[bool, str]:
     if name_dir is None or not name_dir.exists():
         return False, "give the name folder, e.g. names/CBRS"
     res = gatekeeper.evaluate(name_dir)
+    if spec.step == "facts":   # facts only (A2): may run before your first read
+        return res["facts"]
     if not res["fact_base"][0]:
         return False, res["fact_base"][1]
     if agent == "A8":

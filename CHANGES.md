@@ -2,6 +2,21 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Alpaca entries, pre-system tag, SMH, public scorecard (2026-12-06)
+- **Alpaca is the source of truth for what you hold.** For a held name with no entry in its rules sheet, Alpaca's average cost is the entry: the loser lines, the price chart and the name page use it (shown as "Entry (Alpaca average cost)"). It no longer shows up as a data gap. Your rules sheet is never written for you: when you type an entry, yours wins, and ENTRY CHECK still flags a big difference.
+- **Pre-system positions.** On Book, "Mark" tags a position you opened before the pod (late October to mid November). It shows a "pre-system" tag, step 2 asks for a retro write-up in your first read (why you bought, what would make you sell), and the Monitor stops asking for an entry date it can't have. Saved in pod_config.json as "legacy_pre_system".
+- **SMH on the return chart**, next to SPY and QQQ, so you can see return above semis beta. The Alpaca refresh now always pulls SMH.
+- **Export public scorecard** (Book, or `python3 tools/scorecard.py`): one page with your return vs SPY, QQQ and SMH, open positions as % of book with P/L %, and your calls with hit rate and Brier. No dollar amounts, share counts or costs: it refuses to build if one slips in. Saved in data/scorecard/ (plus a PNG for X if matplotlib is installed). Read it before you post it.
+
+## A simpler app: 5 tabs, agent badges, quieter alerts (2026-12-06)
+- **11 tabs became 5.** Today (what needs you), Names (the board and one page per name), Book (Portfolio, Monitor alerts, calls and Brier), Desk (worldview, radar, A0, X accounts, weekly review) and Workshop (agent runs, Add data, skill evals). Old links like #positions or #monitor land on the right tab.
+- **The agent grid is gone.** Each name's card on Names shows a badge per agent: Locked (hover to see why), Ready, Queued, Running, Done or Fix (output failed its check). Click a Ready badge to run it, use "Run N ready" on a card, or "Run all ready across the desk" at the top.
+- **The fact builder (A2) can run before your first read.** It's facts only, with a quote and source for each, and it never sees your notes, so the numbers are waiting when you sit down to read. Everything that forms a view (A3, A4, A5, A6, A7, A9) stays locked until your dated first read. House rule 1 now says this.
+- **Acknowledge or snooze an alert.** Each alert on Today and Book has Acknowledge (hidden while it keeps firing; it comes back if it stops and fires again) and Snooze 7d. "Undo" brings it back. This only changes what you see: the Monitor still checks every rule and logs every alert.
+- **New filings are one short line.** "New since you last looked" says "new raw files: 3x SEC 8K, 2x Form 4, 1x TRANSCRIPT", and the file names are folded underneath.
+- **Each name page is one place:** your files, what's new, agent badges, the 12 steps (folded), the bear panel, a drop zone for that name's files, and your decision journal.
+- Data gaps on Book are folded into one line until you open them.
+
 ## Write and talk inside the app (2026-12-06)
 - **Write your files in the app.** Pencil buttons (✎) on Today and each name page open your first read, thesis, memo, rules sheet, estimates and notes in a side panel. Type, then Save or Cmd+S. The app saves exactly what you typed, nothing else. "Open in my editor" is still there.
 - **First reads date themselves.** The `Date started: YYYY-MM-DD` line becomes today's date the first time you save real words. After that it never changes, so the date still proves you read first. The panel tells you how many more words the Gatekeeper wants before agents can start.

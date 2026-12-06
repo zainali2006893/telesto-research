@@ -110,3 +110,52 @@ def test_today_alerts_have_acknowledge_and_snooze(pod, monkeypatch):
     pod_app.alert_action(pod, "ack", "FAKECO", "EXIT LINE")
     today = pod_app.page(pod, main_only=True).split('id="today"')[1].split("<section")[0]
     assert "alertAct('ack','FAKECO','EXIT LINE')" not in today and "1 acknowledged or snoozed" in today
+
+
+# ---------- patch 2: Alpaca entry, pre-system tag, SMH, public scorecard ----------
+
+def _fake_book(pod):
+    import json
+    d = pod / "data" / "positions"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "2026-12-05.csv").write_text("date,ticker,side,qty,avg_entry_price,current_price,market_value,unrealized_pl_pct,pct_of_book,account\n"
+                                      "2026-12-05,FAKECO,long,123,40,44,5412,10,7.5,paper\n")
+    (d / "account.json").write_text(json.dumps({"date": "2026-12-05", "account": "paper", "equity": 72160.55,
+                                                "last_equity": 71000, "cash": 66748.55}))
+    (d / "history.csv").write_text("date,equity,profit_loss\n2026-12-01,70000,0\n2026-12-02,70700,700\n"
+                                   "2026-12-03,71000,300\n2026-12-04,72160.55,1160.55\n")
+    for t, closes in (("SPY", [100, 101, 102, 103]), ("QQQ", [200, 198, 202, 204]), ("SMH", [50, 51, 49, 52])):
+        (pod / "data" / "prices").mkdir(parents=True, exist_ok=True)
+        (pod / "data" / "prices" / f"{t}.csv").write_text(
+            "date,close\n" + "".join(f"2026-12-0{i + 1},{c}\n" for i, c in enumerate(closes)))
+
+
+def test_scorecard_has_no_dollar_amounts(pod):
+    import scorecard
+    _fake_book(pod)
+    page, _ = scorecard.save(pod, D)
+    text = page.read_text()
+    assert "SMH" in text and "FAKECO" in text and "7.5%" in text
+    for secret in ("72,160", "72160", "66,748", "5,412", "5412", "$", ">123<", "40.00", "44.00"):
+        assert secret not in re.sub(r"<style>.*?</style>", "", text, flags=re.S), secret
+
+
+def test_return_chart_includes_smh(pod):
+    import portfolio
+    _fake_book(pod)
+    html = portfolio.render(pod, D)
+    assert "SMH" in html and "series bench3" in html
+    assert "setLegacy" not in html          # the static page never gets buttons
+    assert "setLegacy('FAKECO',true)" in portfolio.render(pod, D, app=True)
+
+
+def test_pre_system_tag_and_retro_first_read(pod):
+    import positions
+    import pod_steps
+    _fake_book(pod)
+    positions.set_legacy(pod, "FAKEMART", True)
+    (pod / "names" / "FAKEMART" / "notes" / "first_read.md").write_text("# first read\nDate started: YYYY-MM-DD\n")
+    steps = pod_steps.walk(pod / "names" / "FAKEMART", pod)
+    assert "retro write-up" in steps[1].todo
+    html = pod_app.page(pod, main_only=True)
+    assert "pre-system" in html

@@ -5,7 +5,9 @@ house rules in order:
 
     step          allowed when
     first_read    always (this is where every idea starts)
-    fact_base     notes/first_read.md is dated and filled in          (A2, A4, A9 may start)
+    facts         raw/ holds at least one file                          (A2 fact builder may start:
+                  facts only, no opinions, so it can run before your first read)
+    fact_base     notes/first_read.md is dated and filled in          (A4, A9 may start)
     variant       fact base exists AND your estimates.csv has numbers   (A3 may start)
     bear_panel    thesis.md is filled in                                (A6 may start)
     memo          every bear panel point has your rebuttal under it     (A7 coaching may start)
@@ -33,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_memo  # noqa: E402
 import rules_sheet as rs  # noqa: E402
 
-STEPS = ["first_read", "fact_base", "variant", "bear_panel", "memo", "check", "log_call"]
+STEPS = ["first_read", "facts", "fact_base", "variant", "bear_panel", "memo", "check", "log_call"]
 MIN_WORDS = 20
 
 
@@ -111,6 +113,11 @@ def evaluate(name_dir: str | Path, min_words: int = MIN_WORDS) -> dict[str, tupl
     d = Path(name_dir)
     res: dict[str, tuple[bool, str]] = {"first_read": (True, "always allowed")}
 
+    raw = [p for p in (d / "raw").rglob("*") if p.is_file() and not p.name.startswith(".")
+           and p.name not in ("README.md", "raw_manifest.json")] if (d / "raw").exists() else []
+    res["facts"] = ((True, f"{len(raw)} raw file(s): facts only, so this may run before your first read") if raw
+                    else (False, "raw/ is empty: add filings or transcripts first"))
+
     frd = first_read_date(d)
     fr_words = own_words(d / "notes" / "first_read.md")
     if frd and fr_words >= min_words:
@@ -172,6 +179,7 @@ def evaluate(name_dir: str | Path, min_words: int = MIN_WORDS) -> dict[str, tupl
     # House rule check across steps: agent work before your first read.
     agent_dir = d / "agents"
     agent_files = [p for p in agent_dir.glob("*") if p.name != "README.md"] if agent_dir.exists() else []
+    agent_files = [p for p in agent_files if p.name != "fact_base.md" and p.is_file()]  # facts may come first
     if agent_files and not res["fact_base"][0]:
         res["first_read"] = (True, "WARNING: agent files exist but your first read is missing")
     return res

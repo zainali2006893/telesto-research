@@ -109,7 +109,18 @@ def test_monitor_uses_positions(tmp_path):
     assert ("FAKEB", "NO RULES SHEET") in kinds
     # entry falls back to Alpaca's 41.00: 33.10 is a 19.3% drawdown -> REVIEW, not yet the 20% exit line
     assert ("FAKECO", "REVIEW") in kinds and ("FAKECO", "EXIT LINE") not in kinds
-    assert any("average cost 41.00" in g for g in gaps)
+    assert not any("FAKECO" in g and "Entry price" in g for g in gaps)   # Alpaca's cost is the entry: not a gap
+
+
+def test_legacy_list_is_kept_in_pod_config(tmp_path):
+    (tmp_path / "pod_config.json").write_text('{"held_exception": true, "sec_contact": "FAKE"}')
+    assert positions.set_legacy(tmp_path, "fakeco", True) == {"FAKECO"}
+    positions.set_legacy(tmp_path, "FAKEB", True)
+    positions.set_legacy(tmp_path, "FAKECO", False)
+    assert positions.legacy(tmp_path) == {"FAKEB"}
+    import json
+    cfg = json.loads((tmp_path / "pod_config.json").read_text())
+    assert cfg["sec_contact"] == "FAKE" and cfg["held_exception"] is True
 
 
 def test_monitor_unchanged_without_positions(tmp_path):

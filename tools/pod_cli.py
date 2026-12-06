@@ -59,6 +59,10 @@ def run_name(ticker: str, pod: Path = POD, yes: bool = False, out=print, max_age
         out(f"\n== {t}: the 12 steps ==")
         show(steps, out)
         cur = next((s for s in steps if s.num <= 8 and s.state != "done"), None)
+        # Facts-only work (A2) may run while an earlier step waits on you: run what is ready first.
+        ready = next((s for s in steps if s.num <= 8 and s.state == "ready" and s.agents), None)
+        if cur is not None and cur.state in ("you", "blocked") and ready is not None:
+            cur = ready
         if cur is None:
             out("\nSteps 1 to 8 are done. From here the Monitor watches your rules every day (bash daily.sh),")
             out("step 10 waits for an alert, step 11 for the call to close, and step 12 is your A0 conversation.")
