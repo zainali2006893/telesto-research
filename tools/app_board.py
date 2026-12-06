@@ -20,6 +20,17 @@ import dashboard  # noqa: E402
 import pod_steps  # noqa: E402
 
 e = html.escape
+# What each agent does, in one plain line (badge hover text and the "What each agent does" box).
+ROLES = {"A0": "Sparring partner: argues the other side of your worldview so you find its weak spots.",
+         "A1": "Weekly radar: up to 5 new ideas, who loses to the winners (shorts), and hedges for shared risks.",
+         "A2": "Fact builder: pulls every number from the filings with its exact quote and source. Facts only, no views.",
+         "A3": "Variant analyst: sets your estimates beside the Street's and shows what would have to be true for yours.",
+         "A4": "Credibility analyst: did management do what it said? Guidance hits, dodged questions, use of cash.",
+         "A5": "Expression analyst: compares ways to express the idea (stock, pair, options). Never sizes or times a trade.",
+         "A6": "Bear panel: five outside critics make the strongest case against your thesis; you answer each.",
+         "A7": "Writing coach: asks you questions before your memo and grades it after. Never writes it for you.",
+         "A8": "Post-mortem: after a call closes, what went right or wrong, and the one main cause.",
+         "A9": "Link hunter: outside data (credit, hiring, web traffic, prediction markets) that could move the story early."}
 NAME_AGENTS = ["A2", "A4", "A9", "A3", "A5", "A6"]   # in the order they usually run; A8 joins when a call closes
 WORD = {"locked": "Locked", "ready": "Ready", "queued": "Queued", "running": "Running", "done": "Done", "redo": "Fix"}
 
@@ -88,7 +99,7 @@ def badges(n: dict, pod: Path, run: set, wait: set, have: bool, names: bool = Tr
         st, why = agent_state(a, t, pod, run, wait)
         label = f"{a} {agent_inputs.SPECS[a].name}" if names else a
         text = f"{e(label)} · {WORD[st]}"
-        tip = e(f"{a} {agent_inputs.SPECS[a].name}: {why}")
+        tip = e(f"{ROLES.get(a, agent_inputs.SPECS[a].name)} Now: {why}")
         if st in ("ready", "redo"):
             ready += 1
             dis = "" if have else " disabled"
@@ -107,7 +118,7 @@ def progress(steps) -> tuple[int, str]:
     cur = next((s for s in steps if s.num <= 8 and s.state != "done"), None)
     if cur is None:
         return done, "steps 1-8 done; the Monitor watches it"
-    who = "you" if cur.state == "you" else "agents" if cur.state == "ready" else "waiting"
+    who = "your turn" if cur.state == "you" else "agents can run" if cur.state == "ready" else "waiting"
     return done, f"Step {cur.num} {cur.title}: {who}"
 
 
@@ -121,7 +132,7 @@ def card(n: dict, steps, pod: Path, run: set, wait: set, have: bool) -> tuple[st
     al = (f"<div class='small {dashboard.ALERT_TONE.get(alerts[0].kind, 'info')}'>{len(alerts)} alert(s): "
           f"{e(alerts[0].kind)}</div>") if alerts else ""
     return (f"<div class='pcard'><div class='top'><a href='#name-{e(t)}'>{e(t)}</a>"
-            f"<span class='small muted'>{done} of 8</span></div>"
+            f"<span class='small muted'>{done} of 8 steps</span></div>"
             f"<div class='prog'><i style='width:{done / 8 * 100:.0f}%'></i></div>"
             f"<div class='next'>{e(nxt)}</div>{row}{al}{btn}</div>"), ready
 

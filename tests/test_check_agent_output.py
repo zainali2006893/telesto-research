@@ -61,7 +61,7 @@ def test_trade_talk_fails_any_agent(tmp_path):
     f.write_text("# FAKE\nFits best: directional. You should buy at the open and size the position at 5%.\n")
     probs = cao.check("A5", f)
     assert sum("trade instruction" in p for p in probs) >= 2
-    f.write_text("# FAKE\nFits best: directional, because the variant is company specific.\n")
+    f.write_text("# FAKE\nFits best: directional, because the variant is company specific.\nReasoning:\n1. FAKE step one.\n2. FAKE step two.\n3. FAKE step three.\n")
     assert cao.check("A5", f) == []
 
 
@@ -85,7 +85,7 @@ def test_macro_tags_checked_against_data(tmp_path):
     d = name(tmp_path)
     f = d / "agents" / "links.md"
     base = ("## Link 1: rates -> FAKECO\nMechanism: FAKE\nEvidence: the 10-year yield was {v} [macro: DGS10 2026-12-01].\n"
-            "Direction: bad for the FAKECO long\nStrength: weak\nSeries to track: DGS10\nStatus: hypothesis\n{t}")
+            "Direction: bad for the FAKECO long\nStrength: weak\nSeries to track: DGS10\nStatus: hypothesis\nReasoning:\n1. FAKE step one.\n2. FAKE step two.\n3. FAKE step three.\n{t}")
     f.write_text(base.format(v="4.25", t="Test: FAKE test\n"))
     assert cao.check("A9", f, pod=pod) == []
     f.write_text(base.format(v="4.30", t="Test: FAKE test\n"))
@@ -97,7 +97,7 @@ def test_macro_tags_checked_against_data(tmp_path):
 def test_radar_and_post_mortem(tmp_path):
     f = tmp_path / "radar.md"
     card = ("## Card {n}\nTicker: FAKE{n}\nDirection: short\nIdea: FAKE\nTrigger: FAKE\n"
-            "Worldview belief: Belief 1\nNext catalyst: 2027-01-05\nLoser check: FAKEWIN gains share\n")
+            "Worldview belief: Belief 1\nNext catalyst: 2027-01-05\nLoser check: FAKEWIN gains share\nReasoning:\n1. FAKE step one.\n2. FAKE step two.\n3. FAKE step three.\n")
     hunt = ("## Loser hunt\n- Theme: FAKE inference speed\n  Winners: FAKEWIN\n  Losers: FAKELOSE\n"
             "  Short candidates: FAKELOSE\n")
     f.write_text("".join(card.format(n=i) for i in range(1, 7)) + hunt + "## Hedge note\nFAKE\n")
@@ -115,7 +115,7 @@ def test_radar_and_post_mortem(tmp_path):
     pm = d / "agents" / "post_mortem.md"
     pm.write_text("# FAKE\nCause: wrong timing and bad luck\n")
     assert any("exactly one" in p for p in cao.check("A8", pm))
-    pm.write_text("# FAKE\nCause: wrong timing\n")
+    pm.write_text("# FAKE\nCause: wrong timing\nReasoning:\n1. FAKE step one.\n2. FAKE step two.\n3. FAKE step three.\n")
     assert cao.check("A8", pm) == []
 
 
@@ -132,7 +132,7 @@ def test_tracker_and_mark_tags_checked_against_data(tmp_path):
     f = d / "agents" / "links.md"
     base = ("## Link 1: IPO odds -> FAKECO\nMechanism: FAKE\nEvidence: the market gives {p} [tracker: pm:fake-ipo 2026-12-04]; "
             "FakeLab last marked at ${m}bn [mark: FakeLab 2026-11-01].\n"
-            "Direction: bad for the FAKECO long\nStrength: weak\nSeries to track: pm:fake-ipo\nStatus: hypothesis\nTest: FAKE\n")
+            "Direction: bad for the FAKECO long\nStrength: weak\nSeries to track: pm:fake-ipo\nStatus: hypothesis\nTest: FAKE\nReasoning:\n1. FAKE step one.\n2. FAKE step two.\n3. FAKE step three.\n")
     f.write_text(base.format(p="62%", m="200"))
     assert cao.check("A9", f, pod=pod) == []
     f.write_text(base.format(p="70%", m="200"))
@@ -141,3 +141,17 @@ def test_tracker_and_mark_tags_checked_against_data(tmp_path):
     assert any("FakeLab mark" in p for p in cao.check("A9", f, pod=pod))
     f.write_text(base.format(p="62%", m="200").replace("2026-12-04]", "2026-12-05]"))
     assert any("no value on 2026-12-05" in p for p in cao.check("A9", f, pod=pod))
+
+
+def test_judgement_agents_must_show_their_reasoning(tmp_path):
+    d = name(tmp_path)
+    f = d / "agents" / "variant_note.md"
+    f.write_text("# FAKE\nThe gap is in capacity timing [skip].\n")
+    assert any("no 'Reasoning:' block" in p for p in cao.check("A3", f))
+    f.write_text("# FAKE\nThe gap is in capacity timing [skip].\nReasoning:\n1. FAKE one.\n2. FAKE two.\n")
+    assert any("at least 3" in p for p in cao.check("A3", f))
+    f.write_text("# FAKE\nThe gap is in capacity timing [skip].\n**Reasoning:**\n1. FAKE one,\n   which wraps.\n"
+                 "2. FAKE two.\n3. FAKE three.\n")
+    assert cao.check("A3", f) == []
+    fb = d / "agents" / "fact_base.md"   # facts only: no reasoning block required
+    assert not any("Reasoning" in p for p in cao.check("A2", fb if fb.exists() else f))

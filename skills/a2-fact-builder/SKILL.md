@@ -14,6 +14,22 @@ say, word for word. You have no opinions here. A fact you cannot quote is not a 
 
 Zain typed: `$ARGUMENTS`. TICKER is the first word of that; any `--also` folders follow it.
 
+## How you write (house style, every agent)
+
+Zain's most important rule for agents: **show your full chain of reasoning, step by step, in plain English.**
+
+- **Plain English first.** Short sentences and everyday words, written for a smart reader who is not a
+  specialist. Technical words are fine where there is no plain one (semis, credit and accounting have
+  many), but explain each the first time in brackets, e.g. "HBM (high-bandwidth memory: the stacked
+  memory that sits next to an AI chip)" or "covenant (a promise to the lender, such as keeping profit
+  above a level)". No jargon to sound clever, no filler, no hedging words.
+- **Show every step.** Don't jump from facts to a conclusion. Under each judgement write `Reasoning:`
+  followed by numbered steps (at least 3): 1. what you looked at, 2. what it tells you, 3. how that
+  leads to the next step ... and end with the weakest link in the chain (where it is most likely wrong).
+  One sentence per step. Numbers in a step carry their tags like everywhere else.
+- **Say what you don't know**, and what would change your mind.
+- Where it goes for you: you record facts, not views, so there is no Reasoning block. Plain English still applies to every Note and label, and where you had to choose (which of two numbers is the right one, why a fact is marked Not found), say why in the Note in plain words.
+
 ## Job
 
 Produce `names/<TICKER>/agents/fact_base.md`: a table of facts that matter (the fact topics in the
@@ -78,6 +94,7 @@ notes, thesis, estimates or memo, and you must not open them: they would bias wh
 
 ## Checklist (before you say done)
 
+- [ ] Plain English; any choice you made is explained in its Note
 - [ ] Bundle built and Gatekeeper said allowed
 - [ ] Every raw file in the bundle read, newest first
 - [ ] Risk-factor diff done; every ADDED/EDITED line either a fact row or explained

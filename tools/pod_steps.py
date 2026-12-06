@@ -8,8 +8,9 @@ Each step is one of:
     later     only happens when something else does (a call closes, an alert fires)
     optional  a conversation you can open whenever you like (A0, A7)
 
-The steps follow the spec: 1 Radar, 2 First read, 3 Fact base, 4 Variant and expression, 5 Bear panel,
-6 Memo, 7 Check, 8 Your decision, 9 Monitor, 10 Exit or promote, 11 Post-mortem, 12 Worldview review.
+The steps follow the spec: 1 On the radar, 2 Your first read, 3 Fact base, 4 Your numbers vs the Street,
+5 Thesis and bear panel, 6 Memo, 7 Fact check, 8 Your decision, 9 Daily monitoring, 10 Act on alerts,
+11 Post-mortem, 12 Worldview review.
 Step 8 is always yours: you act in Alpaca yourself; the pod only records the call in the call log.
 """
 from __future__ import annotations
@@ -29,11 +30,26 @@ import journal  # noqa: E402
 import monitor  # noqa: E402
 import positions  # noqa: E402
 
-TITLES = {1: "Radar", 2: "First read", 3: "Fact base", 4: "Variant and expression", 5: "Bear panel",
-          6: "Memo", 7: "Check", 8: "Your decision", 9: "Monitor", 10: "Exit or promote",
-          11: "Post-mortem", 12: "Worldview review"}
-WHO = {1: "A1", 2: "You", 3: "A2 (any time), then A4, A9", 4: "You, then A3, A5", 5: "You, then A6, then you", 6: "You (A7 coaches)",
-       7: "Checker", 8: "You (in Alpaca, yourself)", 9: "Monitor", 10: "You", 11: "A8, then Scorer", 12: "A0, then you"}
+TITLES = {1: "On the radar", 2: "Your first read", 3: "Fact base", 4: "Your numbers vs the Street",
+          5: "Thesis and bear panel", 6: "Memo", 7: "Fact check", 8: "Your decision", 9: "Daily monitoring",
+          10: "Act on alerts", 11: "Post-mortem", 12: "Worldview review"}
+WHO = {1: "A1", 2: "You", 3: "A2 (any time), then A4, A9", 4: "You, then A3, A5", 5: "You, then A6, then you",
+       6: "You (A7 coaches)", 7: "The pod (automatic)", 8: "You (in Alpaca, yourself)", 9: "The pod (automatic)",
+       10: "You", 11: "A8, then the pod scores it", 12: "A0, then you"}
+# What each step is for, in one plain sentence (shown in the app next to the step).
+WHY = {1: "The idea gets onto your list, from the weekly radar or from you.",
+       2: "You read the filings yourself and write what you think, before any agent gives a view.",
+       3: "Agents pull every number from the filings with its exact quote, check management's track record, "
+          "and look for outside data that could move the story.",
+       4: "You write your own estimates; agents set them beside the Street's and compare ways to express the idea.",
+       5: "You write the thesis; five critics attack it; you answer every point.",
+       6: "You write the full memo. The coach can ask you questions first, but never writes it.",
+       7: "The pod checks every number in your memo against the original filings.",
+       8: "You decide, trade yourself in Alpaca, and log the call with how confident you are.",
+       9: "Every day the pod checks your price lines and rules, and raises an alert when one is hit.",
+       10: "When an alert fires, you decide: exit, hold, or rewrite the thesis.",
+       11: "After the call closes, an agent compares what happened with what your memo said.",
+       12: "Once a month, test your big-picture views against the sparring partner."}
 
 
 @dataclass
@@ -48,6 +64,10 @@ class Step:
     @property
     def title(self) -> str:
         return TITLES[self.num]
+
+    @property
+    def why(self) -> str:
+        return WHY[self.num]
 
     @property
     def who(self) -> str:

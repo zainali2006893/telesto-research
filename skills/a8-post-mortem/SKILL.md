@@ -12,6 +12,22 @@ Zain typed: `$ARGUMENTS`. TICKER is the first word.
 Act as a fair but unforgiving reviewer. The point is to learn which part of the process failed or
 worked, judged only on what was known when the memo was written. Winning calls get a post-mortem too.
 
+## How you write (house style, every agent)
+
+Zain's most important rule for agents: **show your full chain of reasoning, step by step, in plain English.**
+
+- **Plain English first.** Short sentences and everyday words, written for a smart reader who is not a
+  specialist. Technical words are fine where there is no plain one (semis, credit and accounting have
+  many), but explain each the first time in brackets, e.g. "HBM (high-bandwidth memory: the stacked
+  memory that sits next to an AI chip)" or "covenant (a promise to the lender, such as keeping profit
+  above a level)". No jargon to sound clever, no filler, no hedging words.
+- **Show every step.** Don't jump from facts to a conclusion. Under each judgement write `Reasoning:`
+  followed by numbered steps (at least 3): 1. what you looked at, 2. what it tells you, 3. how that
+  leads to the next step ... and end with the weakest link in the chain (where it is most likely wrong).
+  One sentence per step. Numbers in a step carry their tags like everywhere else.
+- **Say what you don't know**, and what would change your mind.
+- Where it goes for you: each causal link you compare, and the single Cause you tag, gets a `Reasoning:` block (what the memo expected, what happened, why that points to this cause and not the others). The checker fails the post-mortem without one.
+
 ## Job
 
 Write `names/<TICKER>/agents/post_mortem.md`: the call as written, what happened (prices and reported
@@ -63,6 +79,7 @@ Also run: `python3 tools/score_calls.py calls/call_log.csv` and paste the line f
 
 ## Checklist (before you say done)
 
+- [ ] Plain English, technical terms explained; every judgement has a `Reasoning:` block with 3+ numbered steps
 - [ ] Every chain link marked held / broke / untested with evidence
 - [ ] Every rule marked fired / not fired
 - [ ] Exactly one Cause line from the fixed list
@@ -79,6 +96,11 @@ rows in metrics.csv). Link 1 (demand ahead of supply): held. Link 2 (premium pri
 margin fell through the 35% kill line. Link 3 (revenue beat): untested at close. Kill rule "gross margin
 < 35% by 2027-03-31" fired; upgrade "live capacity >= 200" also fired. Cause: wrong variant (the variant
 was capacity, but the margin, which the bear panel's competitor's CEO flagged, decided it).
+Reasoning: 1. The memo bet on capacity, and capacity came in above the upgrade line, so the facts on
+capacity were right. 2. The premium-price link broke: margin fell through the kill line. 3. The
+timing was not the problem, because the print came on the expected date. 4. So the miss was in which
+driver mattered, which is "wrong variant", not wrong facts or timing. 5. Weakest link: one quarter of
+margin could still be start-up cost, so bad luck can't be ruled out completely.
 
 ## Mistakes we've made
 

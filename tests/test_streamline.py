@@ -109,7 +109,7 @@ def test_today_alerts_have_acknowledge_and_snooze(pod, monkeypatch):
     assert "alertAct('ack','FAKECO','EXIT LINE')" in today and "Snooze 7d" in today
     pod_app.alert_action(pod, "ack", "FAKECO", "EXIT LINE")
     today = pod_app.page(pod, main_only=True).split('id="today"')[1].split("<section")[0]
-    assert "alertAct('ack','FAKECO','EXIT LINE')" not in today and "1 acknowledged or snoozed" in today
+    assert "alertAct('ack','FAKECO','EXIT LINE')" not in today and "1 alert(s) you've acknowledged or snoozed" in today
 
 
 # ---------- patch 2: Alpaca entry, pre-system tag, SMH, public scorecard ----------
