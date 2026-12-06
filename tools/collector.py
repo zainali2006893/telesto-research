@@ -14,7 +14,11 @@ Three jobs, each free:
             data/sec/xbrl/TICKER/DATE.json, kept only when it changed. tools/guidance.py reads it for
             reported actuals. Companies that file 6-K/20-F (e.g. foreign issuers) have little here.
     short   FINRA short interest and SEC fails-to-deliver (see tools/short_panel.py).
-    macro   FRED series (rates, credit spreads, liquidity) into data/macro/SERIES.csv. No key needed.
+    macro   FRED series (rates, credit spreads, liquidity) into data/macro/SERIES.csv. Fails fast: one try
+            per source with a 15s limit, and if FRED doesn't answer the first series the rest are skipped.
+            With a free FRED key (export FRED_API_KEY=...) it uses FRED's official API, which works where
+            the plain CSV link is blocked. Without one, the Treasury yields (DGS3MO, DGS2, DGS10, T10Y2Y)
+            still come from the US Treasury's own daily yield-curve file (no key).
     prices  Same as `./pod refresh` (tools/market.py): daily closes, latest prices, positions and implied
             moves from Alpaca, read-only. Needs your keys once: ./pod setup alpaca.
             It contains no trading or order code of any kind.
@@ -72,6 +76,11 @@ SEC_FACTS = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 EXHIBIT_FORMS = {"8-K", "6-K"}      # forms whose press-release exhibits (EX-99.x) are saved too
 XML_FORMS = {"3", "4", "5", "144"}  # forms saved as the SEC's raw XML (machine-readable), not the web view
 FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series}"
+FRED_API = "https://api.stlouisfed.org/fred/series/observations?series_id={series}&api_key={key}&file_type=json"
+TREASURY_CSV = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
+                "daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve"
+                "&field_tdr_date_value={year}&page&_format=csv")
+FAST_TIMEOUT = 15   # seconds: macro data is nice to have, so never let it stall daily.sh
 ALPACA_BARS = "https://data.alpaca.markets/v2/stocks/bars"
 
 Getter = Callable[[str, dict], bytes]
@@ -81,23 +90,6 @@ def http_get(url: str, headers: dict, timeout: int = 60) -> bytes:
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
-
-
-def get_with_retries(get: Getter, url: str, headers: dict, tries: int = 3, wait: float = 3.0,
-                     sleep=time.sleep) -> bytes:
-    """Try a slow server a few times (waiting 3s, then 6s) before giving up. A 404 is not retried."""
-    for i in range(tries):
-        try:
-            return get(url, headers)
-        except urllib.error.HTTPError as e:
-            if e.code < 500 and e.code != 429:
-                raise
-            err = e
-        except (OSError, TimeoutError) as e:   # timeouts, dropped connections
-            err = e
-        if i < tries - 1:
-            sleep(wait * (i + 1))
-    raise err
 
 
 def load_config(pod: Path) -> dict:
@@ -299,30 +291,123 @@ def sec_xbrl(pod: Path, cfg: dict, get: Getter = http_get, today: dt.date | None
 FRED_HEADERS = {"User-Agent": "Mozilla/5.0 (telesto-research pod; personal research)", "Accept": "text/csv,*/*"}
 
 
-def fred_series(pod: Path, cfg: dict, get: Getter = http_get, sleep=time.sleep) -> dict[str, int]:
-    """One CSV per series. A series that fails (FRED can be slow) keeps its last good file and the rest
-    carry on; failures are listed as -1 in the counts and printed."""
+def fast_get(url: str, headers: dict) -> bytes:
+    return http_get(url, headers, timeout=FAST_TIMEOUT)
+
+
+def _parse_fredgraph(body: bytes) -> list[tuple[str, str]] | None:
+    rows = list(csv.reader(body.decode("utf-8", "replace").splitlines()))
+    if not rows or len(rows[0]) < 2:
+        return None
+    return [(r[0], r[1]) for r in rows[1:] if len(r) >= 2 and r[1] not in (".", "")]
+
+
+def _parse_fred_api(body: bytes) -> list[tuple[str, str]] | None:
+    try:
+        obs = json.loads(body)["observations"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return [(o["date"], o["value"]) for o in obs if o.get("value") not in (".", "", None)]
+
+
+# Treasury yield-curve column -> FRED series it stands in for (FRED copies these from the Treasury).
+TREASURY_COLUMNS = {"DGS3MO": "3 Mo", "DGS2": "2 Yr", "DGS10": "10 Yr"}
+
+
+def treasury_yields(get: Getter, years: list[int]) -> dict[str, list[tuple[str, str]]]:
+    """DGS3MO, DGS2, DGS10 and T10Y2Y (10y minus 2y) from the Treasury's daily yield-curve CSV.
+    One file per calendar year; dates come as MM/DD/YYYY and are turned into YYYY-MM-DD."""
+    out: dict[str, dict[str, str]] = {k: {} for k in [*TREASURY_COLUMNS, "T10Y2Y"]}
+    for year in years:
+        body = get(TREASURY_CSV.format(year=year), FRED_HEADERS)
+        for r in csv.DictReader(body.decode("utf-8-sig", "replace").splitlines()):
+            try:
+                day = dt.datetime.strptime(r["Date"].strip(), "%m/%d/%Y").date().isoformat()
+            except (KeyError, ValueError):
+                continue
+            for series, col in TREASURY_COLUMNS.items():
+                if (r.get(col) or "").strip():
+                    out[series][day] = r[col].strip()
+            ten, two = (r.get("10 Yr") or "").strip(), (r.get("2 Yr") or "").strip()
+            if ten and two:
+                out["T10Y2Y"][day] = f"{float(ten) - float(two):.2f}"
+    return {k: sorted(v.items()) for k, v in out.items() if v}
+
+
+def _write_series(path: Path, rows: list[tuple[str, str]], merge: bool = False) -> int:
+    """Save date,value rows. merge=True keeps older saved rows (the Treasury file only covers recent years)."""
+    data = {}
+    if merge and path.exists():
+        data = {r["date"]: r["value"] for r in csv.DictReader(path.read_text().splitlines()) if r.get("date")}
+    data.update(dict(rows))
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["date", "value"])
+        w.writerows(sorted(data.items()))
+    return len(rows)
+
+
+def fred_series(pod: Path, cfg: dict, get: Getter = fast_get, key: str | None = None,
+                today: dt.date | None = None) -> dict[str, int]:
+    """One CSV per series in data/macro/. Built never to stall daily.sh:
+    1. FRED, one try per series (15s limit). With a FRED_API_KEY it uses the official API; without one,
+       the plain CSV link. If the FIRST series gets no answer, FRED is treated as down/blocked for this
+       run and the rest are skipped at once (no 9 x 3 timeouts).
+    2. Anything still missing among DGS3MO, DGS2, DGS10, T10Y2Y comes from the US Treasury (no key).
+    Failures keep their last saved copy and show as -1 in the counts."""
     out_dir = pod / "data" / "macro"
     out_dir.mkdir(parents=True, exist_ok=True)
-    counts = {}
-    for series in cfg["fred_series"]:
-        try:
-            body = get_with_retries(get, FRED_CSV.format(series=urllib.parse.quote(series)), FRED_HEADERS, sleep=sleep)
-        except Exception as e:
-            print(f"  {series}: FRED didn't answer after 3 tries ({e.__class__.__name__}); kept the last saved copy")
+    key = os.environ.get("FRED_API_KEY", "").strip() if key is None else key
+    wanted = list(cfg["fred_series"])
+    counts: dict[str, int] = {}
+    fred_down = False
+    for series in wanted:
+        if fred_down:
             counts[series] = -1
             continue
-        text = body.decode("utf-8", "replace")
-        rows = list(csv.reader(text.splitlines()))
-        if not rows or len(rows[0]) < 2:
-            print(f"  {series}: unexpected reply; skipped")
+        q = urllib.parse.quote(series)
+        try:
+            if key:
+                rows = _parse_fred_api(get(FRED_API.format(series=q, key=urllib.parse.quote(key)), FRED_HEADERS))
+            else:
+                rows = _parse_fredgraph(get(FRED_CSV.format(series=q), FRED_HEADERS))
+        except urllib.error.HTTPError as e:
+            if key and e.code in (400, 401, 403) and not counts:
+                print(f"  FRED refused the key (HTTP {e.code}). Check FRED_API_KEY; skipping FRED this run.")
+                fred_down = True
+            else:
+                print(f"  {series}: FRED said HTTP {e.code}; kept the last saved copy")
+            counts[series] = -1
             continue
-        clean = [(r[0], r[1]) for r in rows[1:] if len(r) >= 2 and r[1] not in (".", "")]
-        with open(out_dir / f"{series}.csv", "w", newline="") as f:
-            w = csv.writer(f)
-            w.writerow(["date", "value"])
-            w.writerows(clean)
-        counts[series] = len(clean)
+        except Exception as e:   # timeout, blocked network, dropped connection
+            counts[series] = -1
+            if not any(v >= 0 for v in counts.values()):
+                fred_down = True
+                print(f"  FRED didn't answer ({e.__class__.__name__}) on {series}, so the other FRED series "
+                      "are skipped this run. Some networks (e.g. eduroam) block it."
+                      + ("" if key else " A free key usually fixes it: see README section 1b."))
+            else:
+                print(f"  {series}: FRED didn't answer ({e.__class__.__name__}); kept the last saved copy")
+            continue
+        if rows is None:
+            print(f"  {series}: unexpected reply; kept the last saved copy")
+            counts[series] = -1
+            continue
+        counts[series] = _write_series(out_dir / f"{series}.csv", rows)
+
+    missing = [s for s in wanted if counts.get(s, -1) < 0 and s in [*TREASURY_COLUMNS, "T10Y2Y"]]
+    if missing:
+        year = (today or dt.date.today()).year
+        try:
+            ty = treasury_yields(get, [year - 1, year])
+        except Exception as e:
+            print(f"  Treasury yield file didn't answer either ({e.__class__.__name__}); kept the last saved copies")
+            ty = {}
+        got = [s for s in missing if ty.get(s)]
+        for s in got:
+            counts[s] = _write_series(out_dir / f"{s}.csv", ty[s], merge=True)
+        if got:
+            print(f"  {', '.join(got)}: taken from the US Treasury's daily yield file instead (same numbers FRED uses)")
     return counts
 
 
@@ -402,7 +487,7 @@ def main(argv=None) -> int:
         print("Short data: " + "; ".join(short_panel.fetch(pod, cfg)))
     if a.job in ("macro", "all"):
         counts = fred_series(pod, cfg)
-        print("FRED: " + ", ".join(f"{k} {v} rows" if v >= 0 else f"{k} FAILED" for k, v in counts.items()))
+        print("Macro: " + ", ".join(f"{k} {v} rows" if v >= 0 else f"{k} skipped" for k, v in counts.items()))
         failed = any(v < 0 for v in counts.values())
     else:
         failed = False

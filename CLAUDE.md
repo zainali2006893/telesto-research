@@ -79,7 +79,7 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 - Every new line in a skill's "Mistakes we've made" gets a check: `python3 tools/skill_eval.py mistake <case> --type ... --why "<date>: <what went wrong>"`.
 
 ## Secrets
-- Alpaca keys live in `.env` (written by `./pod setup alpaca`, chmod 600, gitignored) or in environment variables. Never commit them, print them, or put them anywhere else; agents may not read `.env` (agent_runner denies it). The free OpenRouter (OPENROUTER_API_KEY) and Vast.ai (VAST_API_KEY) keys stay in environment variables.
+- Alpaca keys live in `.env` (written by `./pod setup alpaca`, chmod 600, gitignored) or in environment variables. Never commit them, print them, or put them anywhere else; agents may not read `.env` (agent_runner denies it). The free OpenRouter (OPENROUTER_API_KEY), Vast.ai (VAST_API_KEY) and FRED (FRED_API_KEY) keys stay in environment variables.
 - `pod_config.json` holds Zain's SEC contact; don't publish it.
 - `data/positions/` is Zain's own account data: private, never published, never put in a public repo.
 

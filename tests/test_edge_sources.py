@@ -335,24 +335,60 @@ def test_sec_ready_exit_code(tmp_path):
     assert collector.main(["sec-ready", "--pod", str(tmp_path)]) == 0
 
 
-def test_fred_retries_then_keeps_last_copy_on_failure(tmp_path):
-    tries = {"DGS10": 0, "DGS2": 0}
+FAKE_TREASURY = (b'Date,"1 Mo","3 Mo","2 Yr","10 Yr","30 Yr"\n'
+                 b"12/04/2026,4.30,4.25,3.95,4.15,4.70\n12/03/2026,4.29,4.24,3.90,4.12,4.66\n")
+
+
+def test_fred_fails_fast_then_uses_treasury_for_yields(tmp_path):
+    """FAKE: FRED times out on the first series -> one try only, the rest skipped, yields from the Treasury."""
+    calls = []
 
     def get(url, headers):
-        s = "DGS10" if "DGS10" in url else "DGS2"
-        tries[s] += 1
-        if s == "DGS10" and tries[s] < 3:
-            raise TimeoutError("FAKE slow server")
-        if s == "DGS2":
-            raise TimeoutError("FAKE always down")
-        return b"observation_date,DGS10\n2026-12-01,4.10\n"
+        calls.append(url)
+        if "treasury.gov" in url:
+            return FAKE_TREASURY if "/2026/" in url else b'Date,"3 Mo","2 Yr","10 Yr"\n'
+        raise TimeoutError("FAKE blocked network")
 
-    (tmp_path / "data" / "macro").mkdir(parents=True)
-    (tmp_path / "data" / "macro" / "DGS2.csv").write_text("date,value\n2026-11-30,3.9\n")
-    counts = collector.fred_series(tmp_path, {**collector.DEFAULTS, "fred_series": ["DGS10", "DGS2"]}, get=get,
-                                   sleep=lambda _: None)
-    assert counts == {"DGS10": 1, "DGS2": -1} and tries == {"DGS10": 3, "DGS2": 3}
-    assert "3.9" in (tmp_path / "data" / "macro" / "DGS2.csv").read_text()
+    macro = tmp_path / "data" / "macro"
+    macro.mkdir(parents=True)
+    (macro / "DGS10.csv").write_text("date,value\n2020-01-02,1.88\n")
+    (macro / "NFCI.csv").write_text("date,value\n2026-11-27,-0.5\n")
+    cfg = {**collector.DEFAULTS, "fred_series": ["DGS10", "DGS2", "T10Y2Y", "NFCI"]}
+    counts = collector.fred_series(tmp_path, cfg, get=get, key="", today=collector.dt.date(2026, 12, 5))
+    fred_calls = [u for u in calls if "stlouisfed" in u]
+    assert len(fred_calls) == 1                      # fail fast: no retries, no waiting on the other series
+    assert counts == {"DGS10": 2, "DGS2": 2, "T10Y2Y": 2, "NFCI": -1}
+    dgs10 = (macro / "DGS10.csv").read_text()
+    assert "2020-01-02,1.88" in dgs10 and "2026-12-04,4.15" in dgs10   # older history kept, new rows merged
+    assert "2026-12-04,0.20" in (macro / "T10Y2Y.csv").read_text()     # 4.15 - 3.95
+    assert "-0.5" in (macro / "NFCI.csv").read_text()                 # no source: last copy kept
+
+
+def test_fred_api_key_uses_official_api(tmp_path):
+    seen = []
+
+    def get(url, headers):
+        seen.append(url)
+        assert "api.stlouisfed.org" in url and "api_key=FAKEKEY" in url
+        return b'{"observations":[{"date":"2026-12-01","value":"3.10"},{"date":"2026-12-02","value":"."}]}'
+
+    cfg = {**collector.DEFAULTS, "fred_series": ["BAMLH0A0HYM2", "NFCI"]}
+    counts = collector.fred_series(tmp_path, cfg, get=get, key="FAKEKEY")
+    assert counts == {"BAMLH0A0HYM2": 1, "NFCI": 1} and len(seen) == 2
+    assert (tmp_path / "data" / "macro" / "NFCI.csv").read_text().splitlines() == ["date,value", "2026-12-01,3.10"]
+
+
+def test_fred_one_later_failure_does_not_skip_the_rest(tmp_path):
+    def get(url, headers):
+        if "DGS2" in url:
+            raise TimeoutError("FAKE one slow reply")
+        if "treasury.gov" in url:
+            raise TimeoutError("FAKE treasury down too")
+        return b"observation_date,X\n2026-12-01,4.10\n"
+
+    cfg = {**collector.DEFAULTS, "fred_series": ["DGS10", "DGS2", "NFCI"]}
+    counts = collector.fred_series(tmp_path, cfg, get=get, key="")
+    assert counts == {"DGS10": 1, "DGS2": -1, "NFCI": 1}
 
 
 def test_forms_backfill_takes_exactly_the_forms_asked():
