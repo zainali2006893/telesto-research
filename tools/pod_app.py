@@ -83,6 +83,7 @@ import sector_pack  # noqa: E402
 import company_page  # noqa: E402
 import morning  # noqa: E402
 import calendar_page  # noqa: E402
+import ideas  # noqa: E402
 import drafts  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -94,8 +95,8 @@ STATE_TONE = {"done": "good", "ready": "info", "you": "warn", "blocked": "muted"
 STATE_WORD = {"done": "done", "ready": "can run now", "you": "waiting on you", "blocked": "not yet",
               "later": "later", "optional": "any time"}
 HEADLESS = [a for a in agent_runner.SKILLS if a not in agent_runner.INTERACTIVE]
-TABS = [("today", "Morning"), ("names", "Companies"), ("book", "Book"), ("calendar", "Calendar"), ("desk", "Desk"),
-        ("workshop", "Workshop")]
+TABS = [("today", "Morning"), ("names", "Companies"), ("book", "Book"), ("calendar", "Calendar"), ("ideas", "Ideas"),
+        ("desk", "Desk"), ("workshop", "Workshop")]
 # Old links (#positions, #monitor, #agents ...) land on the tab that holds that page now.
 OLD_TABS = {"board": "names", "bears": "names", "agents": "names", "positions": "book", "monitor": "book",
             "calls": "book", "intake": "workshop", "evals": "workshop"}
@@ -991,11 +992,12 @@ def page(pod: Path, main_only: bool = False) -> str:
     have = bool(agent_runner.claude_bin())
     w = walks(g, pod)
     extra = [("today", "Today", today_page(g, pod, w, have)), ("names", "Names", names_page(g, pod, w, have)),
-             ("book", "Book", book_page(g, pod)), ("calendar", "Calendar", calendar_page.render(pod, g, g["as_of"])), ("desk", "Desk", desk_page(g, pod, have)),
+             ("book", "Book", book_page(g, pod)), ("calendar", "Calendar", calendar_page.render(pod, g, g["as_of"])),
+             ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}</script>"),
+                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     full = full.replace("</body>", "<div class='live' id='livebadge'>live</div><div id='toast' role='status'></div>"
@@ -1249,6 +1251,41 @@ def draft_action(pod: Path, action: str, ticker: str, file: str, section: str = 
     return {"ok": False, "message": "unknown draft action"}
 
 
+def idea_decide(pod: Path, date: str, ticker: str, status: str) -> dict:
+    t = (ticker or "").upper()
+    if not TICKER_RE.match(t):
+        return {"ok": False, "message": "Unknown ticker."}
+    r = ideas.decide(pod, date, t, status)
+    if r["ok"] and status == "look":
+        if not (pod / "names" / t).is_dir():
+            made = create_name(pod, t)
+            if not made.get("ok"):
+                return made
+        d = pod / "names" / t
+        drafts.log_event(pod, d, f"Started from the idea finder's pitch of {date} (Look closer)")
+        r["message"] = f"{t}: company page ready. Ask for a starter fact base there, or drop in filings."
+    return r
+
+
+def find_ideas(pod: Path) -> dict:
+    """Free screens now, then the pitch writer on the best 1 to 3 (queued like any agent run)."""
+    p, n = ideas.save_candidates(pod, dt.date.today())
+    if not n:
+        return {"ok": True, "message": "Screens done: nothing stood out today, so the pitch writer wasn't started."}
+    if not agent_runner.claude_bin():
+        return {"ok": False, "message": f"Screens done ({n} candidates in {p.name}), but Claude Code isn't installed, "
+                "so no pitches."}
+    ideas.sync_log(pod)
+    job = {"kind": "agent", "agent": "A11", "ticker": "", "force": True}
+    if any(x.stem == dt.date.today().isoformat() for x in ideas.pitch_files(pod)):
+        job["request"] = "You already pitched today: pick different candidates from the ones in today's idea log."
+    ahead = queue_for(pod).add(job)
+    if ahead < 0:
+        return {"ok": False, "message": "The pitch writer is already working."}
+    return {"ok": True, "message": f"Screens found {n} candidate(s). The pitch writer is picking the best 1 to 3"
+            f"{' (' + str(ahead) + ' job(s) ahead)' if ahead else ''}; they appear here when done."}
+
+
 def start_all(pod: Path, ticker: str = "") -> dict:
     if not agent_runner.claude_bin():
         return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
@@ -1414,6 +1451,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(drafts.set_label(self.pod, d, s("label")))
                 except drafts.Refused as ex:
                     return self._json({"ok": False, "message": str(ex)})
+            if url.path == "/api/idea":
+                return self._json(idea_decide(self.pod, s("date"), s("ticker"), s("status")))
+            if url.path == "/api/ideas/screen":
+                p_, n_ = ideas.save_candidates(self.pod, dt.date.today())
+                return self._json({"ok": True, "message": f"Screens done: {n_} candidate(s). Saved {p_.name}."})
+            if url.path == "/api/ideas/find":
+                return self._json(find_ideas(self.pod))
             if url.path == "/api/new-name":
                 return self._json(create_name(self.pod, s("ticker"), s("sector"), s("company")))
         except Exception as ex:

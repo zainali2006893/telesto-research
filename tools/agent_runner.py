@@ -57,7 +57,7 @@ POD = Path(__file__).resolve().parent.parent
 SKILLS = {"A0": "a0-sparring-partner", "A1": "a1-radar-hedges", "A2": "a2-fact-builder",
           "A3": "a3-variant-analyst", "A4": "a4-credibility-analyst", "A5": "a5-expression-analyst",
           "A6": "a6-bear-panel", "A7": "a7-synthesis-coach", "A8": "a8-post-mortem", "A9": "a9-link-hunter",
-          "A10": "a10-map-coach"}
+          "A10": "a10-map-coach", "A11": "a11-idea-pitcher"}
 INTERACTIVE = {"A0", "A7", "A10"}          # conversations: talked to in the app (tools/agent_chat.py), never one-shot runs
 TIMEOUT_S = 45 * 60
 
@@ -77,6 +77,7 @@ NO_READ = {
     "A7": ["raw/**", "agents/variant_note.md"],
     "A8": [], "A9": ["memo.md", "agents/fact_base.md"],
     "A10": ["notes/**", "memo.md", "estimates.csv", "raw/**"],
+    "A11": ["notes/**", "memo.md", "estimates.csv"],
 }
 # Agents whose bundle holds the read-through files: rebuilt (mechanically) before they start.
 READ_THROUGH_AGENTS = {"A0", "A1", "A9", "A10"}

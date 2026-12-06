@@ -115,6 +115,12 @@ SPECS: dict[str, Spec] = {
                 ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv",
                  "names/*/raw/ (it asks questions; a fact comes from the digest or a web page it cites)"],
                 "desk/map_coach/YYYY-MM-DD.md", desk=True),
+    "A11": Spec("Idea pitcher", None, [],
+                ["LATEST:desk/ideas/candidates_*.md", "desk/ideas/log.csv", "desk/worldview.md",
+                 "desk/bottleneck_map.md", "desk/supply_chain_map.md", "LATEST:desk/radar/*.md",
+                 "names/*/rules_sheet.md"],
+                ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv"],
+                "desk/ideas/YYYY-MM-DD.md", desk=True),
 }
 
 DATE_DIR = re.compile(r"(?:^|/)(\d{4}-\d{2}-\d{2})(?:/|$)")

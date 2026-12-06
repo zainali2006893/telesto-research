@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drafts  # noqa: E402
+import ideas  # noqa: E402
 import market  # noqa: E402
 import read_throughs  # noqa: E402
 
@@ -102,11 +103,11 @@ def todo_html(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date, 
                         f"<a class='run' style='text-decoration:none;display:inline-block' href='#name-{e(t)}'>"
                         f"Open company page</a><button class='run ghost' onclick=\"askAgent('{e(t)}','A9',"
                         f"{e(json.dumps(req))})\">Find out why</button></div></details>")
-    ideas = sorted((pod / "desk" / "ideas").glob("*.md")) if (pod / "desk" / "ideas").exists() else []
-    fresh = [p for p in ideas if p.name[:10] >= (as_of - dt.timedelta(days=1)).isoformat()]
+    fresh = [r for r in ideas.load_log(pod) if r.get("status") == "new"]
     if fresh:
+        names = ", ".join(f"<b>{e(r['ticker'])}</b> ({e(r.get('side', '').lower() or '?')})" for r in fresh[:3])
         rows.append(f"<h3>New ideas</h3><div class='row'><span>{len(fresh)} new pitch{'es' if len(fresh) > 1 else ''} "
-                    f"from the idea finder.</span><a class='run' style='text-decoration:none' href='#ideas'>"
+                    f"from the idea finder: {names}</span><a class='run' style='text-decoration:none' href='#ideas'>"
                     "Read pitches</a></div>")
     if alerts_html:
         rows.append("<h3>Alerts</h3>" + alerts_html)

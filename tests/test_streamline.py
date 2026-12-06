@@ -77,7 +77,7 @@ def test_since_shows_summary_not_file_names(pod):
 def test_app_has_five_tabs_and_no_agent_grid(pod):
     html = pod_app.page(pod)
     tabs = re.findall(r'<nav class="tabs"[^>]*>(.*?)</nav>', html)[0]
-    assert re.findall(r'href="#(\w+)"', tabs) == ["today", "names", "book", "calendar", "desk", "workshop"]
+    assert re.findall(r'href="#(\w+)"', tabs) == ["today", "names", "book", "calendar", "ideas", "desk", "workshop"]
     assert "<table><thead><tr><th>Name</th>" not in html      # the old 5x8 grid is gone
     assert ">Companies<" in tabs and "class='badge" not in html     # the badge board is replaced by company pages
     assert "Drafts tray" in html and "class='drop' data-ticker='FAKECO'" in html
