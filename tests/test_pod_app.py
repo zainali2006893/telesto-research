@@ -35,7 +35,8 @@ if mode == "loggedout":
 outs = {"a4-credibility-analyst": "agents/credibility_card.md"}
 p = pathlib.Path("names") / t / outs.get(skill, "agents/other.md")
 p.parent.mkdir(parents=True, exist_ok=True)
-text = "# Credibility card (FAKE)\n\nManagement answered the questions on the call directly [skip].\n"
+text = ("# Credibility card (FAKE)\n\nManagement answered the questions on the call directly [skip].\n\n"
+        "Reasoning:\n1. FAKE step one.\n2. FAKE step two.\n3. FAKE step three.\n")
 if mode == "tradetalk":
     text += "\nYou should buy now.\n"
 p.write_text(text)

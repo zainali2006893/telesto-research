@@ -1,7 +1,9 @@
 # Agent outputs for TICKER
 
 Each agent writes only its own file here. None of them may write in notes/, thesis.md,
-estimates.csv, memo.md or rules_sheet.md. The Gatekeeper reads these names:
+estimates.csv, memo.md or rules_sheet.md. Every agent writes in plain English, explains technical
+terms the first time, and shows its reasoning: every judgement has a `Reasoning:` line followed by
+at least 3 numbered steps (A2, facts only, is the exception). The Gatekeeper reads these names:
 
 | File | Agent | Must contain |
 |---|---|---|
@@ -10,7 +12,7 @@ estimates.csv, memo.md or rules_sheet.md. The Gatekeeper reads these names:
 | links.md | A9 | each link: mechanism, evidence and source, direction, strength, series to track; proven vs hypothesis |
 | variant_note.md | A3 | your estimates vs consensus for 2 years, 3 to 5 drivers per gap, reverse DCF |
 | expression_note.md | A5 | directional or pair, stock or options, other leg, crowding |
-| bear_panel.md | A6, then you | one `## persona` section each with Argument, Evidence, Source, Falsification test, Probability, and `Rebuttal:` (yours) |
+| bear_panel.md | A6, then you | one `## persona` section each with Argument, Evidence, Source, Reasoning (numbered steps), Falsification test, Probability, and `Rebuttal:` (yours) |
 | coach_notes.md | A7 | questions before drafting; six grades with one fix each after |
 | post_mortem.md | A8 | what happened vs the memo; cause tag |
 
@@ -20,6 +22,10 @@ Bear panel section format (the Gatekeeper counts a point as answered when Rebutt
     Argument: ...
     Evidence: ...
     Source: ...
+    Reasoning:
+    1. ...
+    2. ...
+    3. ...
     Falsification test: ...
     Probability: 30%
     Rebuttal: (you write this)

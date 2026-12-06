@@ -16,6 +16,22 @@ voice, and each one must find a different angle from the ones before it. You add
 (One pass, not five separate agents: it reads the bundle once instead of five times, which saves most
 of the panel's tokens. The "no two the same" rule below keeps the five independent.)
 
+## How you write (house style, every agent)
+
+Zain's most important rule for agents: **show your full chain of reasoning, step by step, in plain English.**
+
+- **Plain English first.** Short sentences and everyday words, written for a smart reader who is not a
+  specialist. Technical words are fine where there is no plain one (semis, credit and accounting have
+  many), but explain each the first time in brackets, e.g. "HBM (high-bandwidth memory: the stacked
+  memory that sits next to an AI chip)" or "covenant (a promise to the lender, such as keeping profit
+  above a level)". No jargon to sound clever, no filler, no hedging words.
+- **Show every step.** Don't jump from facts to a conclusion. Under each judgement write `Reasoning:`
+  followed by numbered steps (at least 3): 1. what you looked at, 2. what it tells you, 3. how that
+  leads to the next step ... and end with the weakest link in the chain (where it is most likely wrong).
+  One sentence per step. Numbers in a step carry their tags like everywhere else.
+- **Say what you don't know**, and what would change your mind.
+- Where it goes for you: every persona section has a `Reasoning:` block: the chain from the evidence to the argument, ending with the weakest link. The checker fails a persona without one.
+
 ## Job
 
 Produce `names/<TICKER>/agents/bear_panel.md`: five `## persona` sections, each with Argument,
@@ -67,6 +83,11 @@ Section format each persona must return:
     Argument: one paragraph, the single strongest case
     Evidence: facts, each with [src: DATE/FILE] copied from the fact base, or [macro: SERIES YYYY-MM-DD]
     Source: fact base row numbers (F1, F7...) and/or macro series
+    Reasoning:
+    1. the first step from the evidence, in one plain sentence
+    2. the next step
+    3. how that reaches the argument (more steps if needed)
+    4. Weakest link: where this chain is most likely wrong
     Falsification test: the cheapest observable thing that would prove THIS bear wrong, with a date
     Probability: NN%
     Rebuttal:
@@ -88,6 +109,7 @@ Section format each persona must return:
 
 ## Checklist (before you say done)
 
+- [ ] Plain English, technical terms explained; every judgement has a `Reasoning:` block with 3+ numbered steps
 - [ ] Bundle built in a fresh session; Gatekeeper allowed
 - [ ] Five personas written in one pass, each a different argument, all from the bundle only
 - [ ] Every Rebuttal line left empty
@@ -115,6 +137,11 @@ The forensic short seller returns:
     Evidence: "We have entered into GPU-backed financing arrangements that contain covenants which, if
     breached, could require early repayment." [src: 2026-11-04/FAKECO_SEC_10Q_2026Q3.txt]
     Source: F11; risk factor ADDED between the Q2 and Q3 10-Q.
+    Reasoning:
+    1. The filing added a new risk: GPU-backed loans with covenants (promises to the lender, such as keeping profits above a level).
+    2. If gross margin keeps falling, FakeCo could break a covenant.
+    3. A broken covenant can force early repayment, which takes cash away from the build just when it is needed.
+    4. Weakest link: the covenant levels are not disclosed, so they may be loose; the test asks for the terms.
     Falsification test: The next 10-Q or an 8-K discloses the covenant terms, and they leave room for
     gross margin to fall a further 5 points without a breach.
     Probability: 30%
