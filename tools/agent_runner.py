@@ -13,11 +13,16 @@ The pod app and `./pod run` both use this. For one agent on one name it:
      runs/<id>/quarantine/ so you can see what happened) and flags the run;
   5. runs tools/check_agent_output.py on the agent's output and records PASS or FAIL.
 
+Before step 3 it compares a fingerprint of everything the agent would read (its inputs, the sector pack,
+its skill) with the last run that passed: if nothing changed it skips the run ("nothing new since ...")
+instead of spending tokens on the same answer. --force runs it anyway. Token numbers from every run go to
+runs/usage.jsonl (tools/usage.py, Workshop tab).
+
 Every run is saved in runs/<id>/ : run.json (what happened), log.txt (readable progress) and
 events.jsonl (Claude Code's raw stream). Only one agent runs at a time, to go easy on your weekly limit.
 
-A0 (sparring) and A7 (synthesis coach) are conversations, so they are not run headless: the app
-opens them in Terminal (or prints the command) instead.
+A0 (sparring) and A7 (synthesis coach) are conversations, so they are not run headless: the app's
+Talk panel runs them (tools/agent_chat.py).
 
 Usage:
     python3 tools/agent_runner.py A2 CBRS            # gate, run, guard, check
@@ -46,6 +51,7 @@ import agent_inputs  # noqa: E402
 import check_agent_output  # noqa: E402
 import gatekeeper  # noqa: E402
 import raw_guard  # noqa: E402
+import usage  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
 SKILLS = {"A0": "a0-sparring-partner", "A1": "a1-radar-hedges", "A2": "a2-fact-builder",
@@ -214,6 +220,60 @@ def raw_state(pod: Path) -> dict[str, str]:
 
 # ---------- runs ----------
 
+_HASHES: dict[tuple[str, int, int], str] = {}
+
+
+def _file_hash(p: Path) -> str:
+    st = p.stat()
+    k = (str(p), st.st_size, st.st_mtime_ns)
+    if k not in _HASHES:
+        _HASHES[k] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return _HASHES[k]
+
+
+def fingerprint(agent: str, ticker: str | None, pod: Path = POD) -> str:
+    """One hash of everything the agent would read (inputs, sector pack, its skill). Same hash = nothing new."""
+    agent = agent.upper()
+    spec = agent_inputs.SPECS[agent]
+    name_dir = None if spec.desk else pod / "names" / (ticker or "")
+    files = agent_inputs.sources(agent, name_dir, pod)
+    skill = pod / "skills" / SKILLS[agent]
+    if skill.is_dir():
+        files += sorted(p for p in skill.rglob("*") if p.is_file())
+    h = hashlib.sha256()
+    for p in files:
+        try:
+            h.update(p.relative_to(pod).as_posix().encode() + b"\0" + _file_hash(p).encode() + b"\n")
+        except (OSError, ValueError):
+            continue
+    return h.hexdigest()[:16]
+
+
+def last_pass(agent: str, ticker: str | None, pod: Path = POD) -> dict | None:
+    """The newest run of this agent on this name that finished and passed its check."""
+    for r in list_runs(pod, limit=400):
+        if (r.get("agent") == agent.upper() and (r.get("ticker") or "") == (ticker or "").upper()
+                and r.get("status") == "finished" and r.get("check") == "PASS"):
+            return r
+    return None
+
+
+def unchanged(agent: str, ticker: str | None, pod: Path = POD) -> dict | None:
+    """The passing run whose inputs are exactly today's inputs (and whose output is still there), else None."""
+    agent = agent.upper()
+    if agent in INTERACTIVE or agent not in SKILLS:
+        return None
+    r = last_pass(agent, ticker, pod)
+    if not r or not r.get("input_hash") or not r.get("output") or not (pod / r["output"]).exists():
+        return None
+    if r["input_hash"] != fingerprint(agent, ticker, pod):
+        return None
+    probs = check_agent_output.check(agent, pod / r["output"], pod=pod)
+    if agent == "A6":   # your rebuttals may be filled in by now
+        probs = [p for p in probs if "Rebuttal" not in p]
+    return None if probs else r
+
+
 def runs_dir(pod: Path) -> Path:
     return pod / "runs"
 
@@ -287,7 +347,7 @@ def gate(agent: str, ticker: str | None, pod: Path = POD) -> tuple[bool, str]:
 
 
 def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None = None,
-          dry_run: bool = False, on_line=None) -> dict:
+          dry_run: bool = False, on_line=None, force: bool = False) -> dict:
     """Gate, run, guard, check. Returns the run record (also saved as runs/<id>/run.json)."""
     agent = agent.upper()
     ticker = ticker.upper() if ticker else None
@@ -323,6 +383,15 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         step = spec.step
         rec["gatekeeper"] = (f"{step}: {'ALLOWED' if gk[step][0] else 'BLOCKED'} ({gk[step][1]})" if step
                              else "no per-name step")
+    # 2. Nothing new since the last passing run? Then don't spend tokens on the same answer.
+    same = None if (force or as_of or dry_run) else unchanged(agent, ticker, pod)
+    if same:
+        usage.record(pod, "skipped", agent, ticker, note=same["id"])
+        rec["output"] = same["output"]
+        rec["check"] = "PASS"
+        return finish("skipped", f"nothing new since {same['started'][:16].replace('T', ' ')}: same inputs as run "
+                      f"{same['id']}, whose output passed its check. Use force to run it anyway.")
+    rec["input_hash"] = fingerprint(agent, ticker, pod) if not as_of else ""
     ok, msg, bundle = agent_inputs.build(agent, name_dir, pod, as_of)
     rec["gatekeeper"] = (rec["gatekeeper"] + " | " if rec["gatekeeper"] else "") + msg
     say(msg)
@@ -362,7 +431,10 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
                 if logged_out(line):
                     rec["not_logged_in"] = True
                 try:
-                    lines = _readable(json.loads(line))
+                    ev = json.loads(line)
+                    if isinstance(ev, dict) and ev.get("type") == "result":
+                        rec["usage"] = usage.from_result(ev)
+                    lines = _readable(ev)
                 except ValueError:
                     lines = [line.rstrip()] if line.strip() else []
                 for s in lines:
@@ -377,6 +449,7 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         finally:
             log.close()
             events.close()
+            usage.record(pod, "run", agent, ticker, rec.get("usage"), note=rid)
 
         # 4. Guard: your files back as they were; raw must be untouched.
         rec["your_files_changed"] = restore(pod, before, run_dir / "quarantine", since=t0)
@@ -424,16 +497,17 @@ def main(argv=None) -> int:
     ap.add_argument("--pod", default=str(POD))
     ap.add_argument("--as-of")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--force", action="store_true", help="run even if nothing changed since the last passing run")
     a = ap.parse_args(argv)
     rec = start(a.agent, a.ticker, Path(a.pod), dt.date.fromisoformat(a.as_of) if a.as_of else None,
-                a.dry_run, on_line=print)
+                a.dry_run, on_line=print, force=a.force)
     if rec.get("command") and a.dry_run:
         print(rec["command"])
     for p in rec.get("problems", []):
         print(f"  - {p}")
     for p in rec.get("your_files_changed", []):
         print(f"  ! {p}")
-    return 0 if rec["status"] in ("finished", "dry-run") and rec.get("check") in ("PASS", "") else 1
+    return 0 if rec["status"] in ("finished", "dry-run", "skipped") and rec.get("check") in ("PASS", "") else 1
 
 
 if __name__ == "__main__":

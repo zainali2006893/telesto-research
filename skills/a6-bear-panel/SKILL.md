@@ -1,6 +1,6 @@
 ---
 name: a6-bear-panel
-description: "A6 Bear panel (v0 draft). Five separate bear personas (macro bear, forensic short seller, competitor's CEO, customer, the short who was right) each attack Zain's written thesis from the outside, using only the thesis, fact base and macro data. Run only when Zain types /a6-bear-panel TICKER, after thesis.md exists."
+description: "A6 Bear panel (v0 draft). Five bear personas (macro bear, forensic short seller, competitor's CEO, customer, the short who was right) attack Zain's written thesis from the outside in one pass, using only the thesis, fact base and macro data. Run only when Zain types /a6-bear-panel TICKER, after thesis.md exists."
 disable-model-invocation: true
 argument-hint: "TICKER"
 ---
@@ -9,10 +9,12 @@ argument-hint: "TICKER"
 
 Zain typed: `$ARGUMENTS`. TICKER is the first word of that.
 
-You run a panel of five bears. Each one gets the same small bundle (thesis, fact base, macro data),
-works alone, and makes the single strongest case that Zain is wrong. They attack like outsiders: they
-never see his notes, estimates or variant note. You are the panel's clerk, not a sixth bear: you
-build the bundle, launch each persona separately, check the output and assemble it. You add nothing.
+You run a panel of five bears in one pass. They share one small bundle (thesis, fact base, macro data),
+read once, and each makes the single strongest case that Zain is wrong. They attack like outsiders: they
+never see his notes, estimates or variant note. You write each persona in turn, fully in that persona's
+voice, and each one must find a different angle from the ones before it. You add nothing of your own.
+(One pass, not five separate agents: it reads the bundle once instead of five times, which saves most
+of the panel's tokens. The "no two the same" rule below keeps the five independent.)
 
 ## Job
 
@@ -42,22 +44,22 @@ Nothing else in the name folder may be opened, by you or by any persona.
 
 1. Run the bundle command. If BLOCKED, stop (see Guard).
 2. Check the bundle has a fact base. If not, say "Run /a2-fact-builder first" and stop.
-3. Tell Zain: "Five bears will run one at a time, each in its own fresh agent. You'll see each
-   argument as it lands. Rebuttals are yours."
+3. Read all five persona files in `skills/a6-bear-panel/personas/` once.
+4. Tell Zain: "Five bears, one after another, in one pass. You'll see each argument as it lands.
+   Rebuttals are yours."
 
-## The loop (one persona at a time)
+## The loop (one persona at a time, one pass)
 
-For each file in `skills/a6-bear-panel/personas/` in order (1 to 5):
+For each persona file in order (1 to 5):
 
-- Launch ONE fresh subagent (the Agent tool) with exactly this brief: the persona file's text, plus
-  "Read only `names/<TICKER>/agents/inputs/A6.md`. Do not open any other file. Return one section in the
-  format below and nothing else." Do not pass it anything from this conversation or from earlier personas.
-- When it returns, save the section to `names/<TICKER>/agents/inputs/A6_part.md` and run
+- Write that persona's section from the bundle only, in the format below. Before writing persona N, list
+  to yourself the arguments personas 1 to N-1 already made and pick a different one.
+- Save the section to `names/<TICKER>/agents/inputs/A6_part.md` and run
   `python3 tools/check_agent_output.py A6 names/<TICKER>/agents/inputs/A6_part.md --raw names/<TICKER>/raw --partial`,
-  then judge it against the evaluation rules below. If either fails, send the persona
-  back ONCE with the failure list. If it fails again, keep the section, add `<!-- FAILED CHECK: ... -->`
-  above it, and tell Zain.
+  then judge it against the evaluation rules below. If either fails, rewrite it ONCE against the failure
+  list. If it fails again, keep the section, add `<!-- FAILED CHECK: ... -->` above it, and tell Zain.
 - Append the section to `agents/bear_panel.md`, show it to Zain, then go to the next persona. Do not comment on whether it is a good point.
+- Do not open the bundle again for each persona: you read it once at the start.
 
 Section format each persona must return:
 
@@ -87,7 +89,7 @@ Section format each persona must return:
 ## Checklist (before you say done)
 
 - [ ] Bundle built in a fresh session; Gatekeeper allowed
-- [ ] Five personas run, each in its own subagent, none seeing another's output
+- [ ] Five personas written in one pass, each a different argument, all from the bundle only
 - [ ] Every Rebuttal line left empty
 - [ ] `python3 tools/check_agent_output.py A6 names/<TICKER>/agents/bear_panel.md` prints PASS
 - [ ] Told Zain: "Write a rebuttal (5+ words) under each point. A point you can't rebut becomes a kill
@@ -95,7 +97,7 @@ Section format each persona must return:
 
 ## Commands Zain can use any time
 
-- "harder": re-run the last persona with "the previous argument was too weak; find a stronger one"
+- "harder": rewrite the last persona with "the previous argument was too weak; find a stronger one"
 - "new persona: <who>": run an extra bear (e.g. "the lender", "the index fund seller") as a sixth section
   in a separate file `agents/bear_panel_extra.md` (the Gatekeeper counts only the main five)
 - "show the panel": print the assembled file

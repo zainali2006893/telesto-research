@@ -204,3 +204,66 @@ def test_xthread_app_route(pod, monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# ---------- patch 4: token cuts ----------
+
+def test_unchanged_inputs_skip_the_run_until_something_changes(pod):
+    import agent_runner
+    import usage
+    first = agent_runner.start("A4", "FAKECO", pod)
+    assert first["status"] == "finished" and first["check"] == "PASS" and first["input_hash"]
+    assert first["usage"]["cache_read"] == 50000 and first["usage"]["cost_usd"] == 0.42
+    (pod / "fake_claude_args.json").unlink()
+    again = agent_runner.start("A4", "FAKECO", pod)
+    assert again["status"] == "skipped" and "nothing new since" in again["message"]
+    assert not (pod / "fake_claude_args.json").exists()          # Claude never started
+    # a new filing arrives -> the inputs changed -> it runs again
+    d = pod / "names" / "FAKECO" / "raw" / "2026-12-06"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "FAKECO_TRANSCRIPT_2026Q4.txt").write_text("FAKE call transcript\n")
+    assert agent_runner.start("A4", "FAKECO", pod)["status"] == "finished"
+    assert agent_runner.start("A4", "FAKECO", pod, force=True)["status"] == "finished"   # force always runs
+    s = {r["agent"]: r for r in usage.summary(pod)}["A4"]
+    assert s["runs"] == 3 and s["skipped"] == 1 and s["cache_read"] == 150000
+    html = pod_app.workshop_page(dashboard_g(pod), pod, True)
+    assert "API-price $" in html and "skipped because their inputs hadn't changed" in html
+
+
+def test_app_asks_before_rerunning_unchanged(pod):
+    import agent_runner
+    agent_runner.start("A4", "FAKECO", pod)
+    res = pod_app.start_run(pod, "A4", "FAKECO")
+    assert not res["ok"] and res["skipped"] and "Nothing new" in res["message"]
+
+
+def test_skill_edit_counts_as_new_input(pod):
+    import agent_runner
+    agent_runner.start("A4", "FAKECO", pod)
+    sk = pod / "skills" / "a4-credibility-analyst"
+    sk.mkdir(parents=True, exist_ok=True)
+    (sk / "SKILL.md").write_text("FAKE skill v2\n")
+    assert agent_runner.unchanged("A4", "FAKECO", pod) is None
+
+
+def dashboard_g(pod):
+    import dashboard
+    return dashboard.gather(pod, D)
+
+
+def test_bundle_is_slimmer_but_keeps_every_number(pod):
+    import agent_inputs
+    d = pod / "names" / "FAKECO" / "raw" / "2026-12-06"
+    d.mkdir(parents=True, exist_ok=True)
+    body = ("<html><ix:header><ix:hidden>FAKE hidden tags " + "x" * 5000 + "</ix:hidden></ix:header>"
+            "<p>Revenue    was   $1,234   million (FAKE).</p>" + "<p>&nbsp;</p>" * 40 +
+            "<p>Table of Contents</p><p>Page 3 of 9</p><table><tr><td>Gross margin</td><td>41.3%</td></tr></table>"
+            "<p>12</p></html>")
+    (d / "FAKECO_SEC_10Q_2026Q4.htm").write_text(body)
+    (d / "FAKECO_SEC_10Q_2026Q4_copy.htm").write_text(body)
+    ok, _, out = agent_inputs.build("A2", pod / "names" / "FAKECO", pod)
+    text = out.read_text()
+    assert ok and "Revenue was $1,234 million (FAKE)." in text and "Gross margin | 41.3%" in text
+    assert "FAKE hidden tags" not in text and "Page 3 of 9" not in text and "\n12\n" in text
+    assert "\n\n\n" not in text.split("FAKECO_SEC_10Q_2026Q4.htm =====")[1][:400]
+    assert "(same text as FAKECO/raw/2026-12-06/FAKECO_SEC_10Q_2026Q4.htm: not repeated)" in text

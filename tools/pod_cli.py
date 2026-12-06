@@ -91,6 +91,9 @@ def run_name(ticker: str, pod: Path = POD, yes: bool = False, out=print, max_age
             out(f"   - {p}")
         for p in rec.get("your_files_changed", []):
             out(f"   ! {p}")
+        if rec["status"] == "skipped":
+            out(f"STOP: {agent} skipped: {rec['message']} To run it anyway: ./pod agent {agent} {t} --force")
+            return 2
         if rec["status"] != "finished" or rec.get("check") != "PASS":
             out(f"STOP: {agent} {rec['status']}: {rec['message']}. Look at runs/{rec['id']}/ and fix before going on.")
             return 2
@@ -111,6 +114,7 @@ def main(argv=None) -> int:
     a_ag = sub.add_parser("agent", help="run one agent")
     a_ag.add_argument("agent")
     a_ag.add_argument("ticker", nargs="?")
+    a_ag.add_argument("--force", action="store_true", help="run even if nothing changed since the last passing run")
     sub.add_parser("file", help="file inbox/ into raw/")
     sub.add_parser("daily", help="run daily.sh")
     a_set = sub.add_parser("setup", help="one-time setup: ./pod setup alpaca | ./pod setup sec")
@@ -134,7 +138,8 @@ def main(argv=None) -> int:
         show(pod_steps.walk(d, pod))
         return 0
     if a.cmd == "agent":
-        return agent_runner.main([a.agent] + ([a.ticker] if a.ticker else []) + ["--pod", str(pod)])
+        return agent_runner.main([a.agent] + ([a.ticker] if a.ticker else []) + ["--pod", str(pod)]
+                                 + (["--force"] if a.force else []))
     if a.cmd == "file":
         (pod / "inbox").mkdir(exist_ok=True)
         filed, rejected = filer.file_inbox(pod)

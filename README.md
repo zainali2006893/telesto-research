@@ -434,7 +434,7 @@ finishes, `daily.sh` runs) the page updates by itself within a few seconds.
 | **Names** | The board: one card per name by status, with progress through steps 1 to 8 and a badge per agent (Locked with the reason on hover, Ready, Queued, Running, Done, Fix), "Run N ready" per card and "Run all ready across the desk". Below it, one page per name (chips to switch): your files, what's new since you last looked (new filings as one line, e.g. "3x SEC 8K, 1x Form 4"), agent badges, the 12 steps (folded), the bear panel, a drop zone for that name's files, and your decision journal. "Start a new name" sits under the board |
 | **Book** | Portfolio (value, return vs SPY/QQQ, positions with loser lines, book shape), every Monitor alert with Acknowledge / Snooze 7d, data gaps (folded), and the call log with Brier and calibration |
 | **Desk** | Run A1, talk to A0 (and its monthly review), recent conversations, your worldview and bottleneck map, the calendar, weekly review, radar, sparring log, tracker digest, X accounts |
-| **Workshop** | The machinery: the queue, the run in progress with a live log, Add data (drag files in; the Filer labels them and stores them in `names/TICKER/raw/<today>/`; raw_guard locks them), every past run with its output check, skill evals |
+| **Workshop** | The machinery: the queue, the run in progress with a live log, Add data (drag files in; the Filer labels them and stores them in `names/TICKER/raw/<today>/`; raw_guard locks them), the Tokens table (what each agent used this week, and runs skipped because nothing changed), every past run with its output check and token numbers, skill evals |
 
 **Acknowledge and snooze** (`tools/alert_acks.py`). Acknowledge hides an alert while it keeps firing; if it
 stops firing and later fires again, it comes back. Snooze 7d hides it for a week. Undo brings it back at once.
@@ -504,6 +504,15 @@ Things to check on your Mac the first time: `claude` is on PATH and signed in wi
 in `-p`); the "Open in Terminal" buttons may ask once for permission to control Terminal (System Settings >
 Privacy & Security > Automation).
 
+
+### Saving tokens
+
+An agent only re-runs when something it reads has changed: a new filing, an edited thesis, a new fact
+base, a changed sector pack or skill. Otherwise the app says "nothing new since ..." and offers "Run
+anyway" (Terminal: `./pod agent A4 CBRS --force`). The Tokens table on Workshop shows what each agent
+used over the last 7 days (`python3 tools/usage.py --days 30` for longer). Input bundles are pre-parsed in
+Python (padding and page furniture dropped, duplicate filings once), and the bear panel writes its five
+bears in one pass. Every agent stays on Opus 5.5.
 
 ## 21. Judgement tools (built into Today and each name page, no new tabs)
 

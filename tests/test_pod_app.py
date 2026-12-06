@@ -44,7 +44,9 @@ if mode == "sneaky":
     th.write_text("agent words that must never stay\n")
     (pathlib.Path("names") / t / "notes" / "agent_note.md").write_text("agent note\n")
 print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "FAKE run done"}]}}))
-print(json.dumps({"type": "result", "subtype": "success"}))
+print(json.dumps({"type": "result", "subtype": "success", "num_turns": 3, "duration_ms": 4000,
+                  "total_cost_usd": 0.42, "usage": {"input_tokens": 1200, "output_tokens": 800,
+                                                    "cache_read_input_tokens": 50000, "cache_creation_input_tokens": 3000}}))
 '''
 
 

@@ -2,6 +2,12 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Fewer tokens per run (2026-12-06)
+- **No re-runs on the same inputs.** Before an agent starts, the pod checks whether anything it would read has changed (its files, the sector pack, its skill) since the last run that passed its check. If nothing has, it doesn't start Claude and says "nothing new since ...". In the app you can still click "Run anyway"; in Terminal add `--force` (`./pod agent A4 CBRS --force`).
+- **Token log.** Workshop now has a Tokens table: per agent, runs, chat turns, skipped runs, new tokens, cache reads, tokens out and the API-price estimate Claude Code reports. On Pro you pay nothing extra: read the $ as a share of your weekly limit. Each past run shows its own numbers too. Also `python3 tools/usage.py`.
+- **Slimmer input bundles.** Filings are pre-parsed in Python before an agent sees them: runs of spaces and blank lines collapsed, "Table of Contents" and "Page N of M" lines dropped, the hidden inline-XBRL block removed, and the same filing filed twice included once. Same words, so quotes still match raw/.
+- **Bear panel in one pass.** A6 now writes its five bears one after another in one go instead of five separate agents that each re-read the bundle. Each bear must still find a different argument. Coach (A7), post-mortem (A8) and sparring (A0) stay separate. All agents stay on Opus 5.5.
+
 ## Taiwan monthly revenue, X thread kit (2026-12-06)
 - **Taiwan monthly revenue in the daily run.** TSMC, Hon Hai, Quanta, Wistron, Wiwynn, Accton and ASE report revenue every month, weeks before US prints. The tracker pulls them from the free TWSE open data (no key) into data/trackers/: revenue in thousand NTD, year on year %, month on month % and year to date %. Each row is dated the day it became public. The list lives in the semis/AI infra sector pack, so you edit it there. Rules can use it, e.g. `tracker:twrev:2382:yoy_pct`. daily.sh runs the trackers every time now.
 - **X thread + chart** on a name page, once the variant step is done: a chart of your estimate vs what was reported, the price vs SPY/QQQ/SMH, 5 empty post slots and the numbers you can use, each tagged [SEC], [Call], [Feed] (market price) or [Est] (your estimate). The words are yours; it writes none. Licensed data stays out.

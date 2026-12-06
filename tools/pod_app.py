@@ -71,6 +71,7 @@ import raw_guard  # noqa: E402
 import review  # noqa: E402
 import scorecard  # noqa: E402
 import xthread  # noqa: E402
+import usage  # noqa: E402
 import sector_pack  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -175,7 +176,8 @@ function poll(){fetch('/api/stamp').then(function(r){return r.json()}).then(func
 }).catch(function(){var b=document.getElementById('livebadge'); b.className='live off'; b.textContent='app stopped: run ./pod again';});}
 setInterval(poll, 2500); document.addEventListener('DOMContentLoaded', poll);
 function after(j){ toast(j.message); refresh(true); }
-function runAgent(a,t){ api('/api/run',{agent:a,ticker:t}).then(after); }
+function runAgent(a,t,force){ api('/api/run',{agent:a,ticker:t,force:!!force}).then(function(j){
+  if(j.skipped){ if(confirm(j.message+'\n\nRun it anyway? It uses your Pro plan.')) runAgent(a,t,true); return; } after(j); }); }
 function runAll(t){ var what=t?('every agent that can run on '+t):'every agent that can run, on every name';
   if(!confirm('Queue '+what+'? Each run uses your Claude Pro plan. It stops at the first step that is yours.')) return;
   api('/api/run-all',{ticker:t}).then(after); }
@@ -391,7 +393,8 @@ class Queue:
             job = self.current
             try:
                 if job["kind"] == "agent":
-                    rec = agent_runner.start(job["agent"], job.get("ticker") or None, self.pod)
+                    rec = agent_runner.start(job["agent"], job.get("ticker") or None, self.pod,
+                                             force=bool(job.get("force")))
                     self.history.append(f"{job['agent']} {job.get('ticker', '')}: {rec['status']} {rec.get('check', '')}")
                 else:
                     lines: list[str] = []
@@ -558,11 +561,20 @@ def run_card(r: dict, pod: Path, live: bool = False) -> str:
             + log)
     head = (f"<b>{e(r['agent'])} {e(r.get('agent_name', ''))}</b> {e(r.get('ticker', ''))} "
             f"<span class='pill {tone}'>{e(r.get('status', ''))}{' · ' + e(r['check']) if r.get('check') else ''}</span> "
-            f"<span class='small muted'>{e(r.get('started', '').replace('T', ' '))}</span>"
+            f"<span class='small muted'>{e(r.get('started', '').replace('T', ' '))}{usage_note(r)}</span>"
             f"<div class='small'>{e(r.get('message', ''))}</div>")
     if live:
         return f"<div class='card'>{head}{body}</div>"
     return f"<details class='card' id='run-{e(r['id'])}' style='margin-bottom:8px'><summary>{head}</summary>{body}</details>"
+
+
+def usage_note(r: dict) -> str:
+    u = r.get("usage") or {}
+    if not u:
+        return ""
+    fresh = int(u.get("input", 0)) + int(u.get("cache_write", 0))
+    return (f" · {usage._k(fresh)} new tokens in, {usage._k(int(u.get('cache_read', 0)))} cache reads, "
+            f"{usage._k(int(u.get('output', 0)))} out, {u.get('turns', 0)} turns, API-price ${float(u.get('cost_usd', 0)):.2f}")
 
 
 def queue_html(pod: Path) -> str:
@@ -800,6 +812,7 @@ def workshop_page(g: dict, pod: Path, have: bool) -> str:
     if current:
         out.append("<h2>Running now</h2>" + run_card(current, pod, live=True))
     out.append(intake_page(g, pod).replace("<h1>Add data</h1>", "<h2>Add data</h2>", 1))
+    out.append("<h2>Tokens</h2>" + usage.html_table(pod))
     out.append("<h2>Past agent runs</h2>")
     out += [run_card(r, pod) for r in runs if r is not current] or ["<p class='muted'>No runs yet.</p>"]
     out.append("<h2>Skill evals</h2>" + dashboard.render_evals(g))
@@ -987,7 +1000,7 @@ def chats_html(pod: Path) -> str:
     return f"<h2>Recent conversations</h2><ul class='small'>{rows}</ul>"
 
 
-def start_run(pod: Path, agent: str, ticker: str) -> dict:
+def start_run(pod: Path, agent: str, ticker: str, force: bool = False) -> dict:
     agent = agent.upper()
     ticker = ticker.upper()
     if agent not in agent_runner.SKILLS:
@@ -1001,7 +1014,15 @@ def start_run(pod: Path, agent: str, ticker: str) -> dict:
         return {"ok": False, "message": f"BLOCKED: {agent} may not start on {ticker}: {why}"}
     if not agent_runner.claude_bin():
         return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
-    ahead = queue_for(pod).add({"kind": "agent", "agent": agent, "ticker": ticker})
+    same = None if force else agent_runner.unchanged(agent, ticker or None, pod)
+    if same:
+        return {"ok": False, "skipped": True,
+                "message": f"Nothing new for {agent} on {ticker or 'the desk'} since {same['started'][:16].replace('T', ' ')}: "
+                "same inputs as a run that passed its check, so it would give you the same answer."}
+    job = {"kind": "agent", "agent": agent, "ticker": ticker}
+    if force:
+        job["force"] = True
+    ahead = queue_for(pod).add(job)
     if ahead < 0:
         return {"ok": False, "message": f"{agent} on {ticker or 'the desk'} is already queued or running."}
     time.sleep(0.3)
@@ -1088,7 +1109,7 @@ class Handler(BaseHTTPRequestHandler):
             args = json.loads(body or b"{}")
             s = lambda k: str(args.get(k, ""))  # noqa: E731
             if url.path == "/api/run":
-                return self._json(start_run(self.pod, s("agent"), s("ticker")))
+                return self._json(start_run(self.pod, s("agent"), s("ticker"), args.get("force") is True))
             if url.path == "/api/run-all":
                 return self._json(start_all(self.pod, s("ticker")))
             if url.path == "/api/queue/clear":

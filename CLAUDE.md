@@ -75,6 +75,7 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 - Judgement tools (README section 21): book_risk.py, drills.py, review.py (weekly, drift, what-changed), variant_table.py, base_rates.py, journal.py, earnings.py playbook. All information only. journal.md is Zain's words: agents read it (A8), never write it.
 - `./pod run|status|agent|file|daily` (tools/pod_cli.py): `run` walks the 12 steps (tools/pod_steps.py) and stops at every step that is Zain's.
 - `tools/agent_runner.py AGENT [TICKER]`: gate -> `claude -p "/skill T"` with deny rules -> restore Zain's files if touched -> check_agent_output. Records runs/<id>/. A0 and A7 are conversations: `tools/agent_chat.py` (the app's Talk panel) runs each turn as `claude -p --resume` with the same gate, deny rules, file restore and checks.
+- Token cuts: agent_runner fingerprints everything an agent would read (inputs, sector pack, its skill) and skips the run when it matches the last run that passed its check (`--force`, or "Run anyway" in the app, overrides). `tools/usage.py` keeps runs/usage.jsonl (tokens, turns, API-price estimate per run and chat turn; Workshop tab). Bundles are pre-parsed (whitespace and page furniture dropped, inline-XBRL header removed, duplicate filings included once). The bear panel (A6) writes its five personas in one pass. Every agent stays on Opus 5.5.
 - Tests: `python3 -m pytest -q`
 
 ## Skill evals (after editing any SKILL.md)
