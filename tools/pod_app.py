@@ -180,7 +180,7 @@ function typing(){var a=document.activeElement; return a&&(a.tagName==='INPUT'||
 function refresh(force){ if(POD_BUSY||(!force&&typing())) return;
   fetch('/api/main').then(function(r){return r.text()}).then(function(h){
     var y=window.scrollY, open=[].map.call(document.querySelectorAll('details[open]'),function(d){return d.id});
-    document.querySelector('main').innerHTML=h; show(true);
+    document.querySelector('main').innerHTML=h; show(true); if(window.vsInit) vsInit();
     open.forEach(function(id){var d=id&&document.getElementById(id); if(d) d.open=true}); window.scrollTo(0,y);
     var lv=document.getElementById('livelog'); if(lv) lv.scrollTop=lv.scrollHeight; });}
 function poll(){fetch('/api/stamp').then(function(r){return r.json()}).then(function(j){
@@ -1043,8 +1043,8 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("book", "Book", book_page(g, pod)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}</script>"),
+                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     full = full.replace("</body>", "<div class='live' id='livebadge'>live</div><div id='toast' role='status'></div>"

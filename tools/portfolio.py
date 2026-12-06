@@ -19,6 +19,7 @@ import csv
 import datetime as dt
 import html
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -146,6 +147,160 @@ def growth_chart(series: dict[str, list[tuple[dt.date, float]]], w: int = 960, h
     return "".join(parts)
 
 
+RANGES = (("m1", "1 month", 31), ("m3", "3 months", 92), ("all", "Since start", None))
+RANGE_WORDS = {"m1": "over the last month", "m3": "over the last 3 months", "all": "since start"}
+
+
+def _on_or_before(series: list[tuple[dt.date, float]], d: dt.date) -> float | None:
+    v = None
+    for day, x in series:
+        if day > d:
+            break
+        v = x
+    return v
+
+
+def vs_series(book: list[tuple[dt.date, float]], other: list[tuple[dt.date, float]], days: int | None
+              ) -> list[tuple[dt.date, float, float]]:
+    """[(date, book %, benchmark %)] on the book's dates, both restarted at 0 at the start of the window."""
+    if not book:
+        return []
+    end = book[-1][0]
+    start = end - dt.timedelta(days=days) if days else book[0][0]
+    pts = []
+    for d, g in book:
+        if d < start:
+            continue
+        b = _on_or_before(other, d)
+        if b is None:
+            continue
+        pts.append((d, g, b))
+    if len(pts) < 2:
+        return []
+    k0, b0 = 1 + pts[0][1] / 100, 1 + pts[0][2] / 100
+    return [(d, ((1 + g / 100) / k0 - 1) * 100, ((1 + b / 100) / b0 - 1) * 100) for d, g, b in pts]
+
+
+def headline(pts: list[tuple[dt.date, float, float]], bench_name: str, rng: str) -> tuple[str, str]:
+    gap = pts[-1][1] - pts[-1][2]
+    word = "ahead of" if gap >= 0 else "behind"
+    return f"You're {abs(gap):.1f}% {word} {bench_name} {RANGE_WORDS[rng]}", ("good" if gap >= 0 else "crit")
+
+
+def vs_svg(pts: list[tuple[dt.date, float, float]], bench_name: str, w: int = 1000, h: int = 300) -> str:
+    """One bold line for the book, one thin line for the benchmark, the gap shaded green (ahead) or red (behind).
+    Dates along the bottom; no labels on the lines (the legend sits under the chart)."""
+    pad_l, pad_r, pad_t, pad_b = 52, 16, 14, 30
+    vals = [v for _, a, b in pts for v in (a, b)] + [0.0]
+    lo, hi = min(vals), max(vals)
+    if hi == lo:
+        hi += 1
+    lo, hi = lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.08
+    n = len(pts)
+    x = lambda i: pad_l + i / (n - 1) * (w - pad_l - pad_r)  # noqa: E731
+    y = lambda v: pad_t + (hi - v) / (hi - lo) * (h - pad_t - pad_b)  # noqa: E731
+    out = [f'<svg viewBox="0 0 {w} {h}" class="vs" role="img" aria-label="Your book against {e(bench_name)}">']
+    step = next(st for st in (0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 500) if (hi - lo) / st <= 6)
+    v = math.ceil(lo / step) * step
+    while v <= hi:
+        out.append(f'<line x1="{pad_l}" x2="{w - pad_r}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="g"/>'
+                   f'<text x="{pad_l - 8}" y="{y(v) + 4:.1f}" class="ax" text-anchor="end">{v:+g}%</text>')
+        v += step
+    out.append(f'<line x1="{pad_l}" x2="{w - pad_r}" y1="{y(0):.1f}" y2="{y(0):.1f}" class="zero"/>')
+    up, down = [], []
+    for i in range(n - 1):
+        a0, b0, a1, b1 = pts[i][1], pts[i][2], pts[i + 1][1], pts[i + 1][2]
+        q = (f"M{x(i):.1f} {y(a0):.1f}L{x(i + 1):.1f} {y(a1):.1f}L{x(i + 1):.1f} {y(b1):.1f}"
+             f"L{x(i):.1f} {y(b0):.1f}Z")
+        (up if (a0 - b0) + (a1 - b1) >= 0 else down).append(q)
+    out.append(f'<path d="{"".join(up)}" class="ahead"/><path d="{"".join(down)}" class="behind"/>')
+    line = lambda k: "M" + "L".join(f"{x(i):.1f} {y(p[k]):.1f}" for i, p in enumerate(pts))  # noqa: E731
+    out.append(f'<path d="{line(2)}" class="bench"/><path d="{line(1)}" class="book"/>')
+    ticks = sorted({round(i * (n - 1) / 4) for i in range(5)})
+    for j, i in enumerate(ticks):
+        anchor = "start" if j == 0 else "end" if i == n - 1 else "middle"
+        out.append(f'<text x="{x(i):.1f}" y="{h - 8}" class="ax" text-anchor="{anchor}">'
+                   f'{pts[i][0].day} {pts[i][0]:%b}{" " + str(pts[i][0].year) if j == 0 else ""}</text>')
+    out.append(f'<line class="cur" x1="0" x2="0" y1="{pad_t}" y2="{h - pad_b}" style="display:none"/>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+VS_CSS = """
+.vsbox{position:relative}.vsbox .ctl{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:8px}
+.vsbox .ctl button{font:600 12px/1 Inter,system-ui,sans-serif;padding:7px 11px;border-radius:8px;border:1px solid var(--line);
+background:transparent;color:var(--ink2);cursor:pointer;margin-left:4px}.vsbox .ctl button.on{background:var(--ink);color:#1E1438;border-color:var(--ink)}
+.vsbox h2.head{font:500 30px/1.2 var(--serif);margin:4px 0 10px}
+svg.vs{width:100%;height:auto;display:block}svg.vs .g{stroke:var(--line);stroke-width:1}svg.vs .zero{stroke:var(--muted);stroke-dasharray:4 4}
+svg.vs .ax{fill:var(--muted);font-size:12px}svg.vs .book{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:round}
+svg.vs .bench{fill:none;stroke:var(--muted);stroke-width:1.6}svg.vs .ahead{fill:rgba(79,209,165,.28)}svg.vs .behind{fill:rgba(255,107,114,.28)}
+svg.vs .cur{stroke:var(--ink2);stroke-width:1}
+.vsbox .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--muted);margin-top:6px}
+.vsbox .legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.vstip{position:absolute;pointer-events:none;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;
+font-size:12px;display:none;white-space:nowrap;z-index:2}
+.vspane{display:none}.vspane.on{display:block}
+"""
+
+VS_JS = r"""
+function vsPick(k,v){var b=document.querySelector('.vsbox'); if(!b) return; b.dataset[k]=v; try{localStorage.setItem('vs_'+k,v);}catch(x){}
+  vsShow(b);}
+function vsShow(b){ var id=b.dataset.bench+'_'+b.dataset.rng;
+  b.querySelectorAll('.vspane').forEach(function(p){p.classList.toggle('on',p.dataset.id===id)});
+  b.querySelectorAll('.ctl button').forEach(function(x){x.classList.toggle('on',b.dataset[x.dataset.k]===x.dataset.v)}); }
+function vsInit(){ var b=document.querySelector('.vsbox'); if(!b||b.dataset.ready) return; b.dataset.ready=1;
+  try{['bench','rng'].forEach(function(k){var v=localStorage.getItem('vs_'+k); if(v&&b.querySelector('.vspane[data-id*="'+v+'"]')) b.dataset[k]=v;});}catch(x){}
+  vsShow(b);
+  b.addEventListener('mousemove',function(ev){ var p=b.querySelector('.vspane.on'); if(!p) return; var s=p.querySelector('svg'), t=b.querySelector('.vstip');
+    var pts=JSON.parse(p.dataset.pts), r=s.getBoundingClientRect(), vb=s.viewBox.baseVal, sx=(ev.clientX-r.left)*vb.width/r.width;
+    var x0=52, x1=vb.width-16; if(sx<x0-10||sx>x1+10||ev.clientY<r.top||ev.clientY>r.bottom){t.style.display='none'; s.querySelector('.cur').style.display='none'; return;}
+    var i=Math.max(0,Math.min(pts.length-1,Math.round((sx-x0)/(x1-x0)*(pts.length-1)))), q=pts[i], cx=x0+i/(pts.length-1)*(x1-x0);
+    var c=s.querySelector('.cur'); c.setAttribute('x1',cx); c.setAttribute('x2',cx); c.style.display='';
+    var g=q[1]-q[2]; t.innerHTML='<b>'+q[0]+'</b><br>Your book '+(q[1]>=0?'+':'')+q[1].toFixed(1)+'%<br>'+p.dataset.bn+' '+(q[2]>=0?'+':'')+q[2].toFixed(1)+'%<br>'+
+      '<span style="color:var(--'+(g>=0?'good':'crit')+')">'+(g>=0?'Ahead by ':'Behind by ')+Math.abs(g).toFixed(1)+'%</span>';
+    var br=b.getBoundingClientRect(); t.style.display='block'; t.style.left=Math.min(ev.clientX-br.left+14,br.width-170)+'px'; t.style.top=(ev.clientY-br.top+10)+'px'; });
+  b.addEventListener('mouseleave',function(){var t=b.querySelector('.vstip'); if(t) t.style.display='none';}); }
+document.addEventListener('DOMContentLoaded',vsInit);
+"""
+
+
+def vs_chart_html(pod: Path, book: list[tuple[dt.date, float]]) -> str:
+    """The app's 'am I beating the market?' chart: pick one benchmark and a window; the headline says the gap."""
+    if len(book) < 2:
+        return ""
+    start, end = book[0][0], book[-1][0]
+    panes, have = [], []
+    for b in BENCHMARKS:
+        other = bench(pod, b, start - dt.timedelta(days=7), end)
+        if len(other) < 2:
+            continue
+        for key, _, days in RANGES:
+            pts = vs_series(book, other, days)
+            if not pts:
+                continue
+            have.append((b, key))
+            words, tone = headline(pts, b, key)
+            data = json.dumps([[f"{d.day} {d:%b %Y}", round(a, 2), round(c, 2)] for d, a, c in pts])
+            panes.append(f"<div class='vspane' data-id='{b}_{key}' data-bn='{b}' data-pts='{e(data)}'>"
+                         f"<h2 class='head {tone}'>{e(words)}</h2>{vs_svg(pts, b)}</div>")
+    if not panes:
+        return ""
+    b0, r0 = ("SPY", "all") if ("SPY", "all") in have else have[0]
+    bb = "".join(f"<button data-k='bench' data-v='{b}' onclick=\"vsPick('bench','{b}')\">{b}</button>"
+                 for b in BENCHMARKS if any(h[0] == b for h in have))
+    rb = "".join(f"<button data-k='rng' data-v='{k}' onclick=\"vsPick('rng','{k}')\">{e(lbl)}</button>"
+                 for k, lbl, _ in RANGES if any(h[1] == k for h in have))
+    return (f"<div class='card vsbox' data-bench='{b0}' data-rng='{r0}'><div class='lbl small muted'>AM I BEATING THE MARKET?"
+            f"</div><div class='ctl'><div><span class='small muted'>Compare with</span>{bb}</div><div>{rb}</div></div>"
+            + "".join(panes)
+            + "<div class='legend'><span><i style='background:var(--ink);height:4px'></i>Your book (bold line)</span>"
+            "<span><i style='background:var(--muted)'></i>The benchmark you picked</span>"
+            "<span><i style='background:rgba(79,209,165,.6);height:10px'></i>Green: you're ahead</span>"
+            "<span><i style='background:rgba(255,107,114,.6);height:10px'></i>Red: you're behind</span>"
+            "<span>Hover the chart for the date and both numbers. Money you add or take out doesn't count.</span></div>"
+            "<div class='vstip'></div></div>")
+
+
 def money(v, sign: bool = False) -> str:
     if v is None:
         return "-"
@@ -208,9 +363,13 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
     if s["growth"]:
         start, end = s["growth"][0][0], s["growth"][-1][0]
         series = {"Your book": s["growth"], **{b: bench(pod, b, start, end) for b in BENCHMARKS}}
-        out.append("<h2>How the book is doing</h2><div class='card'>" + growth_chart(series) +
-                   "<p class='small muted'>Return since the account opened, against SPY, QQQ and SMH (semis) over the same days. "
-                   "Money you add or take out doesn't count as return.</p></div>")
+        vs = vs_chart_html(pod, s["growth"]) if app else ""
+        if vs:
+            out.append(vs)
+        else:
+            out.append("<h2>How the book is doing</h2><div class='card'>" + growth_chart(series) +
+                       "<p class='small muted'>Return since the account opened, against SPY, QQQ and SMH (semis) over the "
+                       "same days. Money you add or take out doesn't count as return.</p></div>")
     else:
         out.append("<p class='small muted'>The performance chart appears after the next Alpaca refresh "
                    "(it reads your account's daily value history).</p>")
