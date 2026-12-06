@@ -103,7 +103,8 @@ def prepare(pod: Path, case: dict, today: dt.date | None = None) -> Path:
     run = run_dir / "run.sh"
     run.write_text("#!/bin/bash\n# Runs the skill once in the sandbox with your Claude Code (Pro) login. FAKE data only.\n"
                    f'cd "$(dirname "$0")/pod" || exit 1\n'
-                   f'{cmd} 2>&1 | tee ../claude_output.txt\n'
+                   '# Agents need no connectors: this keeps your claude.ai connectors (and their warnings) out.\n'
+                   f'ENABLE_CLAUDEAI_MCP_SERVERS=false {cmd} 2>&1 | tee ../claude_output.txt\n'
                    'if grep -qi "not logged in" ../claude_output.txt; then\n'
                    '  echo; echo "Claude Code is not signed in. Type: claude   then: /login   (pick your Pro plan), then run this again."\n'
                    '  exit 1\nfi\n'

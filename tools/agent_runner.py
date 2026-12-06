@@ -81,6 +81,11 @@ LOGIN_HINT = ("Claude Code is not signed in. In Terminal type `claude`, then `/l
               "close it with /exit and run the agent again.")
 
 
+def agent_env() -> dict:
+    """Agents need no connectors: keep your claude.ai connectors (and their warnings) out of agent runs."""
+    return {**os.environ, "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+
+
 def logged_out(line: str) -> bool:
     """True if Claude Code said it is not signed in (it prints 'Not logged in · Please run /login')."""
     return "not logged in" in line.lower()
@@ -325,7 +330,7 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         log.write(f"$ {rec['command']}\n\n")
         log.flush()
         try:
-            proc = subprocess.Popen(cmd, cwd=pod, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            proc = subprocess.Popen(cmd, cwd=pod, env=agent_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     stdin=subprocess.DEVNULL, text=True, bufsize=1)
             deadline = time.time() + TIMEOUT_S
             for line in proc.stdout:

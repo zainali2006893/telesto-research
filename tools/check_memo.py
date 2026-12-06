@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rawtext import UnreadableFile, normalise, raw_files, read_text  # noqa: E402
+from rawtext import TABLE_TYPES, UnreadableFile, normalise, raw_files, read_text  # noqa: E402
 import raw_guard  # noqa: E402
 
 TAG = re.compile(r"\[(src|mine|calc|skip)(?:\s*:\s*([^\]]*))?\]", re.I)
@@ -101,7 +101,12 @@ class RawLibrary:
     def text(self, p: Path) -> str:
         if p not in self._cache:
             try:
-                self._cache[p] = normalise(read_text(p))
+                text = read_text(p)
+                if p.suffix.lower() in TABLE_TYPES:
+                    # A CSV row can be quoted as shown in the table view ("a | b") or exactly as
+                    # the line sits in the file ("a,b"): accept both.
+                    text += "\n" + p.read_text(encoding="utf-8-sig", errors="replace")
+                self._cache[p] = normalise(text)
             except UnreadableFile as e:
                 self.unreadable.append(str(e))
                 self._cache[p] = ""
