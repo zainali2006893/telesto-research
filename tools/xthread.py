@@ -9,6 +9,9 @@ It writes no sentences of its own (house rule 4: the words are yours). It does t
        get mixed up in public:  [SEC: 10-Q 2026Q3]   [Feed: Alpaca 2026-12-05]   [Est: your estimate FY2027].
        Bloomberg and Capital IQ numbers are left out (house rule 8) and listed in publish_check.md.
 
+If companies linked to this name on your supply-chain map have filed or printed, their newest read-through
+numbers are listed too, re-tagged [SEC]/[Call]/[Tracker] for public use.
+
 Available once agents/variant_note.md exists (step 4), so a single-chart post can go out on a name that
 stays on Watch. Output: names/TICKER/substack/x/YYYY-MM-DD/ (thread.md, chart_NN.png, publish_check.md).
 
@@ -20,11 +23,13 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import exhibits  # noqa: E402
+import read_throughs  # noqa: E402
 import monitor  # noqa: E402
 import rules_sheet as rs  # noqa: E402
 
@@ -88,6 +93,40 @@ def est_chart(plt, metric: str, pts, est: list[dict], out: Path, ticker: str) ->
     plt.close(fig)
 
 
+RT_SRC = re.compile(r"\[src:\s*([A-Z0-9.\-]+):(\d{4}-\d{2}-\d{2})/([^\]]+)\]")
+RT_TRACKER = re.compile(r"\[tracker:\s*(\S+)\s+(\d{4}-\d{2}-\d{2})\]")
+
+
+def public_tag(line: str) -> str:
+    """Read-through log tags -> the public kinds: [SEC: NVDA 10Q, filed 2026-11-20], [Call: ...], [Tracker: ...]."""
+    def src(m):
+        kind = read_throughs.file_kind(m.group(3), m.group(1))
+        if kind.startswith("SEC"):
+            return f"[SEC: {m.group(1)} {kind[4:]}, {m.group(2)}]"
+        if "TRANSCRIPT" in kind or "CALL" in kind:
+            return f"[Call: {m.group(1)} call, {m.group(2)}]"
+        return f"[Source: {m.group(1)} {kind.lower()}, {m.group(2)}]"
+    line = RT_SRC.sub(src, line)
+    return RT_TRACKER.sub(lambda m: f"[Tracker: {m.group(1)}, {m.group(2)}]", line)
+
+
+def read_through_numbers(name_dir: Path, pod: Path, entries: int = 3, per_entry: int = 4) -> list[str]:
+    """The newest read-through entries for this name, their numbers re-tagged for public use. Licensed files and
+    numbers whose source isn't a raw/ file are left out."""
+    p = name_dir / "agents" / read_throughs.OUT_NAME
+    if not p.exists():
+        return []
+    out = []
+    for sec in re.split(r"(?m)^## ", p.read_text(encoding="utf-8"))[1:entries + 1]:
+        head = sec.splitlines()[0].strip()
+        facts = [ln[2:].strip() for ln in sec.splitlines() if ln.startswith("- ") and "[" in ln
+                 and "not a raw/ file" not in ln and not read_throughs.LICENSED.search(ln)][:per_entry]
+        if facts:
+            out.append(f"- {head}")
+            out += [f"  - {public_tag(f)}" for f in facts]
+    return out
+
+
 def build(name_dir: Path, pod: Path, as_of: dt.date, out_dir: Path | None = None) -> Path:
     ok, why = ready(name_dir)
     if not ok:
@@ -133,6 +172,9 @@ def build(name_dir: Path, pod: Path, as_of: dt.date, out_dir: Path | None = None
         if i == 2 and len(charts) > 1:
             lines += [f"Attach: {charts[1][0]} ({charts[1][1]})", ""]
     lines += ["## Numbers you can use (with their tags)", ""] + (numbers or ["- (none yet: add metrics.csv rows)"])
+    rts = read_through_numbers(name_dir, pod)
+    if rts:
+        lines += ["", "## Read-throughs you can use (from companies you linked on your map; facts only)", ""] + rts
     if not plt:
         lines += ["", "Charts need matplotlib: `python3 -m pip install matplotlib`, then run this again."]
     (out / "thread.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -120,6 +120,10 @@ def main(argv=None) -> int:
     a_set = sub.add_parser("setup", help="one-time setup: ./pod setup alpaca | ./pod setup sec")
     a_set.add_argument("what", choices=["alpaca", "sec"])
     sub.add_parser("refresh", help="prices, latest quotes, positions and implied moves from Alpaca (read-only)")
+    a_pr = sub.add_parser("primer", help="State of the stack packet for one layer of your supply-chain map")
+    a_pr.add_argument("--layer", type=int, default=0)
+    a_rt = sub.add_parser("readthroughs", help="rebuild the read-through log from your supply-chain map (facts only)")
+    a_rt.add_argument("ticker", nargs="?")
     a = ap.parse_args(argv)
     pod = Path(a.pod)
     if a.cmd is None:  # plain ./pod, or a double-click in Finder: start the app
@@ -163,6 +167,13 @@ def main(argv=None) -> int:
         for line in r["problems"]:
             print("note  " + line)
         return 0 if r["linked"] and not r["problems"] else 1
+    if a.cmd == "primer":
+        import primer
+        return primer.main(["--layer", str(a.layer), "--pod", str(pod)])
+    if a.cmd == "readthroughs":
+        import read_throughs
+        read_throughs.main(["build", "--pod", str(pod)])
+        return read_throughs.main(["show", a.ticker, "--pod", str(pod)]) if a.ticker else 0
     if a.cmd == "daily":
         return subprocess.call(["bash", str(pod / "daily.sh")])
     return 1

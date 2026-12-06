@@ -89,6 +89,9 @@ class Report:
         return not self.failures and not self.raw_problems.get("changed") and not self.raw_problems.get("missing")
 
 
+OTHER_NAME = re.compile(r"^([A-Z0-9][A-Z0-9.\-]{0,11}):(\d{4}-\d{2}-\d{2}/.+)$")
+
+
 class RawLibrary:
     """Loads raw files once and finds text in them."""
 
@@ -114,6 +117,14 @@ class RawLibrary:
 
     def resolve(self, ref: str) -> Path | None:
         ref = ref.strip()
+        m = OTHER_NAME.match(ref)
+        if m:   # another name's raw file, e.g. a read-through: [src: NVDA:2026-11-20/NVDA_SEC_10Q_2026Q3.txt]
+            other = self.raw_dir.parent.parent / m.group(1) / "raw"
+            direct = other / m.group(2)
+            if ".." not in Path(m.group(2)).parts and direct.is_file():
+                return direct
+            hits = [p for p in (raw_files(other) if other.is_dir() else []) if p.name == Path(m.group(2)).name]
+            return hits[0] if len(hits) == 1 else None
         direct = self.raw_dir / ref
         if direct.is_file():
             return direct
@@ -121,7 +132,12 @@ class RawLibrary:
         return hits[0] if len(hits) == 1 else None
 
     def rel(self, p: Path) -> str:
-        return p.relative_to(self.raw_dir).as_posix()
+        try:
+            return p.relative_to(self.raw_dir).as_posix()
+        except ValueError:   # another name's raw file
+            parts = p.parts
+            i = len(parts) - 1 - parts[::-1].index("raw") if "raw" in parts else len(parts) - 1
+            return f"{parts[i - 1]}:" + "/".join(parts[i + 1:])
 
 
 def number_variants(num: str) -> list[str]:

@@ -1,6 +1,6 @@
 """Agent inputs: builds the ONLY file an agent is allowed to read, after asking the Gatekeeper.
 
-No AI. Each agent (A0 to A9) has a fixed list of inputs from the spec. This tool:
+No AI. Each agent (A0 to A10) has a fixed list of inputs from the spec. This tool:
   1. asks the Gatekeeper whether the agent's step may start, and stops if it is BLOCKED;
   2. copies the allowed files (and nothing else) into one bundle, file by file, with headers;
   3. lists what it left out on purpose (e.g. the bear panel never sees your notes).
@@ -60,15 +60,16 @@ class Spec:
 
 SPECS: dict[str, Spec] = {
     "A0": Spec("Sparring partner", None, [],
-               ["desk/worldview.md", "desk/bottleneck_map.md", "desk/calendar.csv", "desk/sparring/*.md",
-                "names/*/rules_sheet.md", "names/*/agents/post_mortem.md",
-                "LATEST:data/trackers/digest_*.md"],
+               ["desk/worldview.md", "desk/bottleneck_map.md", "desk/supply_chain_map.md", "desk/calendar.csv",
+                "desk/sparring/*.md", "names/*/rules_sheet.md", "names/*/agents/post_mortem.md",
+                "LATEST:data/trackers/digest_*.md", "data/read_throughs/digest.md"],
                ["names/*/notes/", "names/*/memo.md (it argues with you, not your memo)"],
                "desk/sparring/YYYY-MM-DD.md", desk=True),
     "A1": Spec("Radar and hedges", None, [],
-               ["desk/worldview.md", "desk/bottleneck_map.md", "desk/calendar.csv", "desk/x_log.csv", "desk/x_accounts.csv",
-                "data/screen/*digest*.md", "LATEST:data/trackers/digest_*.md", "desk/private_marks.csv",
-                "names/*/rules_sheet.md", "names/*/agents/links.md"],
+               ["desk/worldview.md", "desk/bottleneck_map.md", "desk/supply_chain_map.md", "desk/calendar.csv",
+                "desk/x_log.csv", "desk/x_accounts.csv", "data/screen/*digest*.md", "LATEST:data/trackers/digest_*.md",
+                "desk/private_marks.csv", "names/*/rules_sheet.md", "names/*/agents/links.md",
+                "data/read_throughs/digest.md"],
                ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv"],
                "desk/radar/YYYY-MM-DD.md", desk=True),
     "A2": Spec("Fact builder", "facts", ["raw/**/*", "packet/risk_factor_diff.md"], [],
@@ -100,11 +101,20 @@ SPECS: dict[str, Spec] = {
     "A8": Spec("Post-mortem", None, ["memo.md", "rules_sheet.md", "check_reports/*.md", "notes/journal.md"],
                ["calls/call_log.csv", "data/prices/{T}.csv", "data/prices/SPY.csv", "alerts/*.md"],
                ["notes/ written after the call closed"], "agents/post_mortem.md"),
-    "A9": Spec("Link hunter", "fact_base", ["thesis.md", "rules_sheet.md", "agents/links.md", "trackers/*.csv"],
-               ["desk/worldview.md", "desk/bottleneck_map.md", "data/macro/*.csv",
+    "A9": Spec("Link hunter", "fact_base", ["thesis.md", "rules_sheet.md", "agents/links.md", "trackers/*.csv",
+                                           "agents/read_throughs.md"],
+               ["desk/worldview.md", "desk/bottleneck_map.md", "desk/supply_chain_map.md", "data/macro/*.csv",
                 "LATEST:data/trackers/digest_*.md", "desk/private_marks.csv"],
                ["agents/fact_base.md (A9 must not leak hypotheses into it, and does not need it)", "memo.md"],
                "agents/links.md"),
+    "A10": Spec("Map coach", None, [],
+                ["desk/supply_chain_map.md", "desk/bottleneck_map.md", "desk/worldview.md",
+                 "data/read_throughs/map_gaps.md", "data/read_throughs/digest.md", "names/*/rules_sheet.md",
+                 "names/*/thesis.md", "names/*/agents/links.md", "LATEST:data/trackers/digest_*.md",
+                 "desk/map_coach/*.md"],
+                ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv",
+                 "names/*/raw/ (it asks questions; a fact comes from the digest or a web page it cites)"],
+                "desk/map_coach/YYYY-MM-DD.md", desk=True),
 }
 
 DATE_DIR = re.compile(r"(?:^|/)(\d{4}-\d{2}-\d{2})(?:/|$)")

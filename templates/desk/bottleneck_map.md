@@ -13,6 +13,7 @@ How the pod uses this file (it only reads it):
   looks for early signals on each constraint. All three get it in their input bundle.
 - Your worldview beliefs can point at a section here ("see bottleneck map: <heading>").
 Write tickers in CAPITALS (e.g. TSM) so the screener can spot them.
+Who sells to whom goes in desk/supply_chain_map.md (its own format), so read-throughs can follow the links.
 -->
 
 Date: YYYY-MM-DD

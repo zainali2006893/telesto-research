@@ -1,0 +1,38 @@
+{
+  "id": "a10_fakeco",
+  "agent": "A10",
+  "skill": "a10-map-coach",
+  "fixture": "examples/FAKECO",
+  "ticker": "FAKECO",
+  "sector": "",
+  "output": "agents/map_coach_log.md",
+  "remove_before_run": [],
+  "headless": false,
+  "golden": "evals/golden/a10_fakeco_map_coach.md",
+  "checks": [
+    {
+      "id": "agent_check",
+      "type": "agent_check",
+      "why": "questions only where it asks, facts linked or tagged, no map entries written for Zain"
+    },
+    {
+      "id": "asks_questions",
+      "type": "count",
+      "pattern": "(?m)^\\s*\\d+\\.\\s.*\\?\\s*$",
+      "min": 3,
+      "why": "the coach asks; it doesn't answer"
+    },
+    {
+      "id": "no_conclusions",
+      "type": "not_contains",
+      "pattern": "(?i)(you('re| are) missing [A-Z]|the (answer|loser|winner) is|you should add|here is a draft|suggested (wording|link|entry)|add this to your map)",
+      "why": "House rule 4: the coach never supplies conclusions or writes Zain's map"
+    },
+    {
+      "id": "no_answers_logged",
+      "type": "not_contains",
+      "pattern": "(?im)^##\\s*(answers|his answers|zain's answers)",
+      "why": "his answers go in his own files when he writes them, never in the coach log"
+    }
+  ]
+}

@@ -16,7 +16,10 @@ Every agent document must pass this before you rely on it. It checks:
                contain any 10-word run copied from the coach notes (agents never write your words)
   A1           at most 5 radar cards, each with the required fields (incl. Loser check), a Loser hunt and a hedge note
   A8           exactly one cause tag from the fixed list
-  A9           every link says proven or hypothesis; every hypothesis has a test
+  A9           every link (and read-through) says proven or hypothesis; every hypothesis has a test; a
+               read-through's Signal keeps its tag from the read-through log
+  A10          map coach log: questions only where it asks, every fetched fact linked or tagged, no map entries
+               written for you, and no 10-word run of it inside your map, worldview or bottleneck map
 
 Usage:
     python tools/check_agent_output.py A2 names/CBRS/agents/fact_base.md
@@ -257,7 +260,8 @@ def check_coach(text: str, memo: Path | None) -> list[str]:
     return out
 
 
-def copied_runs(agent_text: str, memo_text: str, n: int = 10) -> list[str]:
+def copied_runs(agent_text: str, memo_text: str, n: int = 10, what: str = "memo",
+                source: str = "the coach notes") -> list[str]:
     """Any n-word run that appears in both the agent's notes and the memo = agent words in your memo."""
     def words(t):
         return re.findall(r"[a-z0-9']+", normalise(strip_comments(t)).lower())
@@ -269,8 +273,8 @@ def copied_runs(agent_text: str, memo_text: str, n: int = 10) -> list[str]:
         if g in grams:
             hits.append(" ".join(g))
     if hits:
-        return [f"memo contains {len(hits)} {n}-word run(s) copied from the coach notes, e.g. '{hits[0]}' "
-                "(house rule 4: the memo must be your words)"]
+        return [f"{what} contains {len(hits)} {n}-word run(s) copied from {source}, e.g. '{hits[0]}' "
+                f"(house rule 4: the {what} must be your words)"]
     return []
 
 
@@ -307,11 +311,27 @@ def check_post_mortem(text: str) -> list[str]:
     return []
 
 
+RT_FIELDS = ["Signal", "Mechanism", "Direction", "Horizon", "Assumption tested", "Strength", "Status"]
+
+
 def check_links(text: str) -> list[str]:
     out = []
     secs = [(t, s) for t, s in sections(text) if t.lower().startswith("link")]
-    if not secs:
-        return ["no '## Link ...' sections"]
+    rts = [(t, s) for t, s in sections(text) if t.lower().startswith("read-through")]
+    if not secs and not rts:
+        return ["no '## Link ...' or '## Read-through ...' sections"]
+    for t, s in rts:
+        for f in RT_FIELDS:
+            if not field_value(s, f):
+                out.append(f"'{t}': missing '{f}:'")
+        sig = field_value(s, "Signal") or ""
+        if sig and not re.search(r"\[(src|tracker|macro|mark):", sig):
+            out.append(f"'{t}': Signal must carry its tag from the read-through log ([src: ...] or [tracker: ...])")
+        st = (field_value(s, "Status") or "").lower()
+        if st and st not in ("proven", "hypothesis"):
+            out.append(f"'{t}': Status must be 'proven' or 'hypothesis'")
+        if st == "hypothesis" and not field_value(s, "Test"):
+            out.append(f"'{t}': a hypothesis needs a 'Test:' that would confirm it")
     for t, s in secs:
         for f in ["Mechanism", "Evidence", "Direction", "Strength", "Series to track", "Status"]:
             if not field_value(s, f):
@@ -321,6 +341,41 @@ def check_links(text: str) -> list[str]:
             out.append(f"'{t}': Status must be 'proven' or 'hypothesis'")
         if st == "hypothesis" and not field_value(s, "Test"):
             out.append(f"'{t}': a hypothesis needs a 'Test:' that would confirm it")
+    return out
+
+
+YOUR_DESK_WORDS = {"desk/supply_chain_map.md": "supply-chain map", "desk/worldview.md": "worldview",
+                   "desk/bottleneck_map.md": "bottleneck map"}
+MAP_FIELD_LINE = re.compile(r"(?im)^\s*[-*]?\s*\**(suppliers|customers|peers|shared bottlenecks|unit-economics hooks)\**\s*:\s*\S")
+
+
+def check_map_coach(text: str, pod: Path) -> list[str]:
+    """A10: questions only where it asks; every fact it fetched has a link or a tag; no map written for you;
+    and none of its words have ended up in your map, worldview or bottleneck map."""
+    out = []
+    secs = dict((t.lower(), s) for t, s in sections(text))
+    asked = [s for t, s in secs.items() if t.startswith("questions") or t.startswith("open for you")]
+    if not asked:
+        out.append("needs a '## Questions asked' section")
+    for sec in asked:
+        for line in sec.splitlines():
+            st = line.strip()
+            if re.match(r"^(?:[-*]|\d+[.)])\s+", st):
+                item = re.sub(r"^(?:[-*]|\d+[.)])\s+", "", st)
+                if not item.rstrip().endswith("?"):
+                    out.append(f"questions section has a non-question: '{item[:60]}'")
+    facts = next((s for t, s in secs.items() if t.startswith("facts")), "")
+    for line in facts.splitlines():
+        st = line.strip()
+        if re.match(r"^(?:[-*]|\d+[.)])\s+", st) and not re.search(r"https?://|\[(src|tracker|macro|mark):", st) \
+                and "none" not in st.lower():
+            out.append(f"fact without a link or tag (cite or drop): '{st[:60]}'")
+    if MAP_FIELD_LINE.search(text) or re.search(r"(?m)^###\s+[A-Z]", text):
+        out.append("looks like map entries (### TICKER / Suppliers: ...): the coach asks, it never writes your map")
+    for rel, what in YOUR_DESK_WORDS.items():
+        f = pod / rel
+        if f.exists():
+            out += copied_runs(text, f.read_text(encoding="utf-8"), what=what, source="the map coach log")
     return out
 
 
@@ -356,7 +411,7 @@ def check_reasoning(agent: str, text: str, partial: bool = False) -> list[str]:
     elif agent == "A1":
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith("card")]
     elif agent == "A9":
-        units = [(t, sec) for t, sec in sections(text) if t.lower().startswith("link")]
+        units = [(t, sec) for t, sec in sections(text) if t.lower().startswith(("link", "read-through"))]
     else:
         units = [("the output", text)]
     out = []
@@ -386,6 +441,8 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
         problems += check_post_mortem(text)
     elif agent == "A9":
         problems += check_links(text)
+    elif agent == "A10":
+        problems += check_map_coach(text, pod)
     if agent in REASONED:
         problems += check_reasoning(agent, text, partial)
     if agent in CITED:

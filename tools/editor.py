@@ -1,5 +1,5 @@
 """Write your own files inside the app: first read, thesis, memo, rules sheet, estimates, other notes,
-worldview and bottleneck map. Plain Python, no AI.
+worldview, bottleneck map and supply-chain map. Plain Python, no AI.
 
 House rule 4 still holds: these are YOUR words. The app saves exactly the text you typed, nothing else,
 and agents still can't touch these files (agent_runner denies them and puts them back if touched).
@@ -37,7 +37,8 @@ POD = Path(__file__).resolve().parent.parent
 TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}$")
 PER_NAME = {"notes/first_read.md": "First read", "thesis.md": "Thesis", "memo.md": "Memo",
             "rules_sheet.md": "Rules sheet", "estimates.csv": "Estimates"}
-DESK = {"desk/worldview.md": "Worldview", "desk/bottleneck_map.md": "Bottleneck map"}
+DESK = {"desk/worldview.md": "Worldview", "desk/bottleneck_map.md": "Bottleneck map",
+        "desk/supply_chain_map.md": "Supply-chain map"}
 OTHER_NOTE = re.compile(r"^notes/[A-Za-z0-9][\w\-]{0,60}\.md$")
 NOT_HERE = {"notes/journal.md"}         # append-only, through the journal form
 DATE_PLACEHOLDER = re.compile(r"(?m)^([ \t]*(?:Date started|Date)[ \t]*:[ \t]*)YYYY-MM-DD[ \t]*$")
@@ -51,6 +52,10 @@ HELP = {
     "estimates.csv": "One row per estimate: metric,period,value,reasoning.",
     "desk/worldview.md": "Your worldview. A0 argues with it; only you change it.",
     "desk/bottleneck_map.md": "Your bottleneck map, word for word yours. Agents only read it.",
+    "desk/supply_chain_map.md": "Who sells to whom, shared bottlenecks and unit-economics hooks, in your words. "
+                                "Read-throughs follow the links you write here. One ### TICKER block per company; "
+                                "the format is in the comment at the top. The map coach asks questions about it; "
+                                "nothing fills it in for you.",
 }
 
 
@@ -92,6 +97,9 @@ def version(p: Path) -> str:
 
 
 def template_text(pod: Path, rel: str, part: str) -> str:
+    if rel == "desk/supply_chain_map.md":   # template + one EMPTY block per watchlist name (headings only)
+        import supply_map
+        return supply_map.scaffold(pod)
     if rel in DESK:
         tp = pod / "templates" / "desk" / Path(rel).name
         return tp.read_text(encoding="utf-8") if tp.exists() else ""
@@ -154,6 +162,22 @@ def checks(pod: Path, rel: str, part: str, p: Path) -> list[str]:
                 warn.append("CSV rows have different numbers of columns: check for a stray comma")
         except csv.Error as ex:
             warn.append(f"CSV doesn't read cleanly: {ex}")
+    if rel == "desk/supply_chain_map.md":
+        import read_throughs
+        import supply_map
+        m = supply_map.parse_text(p.read_text(encoding="utf-8"))
+        warn += [f"Map: {x}" for x in m["problems"]]
+        try:   # facts only, no AI: the links you just wrote take effect now
+            s = read_throughs.build(pod)
+            warn.append(f"Read-throughs rebuilt from your map: {len(m['nodes'])} companies, {s['entries']} entr(ies) "
+                        f"across {s['names']} name(s).")
+        except Exception as ex:
+            warn.append(f"Read-throughs couldn't be rebuilt: {ex}")
+    if rel in check_agent_output.YOUR_DESK_WORDS:   # the map coach asks; its words never belong in these files
+        what = check_agent_output.YOUR_DESK_WORDS[rel]
+        for log in sorted((pod / "desk" / "map_coach").glob("*.md"))[-30:] if (pod / "desk" / "map_coach").exists() else []:
+            warn += [f"{what.capitalize()}: {x} ({log.name})" for x in check_agent_output.copied_runs(
+                log.read_text(encoding="utf-8"), p.read_text(encoding="utf-8"), what=what, source="the map coach log")]
     if part == "memo.md":
         coach = p.parent / "agents" / "coach_notes.md"
         if coach.exists():

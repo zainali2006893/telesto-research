@@ -20,7 +20,7 @@ Everything in `examples/FAKECO/` is **made-up data** for testing and practice. F
 | Gatekeeper | `tools/gatekeeper.py` | built |
 
 Also: `tools/reverse_dcf.py` (for A3's "what the price assumes") and `tools/new_name.py`.
-Agent skills A0 to A9 exist as **v0 drafts** in `skills/` (see `skills/README.md`), to be revised after your manual CBRS run.
+Agent skills A0 to A10 exist as **v0 drafts** in `skills/` (see `skills/README.md`), to be revised after your manual CBRS run.
 New on 2026-12-05 (later): a **read-only dashboard** (section 16), **Alpaca positions import** (17),
 **skill evals** (18) and a **Substack exhibit helper** (19).
 New on 2026-12-05: **sector packs** (`sectors/`, section 13), **free alternative-data trackers** (`tools/trackers.py`,
@@ -213,7 +213,7 @@ days to cover, and lists the extremes. If your export's column names differ, map
 
 ## 12. Agent skills (v0 drafts)
 
-`skills/` has one folder per agent (A0 to A9), each with a SKILL.md: job, guard (when not to run),
+`skills/` has one folder per agent (A0 to A10), each with a SKILL.md: job, guard (when not to run),
 inputs, start steps, one-at-a-time loop, strict rules, checklist, commands, a FAKECO worked example
 and an empty "Mistakes we've made" section. Install once: `mkdir -p .claude && ln -s ../skills .claude/skills`,
 then type e.g. `/a6-bear-panel CBRS` in Claude Code. Two tools hold them to the house rules:
@@ -618,3 +618,56 @@ press releases), `./pod file`, then `bash daily.sh`. After that, daily.sh keeps 
 
 Not yet tried live (the build machine can't reach SEC or FINRA). Watch the first run on your Mac: the FINRA
 file layout and the Form 144 XML tags are read leniently, and anything unreadable is said out loud, not guessed.
+
+## 24. Supply chain: your map, read-throughs and the map coach
+
+The idea: when one company in the stack reports, every name you've linked to it should hear about it the same
+day, with the numbers and their sources. You draw the links; the pod carries the facts along them; you (and A9,
+after your first read) judge what they mean. A coach asks the questions that make the map better. Nothing
+fills the map in for you.
+
+**Your map: `desk/supply_chain_map.md`.** Open it from Desk (✎). The first time, it starts with five layer
+headings and an empty block for each of your names (headings only). Per company you write `Suppliers:`,
+`Customers:`, `Peers:`, `Shared bottlenecks:`, `Unit-economics hooks:` and, if you like, `Why:`. Tickers in
+CAPITALS; a Taiwanese company is `TW:<code>` (e.g. `TW:2382`), so its monthly revenue reaches the names you link
+it to. A link written on one side counts for both. Agents never edit it (the runner puts it back if touched), and
+the app warns you on save if 10 words in a row from a map coach log ended up in it.
+`python3 tools/supply_map.py show | links NVDA | check` reads it back; `check` lists the gaps (names not on the
+map, links written on one side only, bottlenecks only one company depends on, empty layers) and never edits.
+
+**Read-throughs (facts only, no AI).** `python3 tools/read_throughs.py build` (daily.sh, every save of the map,
+every file you drop in, and before A0, A1, A9 and A10 start) looks at each company on your map that has a
+`names/` folder or a `TW:` code. When it gets new raw files (a 10-Q, an 8-K, a transcript) or prints Taiwan
+monthly revenue, every name you linked to it gets an entry in `names/<T>/agents/read_throughs.md`: the date,
+the link ("NVDA is a supplier of NBIS"), the file types, and the numbers: that company's metrics.csv rows for the
+day (with the previous value), its fact base rows from those files (A2's quotes), or the revenue, year-on-year and
+month-on-month change from TWSE. Every number keeps its tag (`[src: NVDA:2026-11-20/file]` or
+`[tracker: twrev:2382:yoy_pct DATE]`), and the Checker can verify a `[src: OTHER:...]` tag against the other
+name's raw/ files. Bloomberg and Capital IQ numbers are never copied. A company with no names/ folder can't
+reach you: add it as a Radar name if you want its filings. `./pod readthroughs NBIS` rebuilds and shows one.
+
+**Judging them (A9, after your first read).** A9 link hunter now reads the read-through log and your map. For
+each new entry it writes a `## Read-through N: SOURCE -> TICKER` section in links.md: Signal (the logged fact,
+tag included, checked), Mechanism, Direction, Horizon (where it would show up in the next 1 to 3 months),
+Assumption tested (a line of your thesis or a consensus belief, as a question), Strength, Status and a Test.
+Hypotheses for you to weigh; the call stays yours. A9 only re-runs when something it reads changed.
+
+**In the app.** Today has *Supply-chain signals*: the 5 newest read-throughs reaching names you hold or follow.
+A name page shows a banner when a linked company filed or printed since you last looked. The X thread kit now
+lists the newest read-through numbers, re-tagged [SEC] / [Call] / [Tracker]; its post slots stay empty.
+
+**A10 map coach (a conversation).** Desk: *Talk to A10 Map coach* (your map), *Coach my worldview* or *Walk the
+newest read-throughs*. Like a senior PM with an analyst, it asks one question at a time: a gap from the list,
+two names that share a bottleneck ("who gets served first?"), a read-through that sits badly with a thesis
+("which one is wrong, and which number would tell you?"), where a dollar of spend ends up, who loses, what
+would loosen the constraint and when, and which number would make you redraw a link. Say `fact: ...` and it
+looks it up and gives the fact with a link. It never gives you the answer, never drafts a line for your map or
+worldview, doesn't log your answers, and keeps a log of its questions in `desk/map_coach/`. Same guards as A0
+and A7: your files are put back if touched, every reply is scanned for trade talk, and the log is checked
+(`check_agent_output.py A10`).
+
+**State of the stack packet.** Desk (pick a layer, *Build packet*) or `./pod primer --layer 2`: one file in
+`desk/primers/` with that layer's companies and your links, where their customers and suppliers sit, the latest
+sourced numbers and your estimates ([mine]), your tracker hooks with 30/90-day change, the last 90 days of
+read-throughs, and three empty slots (dollar-flow map, unit-economics comparison, 90-day bottleneck matrix)
+for your own write-up. Licensed data is left out and listed.

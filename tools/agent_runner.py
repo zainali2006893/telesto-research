@@ -21,7 +21,7 @@ runs/usage.jsonl (tools/usage.py, Workshop tab).
 Every run is saved in runs/<id>/ : run.json (what happened), log.txt (readable progress) and
 events.jsonl (Claude Code's raw stream). Only one agent runs at a time, to go easy on your weekly limit.
 
-A0 (sparring) and A7 (synthesis coach) are conversations, so they are not run headless: the app's
+A0 (sparring), A7 (synthesis coach) and A10 (map coach) are conversations, so they are not run headless: the app's
 Talk panel runs them (tools/agent_chat.py).
 
 Usage:
@@ -56,14 +56,15 @@ import usage  # noqa: E402
 POD = Path(__file__).resolve().parent.parent
 SKILLS = {"A0": "a0-sparring-partner", "A1": "a1-radar-hedges", "A2": "a2-fact-builder",
           "A3": "a3-variant-analyst", "A4": "a4-credibility-analyst", "A5": "a5-expression-analyst",
-          "A6": "a6-bear-panel", "A7": "a7-synthesis-coach", "A8": "a8-post-mortem", "A9": "a9-link-hunter"}
-INTERACTIVE = {"A0", "A7"}          # conversations: talked to in the app (tools/agent_chat.py), never one-shot runs
+          "A6": "a6-bear-panel", "A7": "a7-synthesis-coach", "A8": "a8-post-mortem", "A9": "a9-link-hunter",
+          "A10": "a10-map-coach"}
+INTERACTIVE = {"A0", "A7", "A10"}          # conversations: talked to in the app (tools/agent_chat.py), never one-shot runs
 TIMEOUT_S = 45 * 60
 
 # Your files, per name and for the desk. Agents may never change them (house rule 4).
 YOURS_PER_NAME = ["notes/**", "thesis.md", "estimates.csv", "memo.md", "rules_sheet.md"]
-YOURS_DESK = ["desk/worldview.md", "desk/bottleneck_map.md", "desk/private_marks.csv", "calls/call_log.csv",
-              "watchlist.csv"]
+YOURS_DESK = ["desk/worldview.md", "desk/bottleneck_map.md", "desk/supply_chain_map.md", "desk/private_marks.csv",
+              "calls/call_log.csv", "watchlist.csv"]
 # What each agent may not even read (on top of "read the bundle only"). Paths relative to the name folder.
 NO_READ = {
     "A0": ["notes/**", "memo.md"], "A1": ["notes/**", "memo.md", "estimates.csv"],
@@ -75,7 +76,21 @@ NO_READ = {
            "agents/expression_note.md"],
     "A7": ["raw/**", "agents/variant_note.md"],
     "A8": [], "A9": ["memo.md", "agents/fact_base.md"],
+    "A10": ["notes/**", "memo.md", "estimates.csv", "raw/**"],
 }
+# Agents whose bundle holds the read-through files: rebuilt (mechanically) before they start.
+READ_THROUGH_AGENTS = {"A0", "A1", "A9", "A10"}
+
+
+def refresh_read_throughs(agent: str, pod: Path) -> None:
+    """Rebuild the read-through log (no AI, only rewrites files that changed) so the agent sees today's."""
+    if agent.upper() not in READ_THROUGH_AGENTS:
+        return
+    try:
+        import read_throughs
+        read_throughs.build(pod)
+    except Exception:   # a broken map or data file must never stop the agent; the old files stay
+        pass
 
 
 class Busy(Exception):
@@ -384,6 +399,8 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         rec["gatekeeper"] = (f"{step}: {'ALLOWED' if gk[step][0] else 'BLOCKED'} ({gk[step][1]})" if step
                              else "no per-name step")
     # 2. Nothing new since the last passing run? Then don't spend tokens on the same answer.
+    if not as_of:
+        refresh_read_throughs(agent, pod)
     same = None if (force or as_of or dry_run) else unchanged(agent, ticker, pod)
     if same:
         usage.record(pod, "skipped", agent, ticker, note=same["id"])

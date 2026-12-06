@@ -24,6 +24,10 @@ Your own files (first read, thesis, memo, rules sheet, estimates, notes, worldvi
 the side panel too (tools/editor.py). The app saves exactly what you typed there, nothing else: the date
 fills itself in on a first read, the old version is backed up, and agents still can never write these files.
 
+Supply chain: Today shows the newest read-throughs (facts from companies you linked on your supply-chain map),
+each name page shows a banner when a linked company filed or printed since you last looked, and Desk has your
+map (you write it), its gap list and the A10 map coach (a conversation that asks; it never writes your map).
+
 What it never has: any trade, order or position-sizing control.
 
 Usage:
@@ -71,6 +75,9 @@ import raw_guard  # noqa: E402
 import review  # noqa: E402
 import scorecard  # noqa: E402
 import xthread  # noqa: E402
+import read_throughs  # noqa: E402
+import supply_map  # noqa: E402
+import primer  # noqa: E402
 import usage  # noqa: E402
 import sector_pack  # noqa: E402
 
@@ -254,6 +261,7 @@ document.addEventListener('drop',function(ev){ var z=dropZone(ev); if(!z) return
   if(z.id==='drop'){ upload(ev.dataTransfer.files, document.getElementById('hint').value, document.getElementById('uplog')); }
   else { var t=z.getAttribute('data-ticker'); upload(ev.dataTransfer.files, t, document.getElementById('uplog-'+t)); } });
 function setLegacy(t,on){ api('/api/legacy',{ticker:t,on:on}).then(after); }
+function buildPrimer(){ var l=document.getElementById('primer_layer'); api('/api/primer',{layer:l?l.value:''}).then(function(j){ toast(j.message); }); }
 function xThread(t){ api('/api/xthread',{ticker:t}).then(function(j){ toast(j.message); }); }
 function exportScorecard(){ api('/api/scorecard',{}).then(function(j){ toast(j.message); }); }
 function alertAct(act,t,k){ api('/api/alert',{action:act,ticker:t,kind:k}).then(after); }
@@ -532,7 +540,7 @@ def name_extra(n: dict, steps, have: bool, pod: Path | None = None, cur=None, pe
     xok, xwhy = xthread.ready(n["dir"])
     xbtn = (f"<button class='run ghost' onclick=\"xThread('{e(t)}')\"{'' if xok else ' disabled'} title='{e(xwhy)}'>"
             "X thread + chart</button>")
-    top = (next_step_html(t, steps, have, ready)
+    top = (rt_banner(n, pod, xbtn) + next_step_html(t, steps, have, ready)
            + f"<div class='quick'><span class='small muted'>Your files:</span> {quick} {xbtn}</div>" + since_html(n))
     work = ("<h2>Research</h2>" + purpose("The agents' work on this name and where it stands. Hover a badge to see what "
                                           "the agent does and why it is locked or ready; click a Ready one to run it.")
@@ -548,6 +556,46 @@ def name_extra(n: dict, steps, have: bool, pod: Path | None = None, cur=None, pe
                                                            "for word; the post-mortem reads it later.")
               + journal_html(n, open_=bool(step8 and step8.state == "you" and "journal" in (step8.todo + step8.detail))))
     return {"top": top, "work": work, "bottom": bottom}
+
+
+def rt_line(r: dict, show_target: bool = False) -> str:
+    who = (f"{e(r['source'])} &rarr; <a href='#name-{e(r['target'])}'>{e(r['target'])}</a>" if show_target
+           else e(r["source"]))
+    return (f"<div class='item'><div class='t'>{e(dt.date.fromisoformat(r['date']).strftime('%d %b'))}</div><div>"
+            f"<b>{who}</b> {e(r['headline'])}<div class='small muted'>{e(r['relation'])}</div></div></div>")
+
+
+def rt_banner(n: dict, pod: Path, xbtn: str = "") -> str:
+    """A banner at the top of a name page when a company linked to it on your map filed or printed since you last
+    looked (or in the last 14 days if you haven't looked yet). Facts only; the judging is A9's, after your first read."""
+    t = n["ticker"]
+    seen = review.last_seen(pod, t)
+    since = seen.date() if seen else dt.date.today() - dt.timedelta(days=14)
+    rows = read_throughs.for_name(pod, t, since)
+    if not rows:
+        return ""
+    rel = f"names/{t}/agents/read_throughs.md"
+    more = f" (+{len(rows) - 3} more)" if len(rows) > 3 else ""
+    return (f"<details class='card new' id='rt-{e(t)}' open><summary><b>Supply chain: {len(rows)} new read-through"
+            f"{'' if len(rows) == 1 else 's'}</b> <span class='small muted'>from companies you linked to {e(t)} on your "
+            f"map, since {since.strftime('%d %b')}{more}. Facts only.</span></summary>"
+            + "".join(rt_line(r) for r in rows[:3])
+            + f"<div>{file_buttons([rel])}{xbtn} <span class='small muted'>What it means for the next 1 to 3 months: "
+            "A9 judges it after your first read; the call is yours.</span></div></details>")
+
+
+def rt_card(pod: Path, exempt_note: bool = True) -> str:
+    """Today: the 5 newest read-throughs reaching names you hold or follow."""
+    m = supply_map.load(pod)
+    rows = read_throughs.latest(pod, read_throughs.active_names(pod), 5)
+    head = "<h2>Supply-chain signals</h2><div class='card'>"
+    if not m.get("exists"):
+        return (head + "<p class='muted'>Write your supply-chain map to turn these on: when a company you link to one "
+                "of your names files or prints Taiwan monthly revenue, the facts show up here.</p>"
+                + file_buttons(["desk/supply_chain_map.md"]) + "</div>")
+    body = "".join(rt_line(r, True) for r in rows) or "<p class='muted'>Nothing yet from the companies on your map.</p>"
+    return head + body + ("<p class='small muted'>Facts only, from your map's links. "
+                          "<a href='#desk'>Map and gaps on Desk</a>.</p></div>")
 
 
 def since_html(n: dict) -> str:
@@ -801,6 +849,7 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
                        f"<div class='small muted'>{e(tests)}</div></div></div>" for d, t, ev, tests in soon)
                or "<p class='muted'>Nothing dated in the next 14 days.</p>")
     out.append("</div></div><div>")
+    out.append(rt_card(pod))
     out.append(weekly_card(g))
     out.append("</div></div>")
     return "".join(out)
@@ -868,6 +917,31 @@ def book_page(g: dict, pod: Path) -> str:
     return "".join(out)
 
 
+def map_section(pod: Path, have: bool) -> str:
+    """Desk: your supply-chain map (you write it), the map coach (it asks), the gap list and primer packets (mechanical)."""
+    dis = "" if have else " disabled"
+    m = supply_map.load(pod)
+    gp = pod / "data" / "read_throughs" / "map_gaps.md"
+    gaps = dashboard.md(dashboard.read(gp)) if gp.exists() else e(supply_map.gaps_md(m, pod))
+    n_links = sum(len(getattr(x, k)) for x in m["nodes"].values() for k in supply_map.LIST_FIELDS)
+    state = (f"{len(m['nodes'])} companies, {n_links} links, dated {m['date'] or 'not yet'}" if m.get("exists")
+             else "not written yet")
+    layers = "".join(f"<option value='{i}'>{e(x)}</option>" for i, x in enumerate(m["layers"], 1))
+    prim = (f"<p class='small'>State of the stack packet: <select id='primer_layer'>{layers}</select> "
+            "<button class='run ghost' onclick='buildPrimer()'>Build packet</button> <span class='muted'>Numbers, links "
+            "and read-throughs for one layer, gathered for your own write-up. No sentences written for you.</span></p>"
+            if layers and m["nodes"] else "")
+    return ("<h2>Supply-chain map</h2><div class='card'><p>" + file_buttons(["desk/supply_chain_map.md"])
+            + f" <span class='small muted'>Yours: {e(state)}. Read-throughs follow the links you write.</span></p><p>"
+            f"<button class='run ghost' onclick=\"openChat('A10','')\"{dis}>Talk to A10 Map coach</button>"
+            f"<button class='run ghost' onclick=\"openChat('A10','','worldview')\"{dis}>Coach my worldview</button>"
+            f"<button class='run ghost' onclick=\"openChat('A10','','news')\"{dis}>Walk the newest read-throughs</button>"
+            "</p><p class='small muted'>The coach asks one question at a time (gaps, links you haven't made, who loses, "
+            "what would change your mind) and looks up a fact when you say 'fact: ...'. It never writes your map.</p>"
+            f"{prim}<details id='mapgaps'><summary class='small'><b>Gaps in the map</b> (mechanical)</summary>{gaps}</details>"
+            "</div>")
+
+
 def desk_page(g: dict, pod: Path, have: bool) -> str:
     dis = "" if have else " disabled"
     return ("<h1>Desk</h1>" + purpose("The whole market rather than one name: your worldview, the weekly radar of new "
@@ -881,7 +955,7 @@ def desk_page(g: dict, pod: Path, have: bool) -> str:
             "<span class='small muted'>Bring a view or a headline; it argues the other side as hard as it can.</span></p>"
             "<p class='small muted'>Your desk files: " + file_buttons(["desk/worldview.md", "desk/bottleneck_map.md",
                                                                        "desk/calendar.csv"]) + "</p></div>"
-            + chats_html(pod) + dashboard.render_desk(g, app=True))
+            + map_section(pod, have) + chats_html(pod) + dashboard.render_desk(g, app=True))
 
 
 def workshop_page(g: dict, pod: Path, have: bool) -> str:
@@ -981,6 +1055,11 @@ def do_upload(pod: Path, filename: str, data: bytes, ticker: str = "") -> dict:
     dest.write_bytes(data)
     filed, rejected = filer.file_inbox(pod)
     mine = [f for f in filed if f[0] == name]
+    if filed:
+        try:   # facts only: new files reach the names you linked to this company on your map
+            read_throughs.build(pod)
+        except Exception:
+            pass
     if mine:
         t = mine[0][2].ticker
         problems = raw_guard.verify(pod / "names" / t)
@@ -1059,7 +1138,11 @@ CHAT_HELP = {"A0": "Bring a view, a headline or a half-formed idea. It asks what
                    "other side. It never decides for you, never edits your worldview and never talks trades. "
                    "Say 'steelman me', 'harder' or 'log it' any time.",
              "A7": "It asks one question at a time and grades your draft; it never writes a sentence of your memo. "
-                   "Answer in your own words. Say 'show progress' any time."}
+                   "Answer in your own words. Say 'show progress' any time.",
+             "A10": "It asks one question at a time about your map and worldview, like a PM questioning an analyst. "
+                    "Answer in your own words, then write what you decide in your map yourself. Say 'fact: ...' to "
+                    "have it look something up (with a link), 'who loses?' or 'show progress' any time. It never "
+                    "writes your map or tells you the answer."}
 
 
 def chat_view(c: dict) -> dict:
@@ -1261,6 +1344,15 @@ class Handler(BaseHTTPRequestHandler):
                 open_path(self.pod, rel)
                 return self._json({"ok": True, "message": f"Saved {rel}thread.md with empty slots for your words, "
                                    "tagged numbers and the charts. Read publish_check.md before you post."})
+            if url.path == "/api/primer":
+                try:
+                    out = primer.build(self.pod, int(args.get("layer") or 0), dt.date.today())
+                except primer.NoLayer as ex:
+                    return self._json({"ok": False, "message": str(ex)})
+                rel = out.relative_to(self.pod).as_posix()
+                open_path(self.pod, rel)
+                return self._json({"ok": True, "message": f"Saved {rel}: numbers, links and read-throughs for the layer. "
+                                   "The write-up is yours."})
             if url.path == "/api/alert":
                 return self._json(alert_action(self.pod, s("action"), s("ticker"), s("kind")))
             if url.path == "/api/new-name":

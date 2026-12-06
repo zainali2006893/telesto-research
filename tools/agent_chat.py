@@ -1,4 +1,4 @@
-"""Talk to the conversation agents (A0 Sparring partner, A7 Synthesis coach) inside the app, not in Terminal.
+"""Talk to the conversation agents (A0 Sparring partner, A7 Synthesis coach, A10 Map coach) inside the app, not in Terminal.
 
 Each message you send is one Claude Code turn with your Pro login:
     claude -p "<your message>" --resume <session> --output-format json  (+ the same deny rules as every agent)
@@ -33,8 +33,9 @@ import usage  # noqa: E402
 POD = Path(__file__).resolve().parent.parent
 TURN_TIMEOUT_S = 15 * 60
 MAX_MESSAGE = 20_000
-EXTRA_TOOLS = {"A0": ["WebSearch"]}     # A0 may check a claim on the web (its skill says cite the link)
-MODES = {"A0": ["", "review"], "A7": ["", "before", "after"]}
+# A0 may check a claim on the web; the map coach may fetch a fact when you ask (both skills say: cite the link)
+EXTRA_TOOLS = {"A0": ["WebSearch"], "A10": ["WebSearch", "WebFetch"]}
+MODES = {"A0": ["", "review"], "A7": ["", "before", "after"], "A10": ["", "worldview", "news"]}
 _locks: dict[str, threading.Lock] = {}
 _guard = threading.Lock()
 
@@ -83,7 +84,7 @@ def list_chats(pod: Path, agent: str = "", ticker: str = "", limit: int = 20) ->
 
 
 def label(chat: dict) -> str:
-    who = {"A0": "A0 Sparring partner", "A7": "A7 Synthesis coach"}.get(chat["agent"], chat["agent"])
+    who = {"A0": "A0 Sparring partner", "A7": "A7 Synthesis coach", "A10": "A10 Map coach"}.get(chat["agent"], chat["agent"])
     return who + (f" · {chat['ticker']}" if chat.get("ticker") else "") + (f" ({chat['mode']})" if chat.get("mode") else "")
 
 
@@ -110,6 +111,7 @@ def start(pod: Path, agent: str, ticker: str = "", mode: str = "", wait: bool = 
     if not ar.claude_bin():
         raise ChatError("Claude Code isn't installed or isn't on PATH")
     spec = agent_inputs.SPECS[agent]
+    ar.refresh_read_throughs(agent, pod)
     if spec.desk:
         ticker = ""
         ok, msg, _ = agent_inputs.build(agent, None, pod)
