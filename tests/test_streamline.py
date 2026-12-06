@@ -260,10 +260,85 @@ def test_bundle_is_slimmer_but_keeps_every_number(pod):
             "<p>Table of Contents</p><p>Page 3 of 9</p><table><tr><td>Gross margin</td><td>41.3%</td></tr></table>"
             "<p>12</p></html>")
     (d / "FAKECO_SEC_10Q_2026Q4.htm").write_text(body)
-    (d / "FAKECO_SEC_10Q_2026Q4_copy.htm").write_text(body)
-    ok, _, out = agent_inputs.build("A2", pod / "names" / "FAKECO", pod)
+    (d / "FAKECO_CIQ_filing_copy.htm").write_text(body)
+    ok, _, out = agent_inputs.build("A2", pod / "names" / "FAKECO", pod, full=True)
     text = out.read_text()
     assert ok and "Revenue was $1,234 million (FAKE)." in text and "Gross margin | 41.3%" in text
     assert "FAKE hidden tags" not in text and "Page 3 of 9" not in text and "\n12\n" in text
     assert "\n\n\n" not in text.split("FAKECO_SEC_10Q_2026Q4.htm =====")[1][:400]
     assert "(same text as FAKECO/raw/2026-12-06/FAKECO_SEC_10Q_2026Q4.htm: not repeated)" in text
+
+
+# ---------- token cuts 2: lean A2, caps, headless, A4 "not enough history" ----------
+
+def _real_first_read(pod, t):
+    src = pod / "names" / "FAKECO" / "notes" / "first_read.md"
+    (pod / "names" / t / "notes" / "first_read.md").write_text(src.read_text())
+
+
+def test_a4_with_too_few_calls_writes_a_short_note_without_claude(pod):
+    import agent_runner
+    import pod_steps
+    _real_first_read(pod, "FAKEMART")
+    rec = agent_runner.start("A4", "FAKEMART", pod)
+    assert rec["status"] == "finished" and rec["check"] == "PASS" and "Not enough history" in rec["message"]
+    assert not (pod / "fake_claude_args.json").exists()                  # no agent ran, no tokens
+    card = (pod / "names" / "FAKEMART" / "agents" / "credibility_card.md").read_text()
+    assert agent_runner.THIN_MARK in card and "Reasoning:" in card
+    done, why = pod_steps.agent_done("A4", pod / "names" / "FAKEMART", pod)
+    assert done and "not enough call history" in why
+    d = pod / "names" / "FAKEMART" / "raw" / "2026-12-06"
+    d.mkdir(parents=True, exist_ok=True)
+    for q in ("2026Q2", "2026Q3"):
+        (d / f"FAKEMART_TRANSCRIPT_{q}.txt").write_text(f"FAKE call {q}\n")
+    done, why = pod_steps.agent_done("A4", pod / "names" / "FAKEMART", pod)
+    assert not done and "can run properly" in why
+
+
+def test_runs_are_capped_and_headless(pod):
+    import agent_runner
+    cmd = agent_runner.command("A2", "FAKECO")
+    assert cmd[2] == "/a2-fact-builder FAKECO headless"
+    assert cmd[cmd.index("--max-turns") + 1] == "30" and cmd[cmd.index("--max-budget-usd") + 1] == "2.50"
+    for d in ("a2-fact-builder", "a4-credibility-analyst", "a6-bear-panel"):
+        assert "## When the app runs you" in (ROOT / "skills" / d / "SKILL.md").read_text()
+
+
+def test_no_output_says_why_in_plain_words(pod, monkeypatch):
+    import agent_runner
+    fake = pod.parent / "claude_quiet"
+    fake.write_text("#!/usr/bin/env python3\nimport json\n"
+                    "print(json.dumps({'type':'assistant','message':{'content':[{'type':'text','text':'Shall I go ahead?'}]}}))\n"
+                    "print(json.dumps({'type':'result','subtype':'error_max_turns','usage':{}}))\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("POD_CLAUDE", str(fake))
+    rec = agent_runner.start("A9", "FAKECO", pod)
+    assert rec["check"] == "NO OUTPUT" and "hit the turn limit" in rec["message"] and "Shall I go ahead?" in rec["message"]
+
+
+def test_a2_bundle_skips_insider_forms_and_only_reads_new_files(pod):
+    import agent_inputs
+    nd = pod / "names" / "FAKECO"
+    d = nd / "raw" / "2026-12-05"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "FAKECO_SEC_8K_2026-12-05.txt").write_text("FAKE 8-K: new contract.\n")
+    for i in range(3):
+        (d / f"FAKECO_SEC_4_2026-12-0{i}.txt").write_text(f"FAKE Form 4 number {i}\n")
+    ok, msg, out = agent_inputs.build("A2", nd, pod)
+    text = out.read_text()
+    assert "UPDATE (" in text and "===== FILE: FAKECO/raw/2026-12-05/FAKECO_SEC_8K_2026-12-05.txt" in text
+    assert "===== FILE: FAKECO/raw/2026-08-05/" not in text           # already in the earlier fact base
+    assert "Form 4: insider" in text and "already read for the earlier fact base" in text
+    ok, msg, out = agent_inputs.build("A2", nd, pod, full=True)
+    assert "FIRST RUN" in out.read_text() and "===== FILE: FAKECO/raw/2026-08-05/" in out.read_text()
+
+
+def test_a2_skips_when_only_insider_forms_arrived(pod):
+    import agent_runner
+    d = pod / "names" / "FAKECO" / "raw" / "2026-12-05"
+    d.mkdir(parents=True, exist_ok=True)
+    (pod / "names" / "FAKECO" / "agents" / "inputs").mkdir(parents=True, exist_ok=True)
+    (pod / "names" / "FAKECO" / "agents" / "inputs" / "A2_read.txt").write_text("FAKECO_BBG_EE_consensus.csv\n")
+    (d / "FAKECO_SEC_4_2026-12-05.txt").write_text("FAKE Form 4\n")
+    rec = agent_runner.start("A2", "FAKECO", pod)
+    assert rec["status"] == "skipped" and "nothing new for the fact base" in rec["message"]

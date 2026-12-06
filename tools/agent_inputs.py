@@ -276,8 +276,68 @@ def sources(agent: str, name_dir: Path | None, pod: Path = POD) -> list[Path]:
     return out
 
 
+# ---------- A2: a lean bundle (the fact builder used to page through every raw file, turn after turn) ----------
+# Filing kinds A2 skips: insider and ownership forms (the short panel covers them) and registration boilerplate.
+A2_SKIP = {"3", "4", "5", "144", "S8", "SC13G", "SC13D", "13G", "13D", "25", "FWP", "D"}
+# How many of each kind A2 reads, newest first. Kinds not listed (your Bloomberg/Capital IQ exports, other
+# sources) are all kept.
+A2_KEEP = {"10K": 1, "20F": 1, "40F": 1, "10Q": 2, "6K": 4, "8K": 4, "EX99": 4, "TRANSCRIPT": 2, "CALL": 2,
+           "S1": 1, "F1": 1, "424B": 1, "PROXY": 1, "DEF14A": 1}
+A2_MAX_CHARS = 320_000   # about 80k tokens: the whole bundle fits in a few reads
+
+
+def raw_kind(path: Path) -> str:
+    """'GOOG_SEC_10Q_2026Q3__x.htm' -> '10Q'; 'GOOG_TRANSCRIPT_2026Q3.pdf' -> 'TRANSCRIPT'; '424B4' -> '424B'."""
+    parts = path.name.split("__", 1)[0].split("_")
+    if len(parts) < 2:
+        return "OTHER"
+    if parts[1].upper() == "SEC" and len(parts) >= 3:
+        k = parts[2].upper().replace("-", "")
+        return "424B" if k.startswith("424B") else k
+    return parts[1].upper()
+
+
+def a2_plan(name_dir: Path, files: list[tuple[str, Path]], full: bool = False) -> dict:
+    """Which raw files go into A2's bundle. Returns keep (label, path), left_out [(label, why)], previous
+    fact base (or None) and how many raw files are new since it."""
+    raw = [(lbl, p) for lbl, p in files if "/raw/" in "/" + lbl]
+    rest = [(lbl, p) for lbl, p in files if "/raw/" not in "/" + lbl]
+    newest = sorted(raw, key=lambda x: (_dated(x[0]) or dt.date.min, x[1].name), reverse=True)
+    keep, left, seen = [], [], {}
+    for lbl, p in newest:
+        k = raw_kind(p)
+        if k in A2_SKIP:
+            left.append((lbl, f"Form {k}: insider/ownership or boilerplate (the short panel covers these)"))
+            continue
+        seen[k] = seen.get(k, 0) + 1
+        cap = A2_KEEP.get(k)
+        if cap is not None and seen[k] > cap:
+            left.append((lbl, f"older {k} (A2 reads the newest {cap})"))
+            continue
+        keep.append((lbl, p))
+    prev = name_dir / "agents" / "fact_base.md"
+    prev_text = prev.read_text(encoding="utf-8", errors="replace") if prev.exists() and not full else ""
+    previous = prev if "| Exact quote" in prev_text or "|exact quote" in prev_text.lower() else None
+    new = keep
+    if previous is not None:
+        done_list = name_dir / "agents" / "inputs" / "A2_read.txt"   # files a passing A2 run already read
+        covered = prev_text + "\n" + (done_list.read_text(encoding="utf-8", errors="replace") if done_list.exists() else "")
+        new = [(lbl, p) for lbl, p in keep if p.name not in covered]
+        left += [(lbl, "already read for the earlier fact base") for lbl, p in keep if p.name in covered]
+    total, final = 0, []
+    for lbl, p in new:
+        size = p.stat().st_size if p.suffix.lower() not in (".pdf", ".xlsx", ".xlsm") else 60_000
+        size = min(size, MAX_FILE_CHARS)
+        if final and total + size > A2_MAX_CHARS:
+            left.append((lbl, "over the bundle size cap (newest files went first)"))
+            continue
+        total += size
+        final.append((lbl, p))
+    return {"keep": final + rest, "left_out": left, "previous": previous, "new": len(final)}
+
+
 def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.date | None = None,
-          also: list[Path] | None = None) -> tuple[bool, str, Path | None]:
+          also: list[Path] | None = None, full: bool = False) -> tuple[bool, str, Path | None]:
     """Returns (ok, message, bundle path)."""
     agent = agent.upper()
     if agent not in SPECS:
@@ -297,6 +357,17 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
         for extra in also or []:
             files += [(f"{extra.name}/" + p.relative_to(extra).as_posix(), p)
                       for p in collect(extra, ["raw/**/*"], as_of)]
+
+    plan = None
+    if agent == "A2" and name_dir is not None:
+        plan = a2_plan(name_dir, files, full=full or as_of is not None)   # point in time: never today's fact base
+        files = plan["keep"]
+        pending = name_dir / "agents" / "inputs" / "A2_pending.txt"   # becomes A2_read.txt once the run passes
+        pending.parent.mkdir(parents=True, exist_ok=True)
+        pending.write_text("\n".join(p.name for lbl, p in files if "/raw/" in "/" + lbl) + "\n", encoding="utf-8")
+        if plan["previous"] is not None:
+            files = [(f"{ticker}/agents/fact_base.md (your earlier fact base: keep its rows, add the new files)",
+                      plan["previous"])] + files
 
     pack_text, pack_label = "", ""
     if not (pod / "sectors" / "core" / "pack.json").exists():
@@ -332,6 +403,12 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
              "Read ONLY what is in this file. Everything you need is here; anything else is off limits.", "",
              "## Deliberately left out", ""]
     lines += [f"- {n}" for n in spec.never] or ["- nothing"]
+    if plan is not None:
+        lines += ["", f"## Update or first run: {'UPDATE (' + str(plan['new']) + ' new file(s))' if plan['previous'] else 'FIRST RUN'}",
+                  "", "Left out to keep this bundle small (ask Zain for a full rebuild if one of these matters):", ""]
+        lines += [f"- {lbl}: {why}" for lbl, why in plan["left_out"][:80]] or ["- nothing"]
+        if len(plan["left_out"]) > 80:
+            lines.append(f"- ... and {len(plan['left_out']) - 80} more")
     lines += ["", "## Files included", ""]
     lines += [f"- {label}" for label, _ in files] or ["- (none found: say so and stop)"]
     if pack_text:
@@ -348,6 +425,8 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
         lines += ["", f"===== FILE: {label} =====", text, f"===== END: {label} ====="]
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     msg = f"{agent} {spec.name}: {len(files)} file(s) bundled into {out}"
+    if plan is not None:
+        msg += f" ({plan['new']} new raw file(s); {len(plan['left_out'])} left out)"
     if not files:
         msg += " (WARNING: nothing to read)"
     return True, msg, out
@@ -369,12 +448,14 @@ def main(argv=None) -> int:
     ap.add_argument("--as-of", help="YYYY-MM-DD: only what was known on that date")
     ap.add_argument("--also", action="append", default=[], help="A2 only: another name's folder (customer/supplier)")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--full", action="store_true", help="A2 only: rebuild from every kept raw file, ignoring the earlier fact base")
     a = ap.parse_args(argv)
     if a.list or not a.agent:
         print(render_list())
         return 0
     as_of = dt.date.fromisoformat(a.as_of) if a.as_of else None
-    ok, msg, _ = build(a.agent, Path(a.name_dir) if a.name_dir else None, POD, as_of, [Path(x) for x in a.also])
+    ok, msg, _ = build(a.agent, Path(a.name_dir) if a.name_dir else None, POD, as_of, [Path(x) for x in a.also],
+                       full=a.full)
     print(msg)
     return 0 if ok else 1
 

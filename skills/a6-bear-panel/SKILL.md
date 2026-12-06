@@ -32,6 +32,22 @@ Zain's most important rule for agents: **show your full chain of reasoning, step
 - **Say what you don't know**, and what would change your mind.
 - Where it goes for you: every persona section has a `Reasoning:` block: the chain from the evidence to the argument, ending with the weakest link. The checker fails a persona without one.
 
+## When the app runs you ("headless" in the arguments)
+
+If `$ARGUMENTS` contains `headless`, the app or `./pod` started you and nobody can answer until you
+finish. Questions you ask mid-way are never answered, and a run that ends without its file is wasted.
+So, in this mode:
+
+- Never stop to ask, never "show Zain and wait", never wait for a go-ahead. Do the whole job in one go
+  and put anything you would have asked under `## Open questions for Zain` in your output file.
+- Keep turns low (each turn re-sends everything read so far): the app has already built your input
+  bundle, so read `agents/inputs/<AGENT>.md` straight away (desk agents: `desk/inputs/<AGENT>.md`), in as
+  few large reads as possible. Read it once; don't re-open files.
+- Write the output file in ONE write when you have read everything, then run the checker once. If it
+  fails, fix every listed problem in one more write and check again. At most three check rounds.
+- The run has a hard turn and token cap. Write the file well before you could reach it: a partial
+  file that passes beats a perfect one that never gets written.
+
 ## Job
 
 Produce `names/<TICKER>/agents/bear_panel.md`: five `## persona` sections, each with Argument,

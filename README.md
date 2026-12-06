@@ -514,6 +514,10 @@ used over the last 7 days (`python3 tools/usage.py --days 30` for longer). Input
 Python (padding and page furniture dropped, duplicate filings once), and the bear panel writes its five
 bears in one pass. Every agent stays on Opus 5.5.
 
+The fact builder reads only the newest filings that matter (no insider forms, no old copies) and, on a
+rerun, only what is new. App runs are capped (A2: 30 turns, others 25) and agents never stop mid-run to ask.
+A4 needs two call transcripts; with fewer, the pod writes a short "not enough history" note instead.
+
 ### How the app explains itself
 
 Every tab and every part of a page starts with one plain line: what it is for and what to do with it.

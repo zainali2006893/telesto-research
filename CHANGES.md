@@ -2,6 +2,13 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Much cheaper agent runs, and A4 says "not enough history" (2026-12-06)
+- **The fact builder (A2) reads far less.** It skips insider and ownership forms (Form 4, 144 and similar: the short panel covers those) and older copies (it reads the newest 10-K, the last two 10-Qs, the last four 8-Ks and press releases, the last two call transcripts), with a size cap on the whole bundle. On a rerun it reads only the files that are new since its last fact base and keeps the old rows. On a realistic made-up company the first-run input went from about 284k tokens to 80k, and a rerun after one new filing from about 287k to 7k. If only insider forms arrived, it doesn't run at all. "Run anyway" rebuilds from scratch.
+- **Agents no longer stop to ask when the app runs them.** Nobody can answer mid-run, so they now do the whole job, write their file once, check it once, and put questions under "Open questions for Zain".
+- **Hard caps per run:** A2 at most 30 turns and about $2.50 of API-price estimate, the others 25 turns and $1.50, so one run can't eat your 5-hour limit.
+- **A4 with too little call history.** A4 needs at least two earnings call transcripts. With fewer, the pod now writes a short "not enough history" note itself (no agent, no tokens) saying what to add; the step counts as done until transcripts arrive, then A4 becomes ready again. For a new listing like ANT you can still "Run anyway" for a card from the prospectus.
+- **"No output" now says why** in plain words: whether the run hit its turn or token cap, and the agent's last words.
+
 ## Supply chain: your map, read-throughs and the map coach (2026-12-06)
 - **Supply-chain map, written by you.** Desk has a new file, `desk/supply_chain_map.md` (✎). It opens with five layer headings (labs and hyperscalers, neoclouds, semis and ASICs, memory, networking/power/cooling) and an empty block for each of your names. Per company you write suppliers, customers, peers, shared bottlenecks and unit-economics hooks. A Taiwanese company is `TW:2382`, so its monthly revenue reaches the names you link it to. Nothing fills it in; agents can't edit it.
 - **Gaps in the map.** Desk lists, mechanically, what's missing: names not on the map, links written on one side only, bottlenecks only one company depends on, empty layers, companies whose filings can't reach you (no names/ folder).

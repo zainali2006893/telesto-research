@@ -28,6 +28,25 @@ Zain's most important rule for agents: **show your full chain of reasoning, step
 - **Say what you don't know**, and what would change your mind.
 - Where it goes for you: each of the three scores (guidance, Q&A tone and evasion, capital allocation) gets a `Reasoning:` block: which quotes and numbers you weighed, in order, and how they add up to the score. The checker fails the card without one.
 
+## When the app runs you ("headless" in the arguments)
+
+If `$ARGUMENTS` contains `headless`, the app or `./pod` started you and nobody can answer until you
+finish. Questions you ask mid-way are never answered, and a run that ends without its file is wasted.
+So, in this mode:
+
+- Never stop to ask, never "show Zain and wait", never wait for a go-ahead. Do the whole job in one go
+  and put anything you would have asked under `## Open questions for Zain` in your output file.
+- Keep turns low (each turn re-sends everything read so far): the app has already built your input
+  bundle, so read `agents/inputs/<AGENT>.md` straight away (desk agents: `desk/inputs/<AGENT>.md`), in as
+  few large reads as possible. Read it once; don't re-open files.
+- Write the output file in ONE write when you have read everything, then run the checker once. If it
+  fails, fix every listed problem in one more write and check again. At most three check rounds.
+- The run has a hard turn and token cap. Write the file well before you could reach it: a partial
+  file that passes beats a perfect one that never gets written.
+- A4 in this mode: if there are fewer than 2 call transcripts (only possible when Zain chose "Run anyway"),
+  don't ask: build the card from the prospectus and public statements, label it "no call history", and
+  score only what the files support.
+
 ## Job
 
 Produce `names/<TICKER>/agents/credibility_card.md`: guidance hits and misses, evasion rate, dodged
@@ -38,8 +57,9 @@ sub-scores out of 10 (guidance, candour, capital allocation), each with a `Reaso
 ## Guard: when NOT to run
 
 - Gatekeeper BLOCKED (no first read): stop.
-- Fewer than 2 transcripts in raw/: say the card would be thin, list what is missing, and run only on
-  Zain's go-ahead. For a new listing (e.g. an IPO with no calls), use the prospectus and public
+- Fewer than 2 transcripts in raw/: the app doesn't start you; it writes a short "not enough history"
+  card itself. If Zain runs you anyway (or by hand), say the card would be thin and list what is
+  missing (in headless mode: just carry on, see above). For a new listing (e.g. an IPO with no calls), use the prospectus and public
   statements, and label the card "no call history".
 - **Practice mode**: if Zain says "practice", do not show your flags until he has written his own in
   `notes/credibility_mine.md`. Then compare his flags with yours, one at a time.

@@ -148,11 +148,21 @@ def disallowed(agent: str, ticker: str | None) -> list[str]:
     return out
 
 
-def command(agent: str, ticker: str | None, extra: str = "") -> list[str]:
+# Hard caps per one-shot run, so a run that goes round in circles can't eat the 5-hour limit.
+# turns = Claude Code's --max-turns; budget = --max-budget-usd, Claude Code's own API-price estimate
+# (on Pro you pay nothing extra: it is just a yardstick for how much of the limit a run uses).
+LIMITS = {"A2": {"turns": 30, "budget": 2.50}}
+DEFAULT_LIMITS = {"turns": 25, "budget": 1.50}
+HEADLESS = "headless"   # tells the skill nobody is there to answer: do the whole job, ask nothing mid-way
+
+
+def command(agent: str, ticker: str | None, extra: str = HEADLESS) -> list[str]:
     prompt = f"/{SKILLS[agent]}" + (f" {ticker}" if ticker else "") + (f" {extra}" if extra else "")
+    lim = LIMITS.get(agent, DEFAULT_LIMITS)
     return [claude_bin() or "claude", "-p", prompt, "--permission-mode", "acceptEdits",
             "--allowedTools", "Bash(python3 tools/*)",
             "--disallowedTools", *disallowed(agent, ticker),
+            "--max-turns", str(lim["turns"]), "--max-budget-usd", f"{lim['budget']:.2f}",
             "--output-format", "stream-json", "--verbose"]
 
 
@@ -234,6 +244,58 @@ def raw_state(pod: Path) -> dict[str, str]:
 
 
 # ---------- runs ----------
+
+THIN_MARK = "<!-- not-enough-history -->"
+MIN_CALLS = 2
+
+
+def call_transcripts(name_dir: Path) -> list[Path]:
+    """Earnings call transcripts in raw/ (file names with TRANSCRIPT or CALL, as the Filer labels them)."""
+    raw = name_dir / "raw"
+    if not raw.exists():
+        return []
+    return sorted(p for p in raw.rglob("*") if p.is_file() and not p.name.startswith(".")
+                  and re.search(r"transcript|(?:^|_)call(?:_|\b)", p.name, re.I))
+
+
+def thin_card(name_dir: Path, day: dt.date) -> str:
+    """A4's card when there isn't enough call history: written by the pod, no AI, no tokens."""
+    import review
+    t = name_dir.name
+    n = len(call_transcripts(name_dir))
+    others = [p.name for p in (name_dir / "raw").rglob("*") if p.is_file() and not p.name.startswith(".")
+              and p.name != "README.md" and p.name != "raw_manifest.json"] if (name_dir / "raw").exists() else []
+    return f"""# {t} credibility card: not enough history yet
+{THIN_MARK}
+
+Written by the pod on {day.isoformat()} without running an agent, so it used no tokens. The credibility
+analyst (A4) checks whether management did what it said, call after call. It needs at least two earnings
+call transcripts, and {t} has {n} [calc].
+
+## What is there
+
+- Earnings call transcripts: {n} [calc]
+- Other files in raw/: {review.raw_summary(others) or "none"} [skip]
+
+## What to add
+
+- The last two to eight earnings call transcripts (Bloomberg, Capital IQ or the company's own site). Drop
+  them on {t}'s page; A4 becomes ready again by itself.
+- A company that only just listed has no calls yet. If you want a card from the prospectus and public
+  statements alone, use "Run anyway" on the A4 badge: it will be labelled as having no call history.
+
+Reasoning:
+1. A4 scores management on whether their words matched what happened later.
+2. That needs at least two calls: one to say what was promised, and a later one to see if it happened.
+3. {t} has {n} call transcript(s) in raw/ [calc], so there is nothing to compare yet.
+4. Weakest link: a transcript filed under another name is missed; its file name needs TRANSCRIPT in it.
+"""
+
+
+def thin_history(name_dir: Path) -> bool:
+    """True when A4 would have too little to work on (fewer than MIN_CALLS transcripts)."""
+    return len(call_transcripts(name_dir)) < MIN_CALLS
+
 
 _HASHES: dict[tuple[str, int, int], str] = {}
 
@@ -398,7 +460,22 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         step = spec.step
         rec["gatekeeper"] = (f"{step}: {'ALLOWED' if gk[step][0] else 'BLOCKED'} ({gk[step][1]})" if step
                              else "no per-name step")
-    # 2. Nothing new since the last passing run? Then don't spend tokens on the same answer.
+    # 2. A4 with too little call history: the pod writes a short "not enough history" card itself.
+    if (agent == "A4" and not force and not dry_run and name_dir is not None and thin_history(name_dir)
+            and gate(agent, ticker, pod)[0]):
+        out = output_path(agent, ticker, pod)
+        if not out.exists() or THIN_MARK in out.read_text(encoding="utf-8", errors="replace"):
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(thin_card(name_dir, dt.date.today()), encoding="utf-8")
+            rec["output"] = out.relative_to(pod).as_posix()
+            probs = check_agent_output.check(agent, out, pod=pod)
+            rec["check"], rec["problems"] = ("PASS" if not probs else "FAIL"), probs
+            n = len(call_transcripts(name_dir))
+            return finish("finished", f"Not enough history: {ticker} has {n} earnings call transcript(s) and A4 needs "
+                          f"at least {MIN_CALLS}. The pod wrote a short note saying what to add; no agent ran, no "
+                          "tokens used.")
+
+    # 3. Nothing new since the last passing run? Then don't spend tokens on the same answer.
     if not as_of:
         refresh_read_throughs(agent, pod)
     same = None if (force or as_of or dry_run) else unchanged(agent, ticker, pod)
@@ -409,11 +486,16 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         return finish("skipped", f"nothing new since {same['started'][:16].replace('T', ' ')}: same inputs as run "
                       f"{same['id']}, whose output passed its check. Use force to run it anyway.")
     rec["input_hash"] = fingerprint(agent, ticker, pod) if not as_of else ""
-    ok, msg, bundle = agent_inputs.build(agent, name_dir, pod, as_of)
+    ok, msg, bundle = agent_inputs.build(agent, name_dir, pod, as_of, full=force and agent == "A2")
     rec["gatekeeper"] = (rec["gatekeeper"] + " | " if rec["gatekeeper"] else "") + msg
     say(msg)
     if not ok:
         return finish("blocked", msg)
+    if (agent == "A2" and not force and bundle is not None
+            and "## Update or first run: UPDATE (0 new file(s))" in bundle.read_text(encoding="utf-8", errors="replace")):
+        usage.record(pod, "skipped", agent, ticker, note="no new filings")
+        return finish("skipped", "nothing new for the fact base: the only new files are ones A2 skips (insider forms, "
+                      "older copies) or already has. Use Run anyway for a full rebuild.")
     cmd = command(agent, ticker)
     rec["command"] = " ".join(shlex.quote(c) for c in cmd)
     if dry_run:
@@ -451,6 +533,12 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
                     ev = json.loads(line)
                     if isinstance(ev, dict) and ev.get("type") == "result":
                         rec["usage"] = usage.from_result(ev)
+                        rec["stop_reason"] = ev.get("subtype", "")
+                    if isinstance(ev, dict) and ev.get("type") == "assistant":
+                        said = [b.get("text", "") for b in (ev.get("message") or {}).get("content", []) or []
+                                if b.get("type") == "text" and b.get("text", "").strip()]
+                        if said:
+                            rec["last_words"] = said[-1].strip()[-600:]
                     lines = _readable(ev)
                 except ValueError:
                     lines = [line.rstrip()] if line.strip() else []
@@ -483,6 +571,12 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
             probs = check_agent_output.check(agent, out_path, memo=memo if memo and memo.exists() else None, pod=pod)
             rec["check"] = "PASS" if not probs else "FAIL"
             rec["problems"] = probs
+            if agent == "A2" and not probs and name_dir is not None:   # remember what this fact base covers
+                inp = name_dir / "agents" / "inputs"
+                if (inp / "A2_pending.txt").exists():
+                    old = (inp / "A2_read.txt").read_text(encoding="utf-8") if (inp / "A2_read.txt").exists() else ""
+                    names = sorted(set(old.split()) | set((inp / "A2_pending.txt").read_text(encoding="utf-8").split()))
+                    (inp / "A2_read.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
         flags = []
         if rec["your_files_changed"]:
             flags.append(f"the agent touched {len(rec['your_files_changed'])} of your files; they were put back")
@@ -494,6 +588,13 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         elif rec["exit_code"] not in (0, None):
             status = "failed"
             msg = f"Claude Code stopped with exit code {rec['exit_code']} (see log)"
+        elif rec["check"] == "NO OUTPUT":
+            status = "finished"
+            cut = {"error_max_turns": "it hit the turn limit", "error_max_budget_usd": "it hit the token budget"}.get(
+                rec.get("stop_reason", ""), "")
+            msg = ("The agent stopped without writing its file" + (f" ({cut})" if cut else "") + ". "
+                   + (f"Its last words: \"{rec['last_words'][:300]}\"" if rec.get("last_words") else
+                      "Open the log to see where it stopped."))
         else:
             status = "finished"
             msg = f"output check: {rec['check']}"
