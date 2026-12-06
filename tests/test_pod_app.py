@@ -291,7 +291,7 @@ def test_today_screen_lists_what_needs_you(pod):
     html = pod_app.page(pod)
     assert "Telesto Research" in html and 'id="today"' in html
     tabs = re.findall(r'<nav class="tabs"[^>]*>(.*?)</nav>', html)[0]
-    assert re.findall(r'href="#(\w+)"', tabs) == ["today", "names", "book", "desk", "workshop"]   # 5 tabs, Today first
+    assert re.findall(r'href="#(\w+)"', tabs) == ["today", "names", "book", "calendar", "desk", "workshop"]   # 5 tabs, Today first
     assert "YOUR TO-DO LIST" in html and "Overnight in Asia" in html   # the Morning tab
 
 

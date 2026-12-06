@@ -82,6 +82,7 @@ import usage  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
 import morning  # noqa: E402
+import calendar_page  # noqa: E402
 import drafts  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -93,7 +94,8 @@ STATE_TONE = {"done": "good", "ready": "info", "you": "warn", "blocked": "muted"
 STATE_WORD = {"done": "done", "ready": "can run now", "you": "waiting on you", "blocked": "not yet",
               "later": "later", "optional": "any time"}
 HEADLESS = [a for a in agent_runner.SKILLS if a not in agent_runner.INTERACTIVE]
-TABS = [("today", "Morning"), ("names", "Companies"), ("book", "Book"), ("desk", "Desk"), ("workshop", "Workshop")]
+TABS = [("today", "Morning"), ("names", "Companies"), ("book", "Book"), ("calendar", "Calendar"), ("desk", "Desk"),
+        ("workshop", "Workshop")]
 # Old links (#positions, #monitor, #agents ...) land on the tab that holds that page now.
 OLD_TABS = {"board": "names", "bears": "names", "agents": "names", "positions": "book", "monitor": "book",
             "calls": "book", "intake": "workshop", "evals": "workshop"}
@@ -989,10 +991,10 @@ def page(pod: Path, main_only: bool = False) -> str:
     have = bool(agent_runner.claude_bin())
     w = walks(g, pod)
     extra = [("today", "Today", today_page(g, pod, w, have)), ("names", "Names", names_page(g, pod, w, have)),
-             ("book", "Book", book_page(g, pod)), ("desk", "Desk", desk_page(g, pod, have)),
+             ("book", "Book", book_page(g, pod)), ("calendar", "Calendar", calendar_page.render(pod, g, g["as_of"])), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}</style><script>"
+                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}</style><script>"
                                         f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
