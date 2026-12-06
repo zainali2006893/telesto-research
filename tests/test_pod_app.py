@@ -280,7 +280,7 @@ def test_today_screen_lists_what_needs_you(pod):
     html = pod_app.page(pod)
     assert "Telesto Research" in html and 'id="today"' in html
     assert html.index('href="#today"') < html.index('href="#board"')      # Today is the first tab
-    assert "Step 2: First read" in html and "openFile('names/FAKEMART/notes/first_read.md')" in html
+    assert "Step 2: First read" in html and "editFile('names/FAKEMART/notes/first_read.md')" in html
     assert "Run all ready" in html
 
 

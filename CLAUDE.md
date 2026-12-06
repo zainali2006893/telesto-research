@@ -68,10 +68,10 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 - `pod_config.json` "held_exception" (default true): names held in Alpaca are left out of Today's Needs you and the NO RULES SHEET alert. Their loss alerts still show on Monitor and Portfolio.
 - `tools/skill_eval.py list|prepare|grade|grade-all|mistake`: regression tests for the agent skills on FAKE cases in evals/cases/
 - `tools/exhibits.py names/TICKER`: lays out a Substack draft (charts from metrics.csv and prices, Zain's memo text copied verbatim, placeholders for his words); licensed data is left out
-- `./pod` or `./pod app` (tools/pod_app.py): Telesto Research, the local app on 127.0.0.1 only, live-refreshing; reuses dashboard.py (brand theme lives there); Today, Agents (queue), Add data tabs; Open buttons open Zain's files in HIS editor (`open -t`), the app never writes them. Never add trade, order or sizing controls; never write Zain's files from it.
+- `./pod` or `./pod app` (tools/pod_app.py): Telesto Research, the local app on 127.0.0.1 only, live-refreshing; reuses dashboard.py (brand theme lives there); Today, Agents (queue), Add data tabs. Zain writes his own files in the app's side panel (`tools/editor.py`): it saves exactly the text he typed (auto date on first save, backup in runs/edits/, refuses on a conflict) and nothing else. No code path may put agent or generated text into his files. Never add trade, order or sizing controls.
 - Judgement tools (README section 21): book_risk.py, drills.py, review.py (weekly, drift, what-changed), variant_table.py, base_rates.py, journal.py, earnings.py playbook. All information only. journal.md is Zain's words: agents read it (A8), never write it.
 - `./pod run|status|agent|file|daily` (tools/pod_cli.py): `run` walks the 12 steps (tools/pod_steps.py) and stops at every step that is Zain's.
-- `tools/agent_runner.py AGENT [TICKER]`: gate -> `claude -p "/skill T"` with deny rules -> restore Zain's files if touched -> check_agent_output. Records runs/<id>/. A0 and A7 are interactive (Terminal only).
+- `tools/agent_runner.py AGENT [TICKER]`: gate -> `claude -p "/skill T"` with deny rules -> restore Zain's files if touched -> check_agent_output. Records runs/<id>/. A0 and A7 are conversations: `tools/agent_chat.py` (the app's Talk panel) runs each turn as `claude -p --resume` with the same gate, deny rules, file restore and checks.
 - Tests: `python3 -m pytest -q`
 
 ## Skill evals (after editing any SKILL.md)

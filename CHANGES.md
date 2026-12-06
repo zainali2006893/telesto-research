@@ -2,6 +2,13 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Write and talk inside the app (2026-12-06)
+- **Write your files in the app.** Pencil buttons (✎) on Today and each name page open your first read, thesis, memo, rules sheet, estimates and notes in a side panel. Type, then Save or Cmd+S. The app saves exactly what you typed, nothing else. "Open in my editor" is still there.
+- **First reads date themselves.** The `Date started: YYYY-MM-DD` line becomes today's date the first time you save real words. After that it never changes, so the date still proves you read first. The panel tells you how many more words the Gatekeeper wants before agents can start.
+- **Safe saves.** The old version is backed up in `runs/edits/`. If the file changed in another editor since you opened it, the app refuses and offers Reload instead of overwriting. After a save you see rules too vague to monitor, coach words copied into your memo, and which steps are open now.
+- **Talk to A0 and A7 in the app.** The Terminal hand-off is gone: "Talk" opens a chat in the side panel. Each message is one Claude Code turn on your Pro plan, and every turn keeps the house rules (Gatekeeper first, your files put back if touched, replies scanned for trade talk). Past conversations are on the Agents tab.
+- New names open their first read straight away.
+
 ## Checker accepts CSV lines as quotes, quieter agent runs (2026-12-06)
 - **CSV quotes match now.** The Checker reads a CSV as a table ("Gross margin (%) | 39.1 | 40.2"), so a quote copied straight from the file's line ("Gross margin (%),39.1,40.2") used to fail even though it was word for word. Both forms count now; a wrong number still fails. (The "(%)" wasn't the problem, the commas were.)
 - **No connector warnings in agent runs.** Agent runs (practice `run.sh`, the app and `./pod`) now start Claude Code without your claude.ai connectors, so the `[mcp-sdk] SEP-2352` lines are gone. Agents never used connectors. Your normal Claude Code sessions are unchanged.
