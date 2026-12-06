@@ -2,6 +2,9 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Companies tab: book names split out (2026-12-06)
+- The company picker now has two rows: **In the book** (names you hold in Alpaca, or marked Long or Short on their rules sheet) and **Working on** (watch names and ideas, such as ANT and GOOG). Book names come first on the page too.
+
 ## Company pages, drafts and a prompt box (2026-12-06)
 - **Names is now Companies: one research report per company.** Each page reads like a fund report: Where we stand (position, profit or loss from entry, alert, your label, one next step), then Thesis, What the street thinks, Why we differ, Facts, Valuation, Management track record, Sentiment and positioning, Signals and read-throughs, Risks and bear case, How to express it, Signposts and exit rules, and a Log. Each section says who wrote it and when. An empty one says in plain words what fills it, with a button. The agent badges, the 12-step strip and the A-codes are gone from the screen.
 - **Drafts tray.** Everything an agent writes now lands as a draft on the company's page (this is where your ANT and GOOG output is). For each draft: **Approve** (it goes into the report, in the section you pick), **Edit** (change the text, then approve your version: saved exactly as you typed it), **Send feedback** (the agent revises it and it comes back), or **Not useful**. Nothing goes into the report without your approval. Approved text lives in `names/TICKER/report/`, which agents can't touch.
