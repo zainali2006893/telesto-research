@@ -430,9 +430,9 @@ finishes, `daily.sh` runs) the page updates by itself within a few seconds.
 
 | Tab | What it's for |
 |---|---|
-| **Today** (opens first) | Your daily start: alerts to look at (each with Acknowledge and Snooze 7d), every step waiting on you (pencil buttons open the right file in the side panel), how many agent runs can go now with one "Run all ready" button, catalysts in the next 14 days, the calibration drill and the weekly review |
+| **Today** (opens first) | Your daily start: alerts to look at (each with Acknowledge and Snooze 7d), every step waiting on you (pencil buttons open the right file in the side panel), how many agent runs can go now with one "Run all ready" button, catalysts in the next 14 days and the weekly review |
 | **Names** | The board: one card per name by status, with progress through steps 1 to 8 and a badge per agent (Locked with the reason on hover, Ready, Queued, Running, Done, Fix), "Run N ready" per card and "Run all ready across the desk". Below it, one page per name (chips to switch): your files, what's new since you last looked (new filings as one line, e.g. "3x SEC 8K, 1x Form 4"), agent badges, the 12 steps (folded), the bear panel, a drop zone for that name's files, and your decision journal. "Start a new name" sits under the board |
-| **Book** | Portfolio (value, return vs SPY/QQQ, positions with loser lines, book shape), every Monitor alert with Acknowledge / Snooze 7d, data gaps (folded), and the call log with Brier and calibration |
+| **Book** | Portfolio (value, return vs SPY/QQQ, positions with loser lines, book shape), every Monitor alert with Acknowledge / Snooze 7d, data gaps (folded), your track record (accuracy score, calibration), and the optional calibration drill (folded) |
 | **Desk** | Run A1, talk to A0 (and its monthly review), recent conversations, your worldview and bottleneck map, the calendar, weekly review, radar, sparring log, tracker digest, X accounts |
 | **Workshop** | The machinery: the queue, the run in progress with a live log, Add data (drag files in; the Filer labels them and stores them in `names/TICKER/raw/<today>/`; raw_guard locks them), the Tokens table (what each agent used this week, and runs skipped because nothing changed), every past run with its output check and token numbers, skill evals |
 
@@ -514,6 +514,14 @@ used over the last 7 days (`python3 tools/usage.py --days 30` for longer). Input
 Python (padding and page furniture dropped, duplicate filings once), and the bear panel writes its five
 bears in one pass. Every agent stays on Opus 5.5.
 
+### How the app explains itself
+
+Every tab and every part of a page starts with one plain line: what it is for and what to do with it.
+Each name page opens with a **Next step** box (which of the 12 steps you're on, what it is for, and the one
+thing to do now), then How it's doing (price, loss lines, rules), Research (agents, the 12 steps, the bear
+panel), The numbers, Add files and the Decision journal. Hover an agent badge for what that agent does,
+or open "What each agent does" on Names; hover an alert label for what it means.
+
 ## 21. Judgement tools (built into Today and each name page, no new tabs)
 
 Everything here is information only. None of it says what to buy, sell or size.
@@ -521,8 +529,8 @@ Everything here is information only. None of it says what to buy, sell or size.
 | What | Where you see it | Where it lives | Tool |
 |---|---|---|---|
 | Book risk: gross/net, themes, beta to SPY, pairs that move together | Today (only when you hold something) | Alpaca copy in data/positions/, else rules sheets with Long/Short and a size | tools/book_risk.py |
-| Calibration drill: 3 past events a day, you give a %, Brier score | Today | answers in desk/drills.csv; questions from data/prices (60+ days old) and data/drills/bank.csv | tools/drills.py (`fetch` adds resolved Polymarket questions) |
-| Weekly review | Today and Desk | desk/weekly/DATE.md, built Sundays by daily.sh or the button | tools/review.py weekly |
+| Calibration drill (optional practice, folded): 3 past events a day, you give a %, it scores how honest your % are | Book, under your track record | answers in desk/drills.csv; questions from data/prices (60+ days old) and data/drills/bank.csv | tools/drills.py (`fetch` adds resolved Polymarket questions) |
+| Weekly review | Today | desk/weekly/DATE.md, built Sundays by daily.sh or the button | tools/review.py weekly |
 | Thesis drift: thesis older than the latest print | Today "Needs you" and the name page | add `Last reviewed: YYYY-MM-DD` to thesis.md once you've re-read it | tools/review.py drift |
 | What changed since you last looked | top of each name page | data/app_state.json (a visit = 30+ minutes after the last) | tools/review.py |
 | Stale data faded with its age | name page | metrics older than 120 days, prices older than 7 days | dashboard.py |

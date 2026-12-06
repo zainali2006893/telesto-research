@@ -136,6 +136,10 @@ textarea.txt{font:inherit;width:100%;min-height:54px;padding:6px 8px;border-radi
 background:var(--card2);color:var(--ink)}input.txt.w{width:100%}
 .form p{margin:6px 0}.form label{display:block;font-size:12px;color:var(--muted);margin-top:6px}
 .drill .q{font:500 18px/1.4 var(--serif);margin:6px 0}.drill input.txt{width:80px}
+.purpose{color:var(--muted);margin:-2px 0 12px;max-width:860px}h3+.purpose,h2+.purpose{margin-top:-6px}
+.nextstep{border:1px solid var(--line);border-left:4px solid #B53544;border-radius:10px;padding:10px 14px;margin:10px 0 14px;background:var(--card2)}
+.nextstep .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.roles{columns:2;column-gap:28px}.roles div{break-inside:avoid;margin:0 0 6px}@media(max-width:800px){.roles{columns:1}}
 .hero a.stat{text-decoration:none;color:inherit}
 .dataline{margin-top:14px;color:var(--ink2)}.dataline .run{margin-left:8px;padding:3px 10px;font-size:12px}
 .tickers{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.tickers a{padding:4px 11px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-weight:600;background:var(--card)}
@@ -471,14 +475,47 @@ def steps_html(t: str, steps, have: bool) -> str:
         todo = f"<div class='small warn' style='margin-top:4px'><b>You:</b> {e(s.todo)}</div>" if s.todo else ""
         out.append(f"<div class='step {s.state}'><div class='n'>{s.num:02d} · {e(s.who)}</div><b>{e(s.title)}</b> "
                    f"<span class='small {STATE_TONE[s.state]}'>{STATE_WORD[s.state]}</span>"
-                   f"<div class='small muted'>{e(s.detail)}</div>{todo}{file_buttons(s.files)}{btns}</div>")
+                   f"<div class='small'>{e(s.why)}</div><div class='small muted'>Now: {e(s.detail)}</div>"
+                   f"{todo}{file_buttons(s.files)}{btns}</div>")
     out.append("</div>")
     return "".join(out)
 
 
-def name_extra(n: dict, steps, have: bool, pod: Path | None = None, cur=None, pending=()) -> str:
-    """The app's part of a name page, in workflow order: your files, what's new, agents, the 12 steps,
-    the bear panel, a drop zone for this name's files, and your decision journal."""
+def next_step_html(t: str, steps, have: bool, ready: int) -> str:
+    """The first thing to do on this name, in one box at the top of its page."""
+    if isinstance(steps, Exception) or not steps:
+        return ""
+    cur = next((s for s in steps if s.num <= 8 and s.state != "done"), None)
+    if cur is None:
+        alert = next((s for s in steps if s.num == 10 and s.state == "you"), None)
+        if alert is None:
+            return ("<div class='nextstep'><div class='lbl'>Next step</div><b>Nothing to do today.</b> Steps 1 to 8 are "
+                    "done; the pod checks your rules every day and will raise an alert when one is hit.</div>")
+        cur = alert
+    if cur.state == "you":
+        what = f"<b>Your turn:</b> {e(cur.todo or cur.detail)}"
+    elif cur.state == "ready":
+        btns = "".join(f"<button class='run' onclick=\"runAgent('{a}','{e(t)}')\"{'' if have else ' disabled'}>"
+                       f"Run {a}</button>" for a in cur.agents)
+        what = f"<b>Agents can run now</b> ({e(', '.join(cur.agents))}). {btns}"
+    else:
+        what = f"<b>Waiting:</b> {e(cur.detail)}"
+    return (f"<div class='nextstep'><div class='lbl'>Next step · step {cur.num} of 12: {e(cur.title)}</div>"
+            f"<div class='small muted'>{e(cur.why)}</div><div style='margin-top:6px'>{what}</div>"
+            f"<div>{file_buttons(cur.files)}</div></div>")
+
+
+def roles_html() -> str:
+    rows = "".join(f"<div><b>{a}</b> {e(r)}</div>" for a, r in app_board.ROLES.items())
+    return ("<details class='card' id='roles'><summary><b>What each agent does</b> <span class='small muted'>(A0 to A9, "
+            "one line each)</span></summary><p class='small muted'>Agents research, check and argue. They never write "
+            "your notes, thesis, memo or rules, and never suggest a trade. Every agent that forms a view waits for your "
+            f"first read, and shows its reasoning step by step.</p><div class='roles small'>{rows}</div></details>")
+
+
+def name_extra(n: dict, steps, have: bool, pod: Path | None = None, cur=None, pending=()) -> dict:
+    """The app's parts of a name page, in workflow order. top: next step, your files, what's new.
+    work: agents, the 12 steps, the bear panel. bottom: drop zone and decision journal."""
     t = n["ticker"]
     pod = pod or n["dir"].parent.parent
     quick = file_buttons([f"names/{t}/notes/first_read.md", f"names/{t}/thesis.md", f"names/{t}/estimates.csv",
@@ -488,17 +525,29 @@ def name_extra(n: dict, steps, have: bool, pod: Path | None = None, cur=None, pe
     run_all = (f"<button class='run' onclick=\"runAll('{e(t)}')\"{'' if have and ready else ' disabled'}>"
                f"Run all ready for {e(t)}{f' ({ready})' if ready else ''}</button>")
     step8 = next((s for s in steps if s.num == 8), None) if not isinstance(steps, Exception) else None
-    drop = (f"<div class='drop' data-ticker='{e(t)}'><b>Drop {e(t)} files here</b> <span class='small muted'>"
-            "(filings, transcripts, Bloomberg or Capital IQ exports: dated, labelled and locked in raw/)</span>"
+    drop = ("<h2>Add files</h2>" + purpose("Filings, transcripts, Bloomberg or Capital IQ exports for this name. Each is "
+                                           "dated, labelled and locked so it can never be edited.")
+            + f"<div class='drop' data-ticker='{e(t)}'><b>Drop {e(t)} files here</b>"
             f"<pre class='log' id='uplog-{e(t)}'></pre></div>")
     xok, xwhy = xthread.ready(n["dir"])
     xbtn = (f"<button class='run ghost' onclick=\"xThread('{e(t)}')\"{'' if xok else ' disabled'} title='{e(xwhy)}'>"
             "X thread + chart</button>")
-    return (f"<div class='quick'>{quick} {xbtn}</div>" + since_html(n) + f"<h3>Agents {run_all}</h3>{row}"
-            + f"<details id='steps-{e(t)}'><summary><b>The 12 steps</b> <span class='small muted'>"
+    top = (next_step_html(t, steps, have, ready)
+           + f"<div class='quick'><span class='small muted'>Your files:</span> {quick} {xbtn}</div>" + since_html(n))
+    work = ("<h2>Research</h2>" + purpose("The agents' work on this name and where it stands. Hover a badge to see what "
+                                          "the agent does and why it is locked or ready; click a Ready one to run it.")
+            + f"<h3>Agents {run_all}</h3>{row}"
+            + f"<details id='steps-{e(t)}'><summary><b>All 12 steps</b> <span class='small muted'>"
             f"{e(app_board.progress(steps)[1])}</span></summary>" + steps_html(t, steps, have) + "</details>"
-            + dashboard.render_bear_one(n, heading=False) + drop
-            + journal_html(n, open_=bool(step8 and step8.state == "you" and "journal" in (step8.todo + step8.detail))))
+            + (purpose("Five outside critics attack your thesis. Write a rebuttal of 5+ words under each point in "
+                       "bear_panel.md; a point you can't answer becomes a kill rule or ends the idea.")
+               if n.get("bear") else "")
+            + dashboard.render_bear_one(n, heading=False))
+    bottom = (drop + "<h2>Decision journal</h2>" + purpose("Before you trade: what you decided, how sure you are, your "
+                                                           "mood, and a pre-mortem (imagine it lost 20%: why?). Saved word "
+                                                           "for word; the post-mortem reads it later.")
+              + journal_html(n, open_=bool(step8 and step8.state == "you" and "journal" in (step8.todo + step8.detail))))
+    return {"top": top, "work": work, "bottom": bottom}
 
 
 def since_html(n: dict) -> str:
@@ -524,8 +573,8 @@ def journal_html(n: dict, open_: bool = False) -> str:
                    f"{e(x['decision'][:120])}<div class='muted'>Pre-mortem: {e('; '.join(x['premortem']))}</div></li>"
                    for x in past[-5:][::-1])
     call = (n.get("call") or {}).get("call_id", "") if n.get("call") else ""
-    return (f"<details class='card' id='journal-{t}'{' open' if open_ else ''}><summary><b>Decision journal and pre-mortem</b> "
-            f"<span class='small muted'>({len(past)} entr{'y' if len(past) == 1 else 'ies'}; saved word for word in "
+    return (f"<details class='card' id='journal-{t}'{' open' if open_ else ''}><summary><b>Write an entry</b> "
+            f"<span class='small muted'>({len(past)} so far; saved word for word in "
             f"notes/journal.md, never edited)</span></summary><div class='form'>"
             f"<label>Your decision, in your words</label><input class='txt w' id='jd_{t}'>"
             f"<p><label>Confidence %</label><input class='txt' id='jc_{t}' size='5' placeholder='65'> "
@@ -553,8 +602,8 @@ def run_card(r: dict, pod: Path, live: bool = False) -> str:
     out_file = ""
     if r.get("output"):
         out_file = f" · {file_buttons([r['output']])}" if (pod / r["output"]).exists() else f" · <code>{e(r['output'])}</code>"
-    body = (f"<div class='small'>Gatekeeper: {e(r.get('gatekeeper', ''))}</div>"
-            f"<div class='small'>Output check (check_agent_output.py): <b>{e(r.get('check') or '-')}</b>{out_file}</div>"
+    body = (f"<div class='small'>Allowed to start: {e(r.get('gatekeeper', ''))}</div>"
+            f"<div class='small'>Output check (sources, structure, reasoning, no trade talk): <b>{e(r.get('check') or '-')}</b>{out_file}</div>"
             + (f"<div class='small'>Problems the check found:</div><ul class='small'>{probs}</ul>" if probs else "")
             + (f"<div class='small crit'><b>The agent touched your files. They were put back</b> (its version is in "
                f"runs/{e(r['id'])}/quarantine/):</div><ul class='small'>{yours}</ul>" if yours else "")
@@ -604,6 +653,11 @@ def held_exempt(pod: Path, as_of: dt.date) -> set[str]:
     return set(pos.load_latest(pod, as_of)[1])
 
 
+def purpose(text: str, tag: str = "p") -> str:
+    """One plain line under a heading: what this part is for and what to do with it."""
+    return f"<{tag} class='purpose'>{text}</{tag}>"
+
+
 def thesis_rel(n: dict) -> str:
     return f"names/{n['ticker']}/thesis.md"
 
@@ -611,22 +665,29 @@ def thesis_rel(n: dict) -> str:
 def drill_card(pod: Path, as_of: dt.date) -> str:
     """Two-minute calibration box: a past event with a known answer, you give a probability, it scores you."""
     s = drills.score(pod)
-    run = (f"Last {s['last']} answers: Brier {s['brier']:.3f} (0 is perfect, 0.25 is a coin flip)."
+    run = (f"Your last {s['last']} answers score {s['brier']:.3f} (accuracy score: 0 is perfect, 0.25 is what "
+            "always saying 50% gets you; lower is better)."
            if s["brier"] is not None else "No answers yet.")
     q = drills.next_question(pod, dt.date.today())
-    out = ["<h2>Calibration drill</h2><div class='card drill'>"]
+    out = ["<details class='card drill' id='drill'><summary><b>Optional practice: calibration drill</b> "
+           "<span class='small muted'>(2 minutes, skip it if it isn't useful)</span></summary>",
+           purpose("What it's for: training your % guesses to be honest. You see a past market question with a known "
+                   "answer (for example \"did this stock rise 10% in the next month?\"), type how likely you think it was, "
+                   "and it scores you. If you often say 80% and are right only 60% of the time, you're overconfident, and "
+                   "your real calls will be too. Your track record above does the same with your real calls, but slowly; "
+                   "this is quick practice.")]
     if q is None:
         if s.get("today", 0) >= drills.PER_DAY:
             out.append(f"<p class='muted'>Done for today ({drills.PER_DAY} answered). Back tomorrow.</p>")
         else:
-            out.append("<p class='muted'>Nothing to ask yet. Questions come from price history at least 60 days old "
-                       "(the Alpaca refresh fetches it) and from data/drills/bank.csv (<code>python3 tools/drills.py fetch</code>).</p>")
+            out.append("<p class='muted'>No questions yet. They are made from price history at least 60 days old, which "
+                       "arrives once Alpaca is linked.</p>")
     else:
         out.append(f"<p><b>{e(q['question'])}</b></p><p class='small muted'>{e(q.get('context', ''))}</p>"
                    "<p>Chance it happened: <input class='txt' id='drill_pct' size='4' inputmode='numeric' placeholder='%'> % "
                    f"<button class='run' onclick=\"answerDrill('{e(q['id'])}')\">Answer</button></p>"
                    "<p class='small' id='drillres'></p>")
-    out.append(f"<p class='small muted'>{e(run)}</p></div>")
+    out.append(f"<p class='small muted'>{e(run)}</p></details>")
     return "".join(out)
 
 
@@ -634,10 +695,12 @@ def weekly_card(g: dict) -> str:
     items = g.get("weekly") or []
     btn = "<button class='run ghost' onclick='buildWeekly()'>Build this week's review now</button>"
     if not items:
-        return ("<h2>Weekly review</h2><div class='card'><p class='small muted'>Built every Sunday by daily.sh.</p>"
-                f"{btn}</div>")
+        return ("<h2>Weekly review</h2>" + purpose("One page on the week: what moved, what fired, what's waiting on you. "
+                                                  "Built every Sunday; read it before Monday.") + f"<div class='card'>{btn}</div>")
     d, p = items[0]
-    return (f"<h2>Weekly review</h2><div class='card'><details><summary>Week to {d.strftime('%d %b')}</summary>"
+    return (f"<h2>Weekly review</h2>" + purpose("One page on the week: what moved, what fired, what's waiting on you. "
+                                                "Built every Sunday; read it before Monday.")
+            + f"<div class='card'><details><summary>Week to {d.strftime('%d %b')}</summary>"
             f"{dashboard.md(dashboard.read(p))}</details><p>{btn}</p></div>")
 
 
@@ -696,7 +759,9 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
         out.append(q)
     out.append("<div class='today'><div>")
 
-    out.append("<h2>Needs you</h2><div class='card'>")
+    out.append("<h2>Needs you</h2>" + purpose("Work down this list from the top. Each line says what to do and has a "
+                                             "button for the file you need. Alerts come first, then steps of your work."))
+    out.append("<div class='card'>")
     rows = [alert_row(a, pod) for a in sorted(serious, key=lambda x: dashboard.monitor.ORDER.index(x.kind))]
     for n in g["names"]:
         dr = review.drift(n["dir"], as_of) if n.get("dir") and n["ticker"] not in exempt else None
@@ -721,20 +786,21 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
                    f"<button class='run'{'' if have else ' disabled'} onclick=\"runAll('')\">Run all ready</button></p>")
     if exempt:
         held = [a for a in shown if a.ticker in exempt]
-        out.append(f"<p class='small muted'>Names you hold ({e(', '.join(sorted(exempt)))}) are left out of this list "
-                   "for now (held exception)" + (f"; {len(held)} of their alert(s) are on <a href='#book'>Book</a>: "
-                                                 + e(", ".join(sorted({f'{a.ticker} {a.kind}' for a in held}))) if held else "")
-                   + ". To bring them back, set \"held_exception\": false in pod_config.json.</p>")
+        out.append(f"<p class='small muted'>You asked to keep names you already hold ({e(', '.join(sorted(exempt)))}) off "
+                   "this list for now" + (f". Their {len(held)} alert(s) are on <a href='#book'>Book</a>: "
+                                          + e(", ".join(sorted({f'{a.ticker} {a.kind}' for a in held}))) if held else "")
+                   + ". To show them here again, set \"held_exception\": false in pod_config.json.</p>")
     if quiet:
-        out.append(f"<details id='quietalerts'><summary class='small muted'>{len(quiet)} acknowledged or snoozed</summary>"
+        out.append(f"<details id='quietalerts'><summary class='small muted'>{len(quiet)} alert(s) you've acknowledged or snoozed (hidden)</summary>"
                    + "".join(alert_row(a, pod, quiet=True) for a in quiet) + "</details>")
     out.append("</div>")
-    out.append("<h2>Coming up</h2><div class='card'>")
+    out.append("<h2>Coming up</h2>" + purpose("Dated events in the next two weeks that test one of your ideas "
+                                              "(from your rules sheets and desk/calendar.csv)."))
+    out.append("<div class='card'>")
     out.append("".join(f"<div class='item'><div class='t'>{d.strftime('%d %b')}</div><div><b>{e(t)}</b> {e(ev)}"
                        f"<div class='small muted'>{e(tests)}</div></div></div>" for d, t, ev, tests in soon)
-               or "<p class='muted'>No catalysts in the next 14 days (desk/calendar.csv, rules sheets).</p>")
+               or "<p class='muted'>Nothing dated in the next 14 days.</p>")
     out.append("</div></div><div>")
-    out.append(drill_card(pod, as_of))
     out.append(weekly_card(g))
     out.append("</div></div>")
     return "".join(out)
@@ -742,7 +808,8 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
 
 def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     cur, pending = queue_for(pod).snapshot()
-    out = ["<h1>Names</h1>"]
+    out = ["<h1>Names</h1>" + purpose("Every idea you're working on. The board shows where each one stands; click a name "
+                                     "for its page, which starts with the next thing to do.")]
     if not have:
         out.append("<p class='warn'>Claude Code isn't installed or isn't on PATH, so agents can't run. Install it, run "
                    "<code>claude</code> once in Terminal to sign in with your Pro plan, then restart the app.</p>")
@@ -750,11 +817,12 @@ def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     if q:
         out.append(q)
     out.append(app_board.board(g, w, pod, cur, pending, have))
+    out.append(roles_html())
     packs = sector_pack.available(pod) if (pod / "sectors").exists() else []
     opts = "".join(f"<option value='{e(p)}'>{e(p)}</option>" for p in packs if not p.startswith("_"))
     out.append("<details class='card' id='newname'><summary><b>Start a new name</b></summary>"
-               "<p class='small muted'>Makes names/TICKER/ from the templates and adds it to watchlist.csv. "
-               "Your first read comes next.</p>"
+               "<p class='small muted'>Sets up the folder for a new idea and adds it to your watchlist. The sector "
+               "choice gives the agents a short briefing on that industry. Your first read comes next.</p>"
                "<p><input class='txt' id='nn_t' placeholder='Ticker' size='8'> "
                f"<select id='nn_s'><option value=''>core pack only</option>{opts}</select> "
                "<input class='txt' id='nn_c' placeholder='Company name (helps the Filer)' size='28'> "
@@ -763,7 +831,7 @@ def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
         chips = "".join(f"<a href='#name-{e(n['ticker'])}' style='color:{dashboard.STATUS_COLOR[n['status']]}'>{e(n['ticker'])}</a>"
                         for n in g["names"])
         out.append(f"<nav class='chips' aria-label='Pick a name'>{chips}</nav>")
-        out += [dashboard.render_name(n, g["as_of"], name_extra(n, w.get(n["ticker"]), have, pod, cur, pending))
+        out += [dashboard.render_name(n, g["as_of"], app_parts=name_extra(n, w.get(n["ticker"]), have, pod, cur, pending))
                 for n in g["names"]]
     return "".join(out)
 
@@ -771,12 +839,18 @@ def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
 def book_page(g: dict, pod: Path) -> str:
     as_of = g["as_of"]
     shown, quiet = alert_acks.split(pod, g["alerts"], as_of, prune=False)
-    out = ["<h1>Book</h1><p><button class='run ghost' onclick='exportScorecard()' title='Percentages only: no dollar "
-           "amounts, quantities or costs'>Export public scorecard</button> <span class='small muted'>Return vs SPY, QQQ "
-           "and SMH, positions as % of book, calls and Brier. No dollar amounts. Read it before you post it.</span></p>",
+    out = ["<h1>Book</h1>" + purpose("Your real money: how the portfolio is doing against the market, which loss lines "
+                                    "or rules have fired, and how good your past calls were."),
+           "<p><button class='run ghost' onclick='exportScorecard()' title='Percentages only: no dollar "
+           "amounts, quantities or costs'>Export public scorecard</button> <span class='small muted'>A page you can post: your "
+           "return against SPY, QQQ and SMH, positions as % of the book, and your calls. No dollar amounts. Read it "
+           "before you post it.</span></p>",
            portfolio.render(pod, as_of, g["pos"][1], g["pos"][2], app=True),
-           f"<h2>Monitor alerts</h2><p class='small muted'>Checked {g['checked']} open idea(s) (Watch, Long, Short) as of "
-           f"{as_of.isoformat()}. Alerts are information only. Every decision is yours.</p><div class='card'>"]
+           "<h2>Alerts</h2>" + purpose(f"An alert fires when a price line or one of your rules is hit (checked "
+                                       f"{g['checked']} open idea(s) on {as_of.isoformat()}). Information only: every decision "
+                                       "is yours. Acknowledge hides one you've dealt with until it stops and fires again; "
+                                       "Snooze hides it for a week. Hover a label to see what it means."),
+           "<div class='card'>"]
     out.append("".join(alert_row(a, pod) for a in sorted(shown, key=lambda x: dashboard.monitor.ORDER.index(x.kind)))
                or "<p class='good'>No alerts. Nothing fired.</p>")
     if quiet:
@@ -784,38 +858,53 @@ def book_page(g: dict, pod: Path) -> str:
                    + "".join(alert_row(a, pod, quiet=True) for a in quiet) + "</details>")
     out.append("</div>")
     if g["gaps"]:
-        out.append(f"<details class='card' id='gaps'><summary><b>Data gaps</b> <span class='small muted'>({len(g['gaps'])} rule(s) "
-                   "couldn't be checked)</span></summary><ul class='small'>" + "".join(f"<li>{e(x)}</li>" for x in g["gaps"])
+        out.append(f"<details class='card' id='gaps'><summary><b>Rules the pod couldn't check</b> <span class='small muted'>"
+                   f"({len(g['gaps'])}: a number they need is missing)</span></summary><ul class='small'>" + "".join(f"<li>{e(x)}</li>" for x in g["gaps"])
                    + "</ul></details>")
-    out.append("<h2>Calls and calibration</h2>" + dashboard.render_calls(g))
+    out.append("<h2>Your track record</h2>" + purpose("How often your calls were right, and whether your confidence "
+                                                     "matches reality: if you say 70%, you should be right about 7 times "
+                                                     "in 10.") + dashboard.render_calls(g))
+    out.append(drill_card(pod, as_of))
     return "".join(out)
 
 
 def desk_page(g: dict, pod: Path, have: bool) -> str:
     dis = "" if have else " disabled"
-    return ("<h1>Desk</h1><p>"
-            f"<button class='run' onclick=\"runAgent('A1','')\"{dis}>Run A1 Radar and hedges</button>"
-            f"<button class='run ghost' onclick=\"openChat('A0','')\"{dis}>Talk to A0 Sparring partner</button>"
-            f"<button class='run ghost' onclick=\"openChat('A0','','review')\"{dis}>A0 monthly review</button> "
-            + file_buttons(["desk/worldview.md", "desk/bottleneck_map.md", "desk/calendar.csv"]) + "</p>"
-            + chats_html(pod) + dashboard.render_desk(g))
+    return ("<h1>Desk</h1>" + purpose("The whole market rather than one name: your worldview, the weekly radar of new "
+                                     "ideas and shorts, and a sparring partner to test your views.")
+            + "<div class='card'><p>"
+            f"<button class='run' onclick=\"runAgent('A1','')\"{dis}>Run the weekly radar (A1)</button> "
+            "<span class='small muted'>Up to 5 new ideas, who loses to the winners (short candidates), and hedges for "
+            "risks your ideas share. Once a week is enough.</span></p><p>"
+            f"<button class='run ghost' onclick=\"openChat('A0','')\"{dis}>Talk to the sparring partner (A0)</button>"
+            f"<button class='run ghost' onclick=\"openChat('A0','','review')\"{dis}>Monthly worldview review</button> "
+            "<span class='small muted'>Bring a view or a headline; it argues the other side as hard as it can.</span></p>"
+            "<p class='small muted'>Your desk files: " + file_buttons(["desk/worldview.md", "desk/bottleneck_map.md",
+                                                                       "desk/calendar.csv"]) + "</p></div>"
+            + chats_html(pod) + dashboard.render_desk(g, app=True))
 
 
 def workshop_page(g: dict, pod: Path, have: bool) -> str:
     runs = agent_runner.list_runs(pod)
     current = next((r for r in runs if r.get("status") == "running"), None)
-    out = ["<h1>Workshop</h1><p class='small muted'>The machinery: agent runs, files you add by hand, skill tests. "
-           "Each run asks the Gatekeeper first, reads only its input bundle, and is checked afterwards.</p>"]
+    out = ["<h1>Workshop</h1>" + purpose("Behind the scenes: add files by hand, see what each agent run did and how "
+                                        "many tokens it used. Each run first checks it is allowed to start, reads only the "
+                                        "files it is allowed to see, and has its output checked afterwards. You rarely "
+                                        "need this tab.")]
     q = queue_html(pod)
     if q:
         out.append(q)
     if current:
         out.append("<h2>Running now</h2>" + run_card(current, pod, live=True))
     out.append(intake_page(g, pod).replace("<h1>Add data</h1>", "<h2>Add data</h2>", 1))
-    out.append("<h2>Tokens</h2>" + usage.html_table(pod))
-    out.append("<h2>Past agent runs</h2>")
+    out.append("<h2>Tokens</h2>" + purpose("How much of your Claude plan each agent used this week. Runs whose files "
+                                           "hadn't changed were skipped to save tokens.") + usage.html_table(pod))
+    out.append("<h2>Past agent runs</h2>" + purpose("Click a run to see its log, its output file and whether it passed "
+                                                    "its check."))
     out += [run_card(r, pod) for r in runs if r is not current] or ["<p class='muted'>No runs yet.</p>"]
-    out.append("<h2>Skill evals</h2>" + dashboard.render_evals(g))
+    out.append("<details class='card' id='evals'><summary><b>Agent tests</b> <span class='small muted'>(only needed after an "
+               "agent's instructions change)</span></summary>" + purpose("Practice runs on made-up companies that check each "
+               "agent still follows the rules.") + dashboard.render_evals(g) + "</details>")
     return "".join(out)
 
 
@@ -823,7 +912,7 @@ def intake_page(g: dict, pod: Path) -> str:
     opts = "".join(f"<option value='{e(n['ticker'])}'>{e(n['ticker'])}</option>" for n in g["names"])
     inbox = sorted(p.name for p in (pod / "inbox").glob("*") if p.is_file() and not p.name.startswith("."))
     left = ("<h2>Still in inbox/</h2><div class='card'>" + "".join(f"<div><code>{e(x)}</code></div>" for x in inbox) +
-            "<p class='small muted'>The Filer couldn't place these. Pick the name above and drop them again, or rename them "
+            "<p class='small muted'>The pod couldn't tell which name these belong to. Pick the name above and drop them again, or rename them "
             "with the ticker and the type (e.g. <code>CBRS transcript Q3 2026.pdf</code>).</p></div>") if inbox else ""
     log = ""
     fl = pod / "filer_log.csv"
@@ -835,8 +924,9 @@ def intake_page(g: dict, pod: Path) -> str:
                    f"<td>{e(r.get('source', ''))}</td><td>{e(r.get('type', ''))}</td><td>{e(r.get('period', ''))}</td></tr>"
                    for r in rows) + "</tbody></table>")
     return ("<h1>Add data</h1><p>Drop filings, transcripts and exports you pulled yourself (PDF, HTML, TXT, CSV, XLSX). "
-            "Each one goes to <code>inbox/</code>, the Filer labels it (ticker, source, type, period) and stores it in "
-            "<code>names/TICKER/raw/&lt;today&gt;/</code>, and raw_guard locks it. Nothing already in raw/ is ever changed.</p>"
+            "The pod works out which company and what kind of file each one is, stores it in that name's "
+            "<code>raw/</code> folder under today's date, and locks it so it can never be edited. Easier: drop files "
+            "on the name's own page.</p>"
             "<p>Which name? <select id='hint'><option value=''>Let the Filer work it out from the file</option>"
             f"{opts}</select></p>"
             "<div id='drop'><div style='font:500 20px/1.3 var(--serif)'>Drop files here</div>"
@@ -1223,8 +1313,9 @@ def answer_drill(pod: Path, qid: str, pct: str) -> dict:
         r = drills.answer(pod, qid, v)
     except ValueError as ex:
         return {"ok": False, "message": str(ex).capitalize() + "."}
-    avg = f" Running Brier: {r['avg_brier']:.3f}." if r["avg_brier"] is not None else ""
-    return {"ok": True, "message": f"Answer: {'YES' if r['outcome'] else 'NO'}. You said {v:g}%: Brier {r['brier']:.3f}.{avg}"}
+    avg = f" Your running average: {r['avg_brier']:.3f}." if r["avg_brier"] is not None else ""
+    return {"ok": True, "message": f"Answer: {'YES' if r['outcome'] else 'NO'}. You said {v:g}%, which scores "
+            f"{r['brier']:.3f} (Brier accuracy score: 0 is perfect, 0.25 is always saying 50%).{avg}"}
 
 
 def make_server(pod: Path, port: int) -> ThreadingHTTPServer:

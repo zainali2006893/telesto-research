@@ -215,7 +215,7 @@ def test_app_page_has_no_trade_controls(pod):
     assert not re.search(r"/api/(?:order|trade|buy|sell)", html, re.I)
     assert "alpaca.markets" not in html
     assert check_agent_output.trade_talk(re.sub(r"<[^>]+>", " ", html)) == []
-    assert "The 12 steps" in html and 'id="workshop"' in html and "Add data" in html
+    assert "All 12 steps" in html and 'id="workshop"' in html and "Add data" in html
 
 
 def test_app_tools_never_write_your_files():
@@ -295,7 +295,7 @@ def test_today_screen_lists_what_needs_you(pod):
     assert "Telesto Research" in html and 'id="today"' in html
     tabs = re.findall(r'<nav class="tabs"[^>]*>(.*?)</nav>', html)[0]
     assert re.findall(r'href="#(\w+)"', tabs) == ["today", "names", "book", "desk", "workshop"]   # 5 tabs, Today first
-    assert "Step 2: First read" in html and "editFile('names/FAKEMART/notes/first_read.md')" in html
+    assert "Step 2: Your first read" in html and "editFile('names/FAKEMART/notes/first_read.md')" in html
     assert "Run all ready" in html
 
 

@@ -303,7 +303,7 @@ def test_today_page_shows_new_cards_and_no_trade_words(server):
     pod, base = server
     write_prices(pod, "FAKECO", dt.date.today() - dt.timedelta(days=150), [100 + i for i in range(120)])
     html = urllib.request.urlopen(base + "/api/main").read().decode()
-    assert "Calibration drill" in html and "Weekly review" in html and "journal-FAKECO" in html
+    assert "calibration drill" in html and "Weekly review" in html and "journal-FAKECO" in html
     low = html.lower()
     for bad in ("place order", "buy now", "sell now", "submit order"):
         assert bad not in low

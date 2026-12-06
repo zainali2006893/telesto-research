@@ -80,4 +80,4 @@ def test_held_name_with_template_sheet_still_gets_loser_lines(pod):
 
 
 def test_drill_box_explains_why_empty(pod):
-    assert "Nothing to ask yet" in pod_app.drill_card(pod, D)
+    assert "No questions yet" in pod_app.drill_card(pod, D)
