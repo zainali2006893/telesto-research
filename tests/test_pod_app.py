@@ -1,6 +1,7 @@
 """Tests for the pod app, the agent runner, the 12-step walker and `pod run`. FAKE data only, no network,
 and a fake `claude` program instead of Claude Code (it never calls any AI)."""
 import json
+import shutil
 import os
 import re
 import stat
@@ -27,6 +28,9 @@ prompt = args[args.index("-p") + 1]
 skill, *rest = prompt.lstrip("/").split()
 t = rest[0] if rest else ""
 mode = os.environ.get("FAKE_MODE", "good")
+if mode == "loggedout":
+    print("Not logged in \u00b7 Please run /login")
+    sys.exit(1)
 outs = {"a4-credibility-analyst": "agents/credibility_card.md"}
 p = pathlib.Path("names") / t / outs.get(skill, "agents/other.md")
 p.parent.mkdir(parents=True, exist_ok=True)
@@ -131,6 +135,20 @@ def test_missing_claude_is_explained(pod, monkeypatch):
     monkeypatch.setattr(agent_runner.shutil, "which", lambda _: None)
     rec = agent_runner.start("A4", "FAKECO", pod)
     assert rec["status"] == "failed" and "not installed" in rec["message"]
+
+
+def test_signed_out_claude_gets_a_plain_hint(pod, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "loggedout")
+    rec = agent_runner.start("A4", "FAKECO", pod)
+    assert rec["status"] == "failed" and rec.get("not_logged_in")
+    assert "/login" in rec["message"] and "not signed in" in rec["message"]
+
+
+def test_pod_run_on_practice_company_points_to_sandbox(pod):
+    shutil.copytree(pod / "names" / "FAKECO", pod / "examples" / "FAKEDEMO")
+    out = []
+    pod_cli.run_name("FAKEDEMO", pod, out=out.append)
+    assert "practice company" in "\n".join(out) and "skill_eval.py prepare" in "\n".join(out)
 
 
 # ---------- 12 steps and pod run ----------

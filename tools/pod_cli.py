@@ -49,6 +49,9 @@ def run_name(ticker: str, pod: Path = POD, yes: bool = False, out=print, max_age
     d = pod / "names" / t
     if not d.exists():
         out(f"names/{t}/ doesn't exist. Start it with: python3 tools/new_name.py {t} --sector <pack>")
+        if (pod / "examples" / t).exists():
+            out(f"{t} is a FAKE practice company in examples/. To try an agent on it safely: "
+                f"python3 tools/skill_eval.py prepare a2_{t.lower()}  (then run the run.sh it prints)")
         return 1
     ran = 0
     while True:

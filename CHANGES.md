@@ -2,6 +2,12 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Practice agent runs explain themselves (2026-12-06)
+- **Signed-out Claude Code gets a plain hint.** If Claude Code isn't signed in, practice runs (`run.sh`) and app/`./pod` agent runs now stop with: type `claude`, then `/login`, pick your Pro plan, and run again. Before, the practice run went on to the grader and crashed with a traceback.
+- **No output, no crash.** If an agent writes nothing, the grader says "NO OUTPUT" and saves nothing to the eval history.
+- **`./pod run FAKECO`** now explains that FAKECO is a practice company in examples/ and prints the sandbox command to use instead.
+- **Practice sandboxes are ignored by git.** `evals/runs/` no longer shows up in `git status`.
+
 ## FRED no longer stalls daily.sh, tidier file names (2026-12-06)
 - **Fails fast.** Each FRED series gets one try with a 15-second limit. If FRED doesn't answer the first series, the rest are skipped at once, so a blocked network (eduroam, for example) costs about 15 seconds instead of minutes. A later one-off failure only skips that series.
 - **Treasury yields without FRED.** When FRED is out, the 3-month, 2-year and 10-year yields and the 10y-2y curve come from the US Treasury's own daily yield file instead (no key; it's where FRED gets them). Older history you already saved is kept.
