@@ -69,6 +69,8 @@ Plus web search for free sources, each saved to inbox/ before it is cited.
   else is a hypothesis, with a Test.
 - A read-through only exists because Zain drew the link on his map. Never add a link he didn't draw; if
   you think one is missing, ask it as a question at the end ("Is SOURCE also linked to TICKER through ...?").
+- Mechanism is a full chain in plain English, one step at a time (A changes, so B, so this name's C), never a
+  jump from the signal to the conclusion.
 - Copy the Signal exactly as the log has it, tag included: the checker verifies it against the source
   company's raw/ file or data/trackers/. Never round, never restate.
 - Mechanism first. A correlation with no mechanism is noted as such and stays weak.
