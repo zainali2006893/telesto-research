@@ -22,6 +22,8 @@ echo "== Guidance ledgers =="; python3 tools/guidance.py all || echo "(a guidanc
 echo "== Trackers (incl. Taiwan monthly revenue from the sector packs) =="
 python3 tools/trackers.py run || echo "(a tracker had a problem; carrying on)"
 python3 tools/trackers.py digest --save > /dev/null && echo "Tracker digest saved in data/trackers/"
+echo "== Read-throughs (facts from companies linked on your supply-chain map) =="
+python3 tools/read_throughs.py build || echo "(read-throughs had a problem; carrying on)"
 echo "== Monitor ==";   python3 tools/monitor.py --save
 echo "== Weekly review (Sundays) =="; python3 tools/review.py weekly --if-sunday
 echo "== Dashboard =="; python3 tools/dashboard.py

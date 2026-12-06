@@ -6,7 +6,7 @@ from conftest import POD
 
 SKILLS = POD / "skills"
 AGENTS = {"a0": "A0", "a1": "A1", "a2": "A2", "a3": "A3", "a4": "A4",
-          "a5": "A5", "a6": "A6", "a7": "A7", "a8": "A8", "a9": "A9"}
+          "a5": "A5", "a6": "A6", "a7": "A7", "a8": "A8", "a9": "A9", "a10": "A10"}
 SECTIONS = ["## Job", "## Guard", "## Inputs", "## Session start", "## Evaluation rules",
             "## Checklist", "## Commands", "## Worked example (FAKECO", "## Mistakes we've made"]
 
@@ -21,7 +21,7 @@ def frontmatter(text):
     return dict(re.findall(r'^([a-z-]+):\s*"?(.*?)"?\s*$', m.group(1), re.M))
 
 
-def test_all_ten_agents_have_a_skill():
+def test_every_agent_has_a_skill():
     prefixes = {p.parent.name.split("-")[0] for p in skill_files()}
     assert prefixes == set(AGENTS)
 
