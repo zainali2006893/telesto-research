@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dashboard  # noqa: E402
 import drafts  # noqa: E402
+import limits  # noqa: E402
 
 e = html.escape
 
@@ -199,6 +200,16 @@ def _sentiment(t: str, name_dir: Path, pod: Path) -> str:
             f"<div class='body'>{body if len(parts) > 1 else ''}</div>")
 
 
+def _limits_section(inner: str, name_dir: Path) -> str:
+    """Approved limits show as KPI cards (tools/limits.py) instead of plain text; the text stays one click away."""
+    lims = limits.for_name(name_dir)
+    if not lims:
+        return inner
+    top, _, rest = inner.partition("<div class='body'>")
+    return (top + limits.cards_html(lims) + "<details><summary class='small muted'>The full text with the reasoning"
+            "</summary><div class='body'>" + rest + "</details>")
+
+
 def _signals_extra(name_dir: Path) -> str:
     rt = name_dir / "agents" / "read_throughs.md"
     if not rt.exists():
@@ -242,6 +253,8 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = ()) -> str
             inner = _ai_section(s, t, name_dir, waiting_in)
             if s["key"] == "signals":
                 inner += _signals_extra(name_dir)
+            if s["key"] == "limits":
+                inner = _limits_section(inner, name_dir)
         out.append(f"<div class='sec' id='sec-{e(t)}-{s['key']}'>{inner}</div>")
     return "".join(out)
 
@@ -302,7 +315,12 @@ def ask_html(t: str, have: bool, busy: str) -> str:
             f"<option value=''>Pick for me</option>{who}</select>"
             f"<button class='run' onclick=\"ask('{e(t)}')\"{'' if have else ' disabled'}>Send</button></div>"
             f"<div class='by'>The result comes back as a draft below. Nothing goes into the report until you approve it.</div>"
-            f"{status}{warn}</div>")
+            f"{status}{warn}"
+            f"<div class='row' style='align-items:center;margin-top:10px;border-top:1px solid var(--line);padding-top:10px'>"
+            f"<button class='run ghost' onclick=\"openChat('A14','{e(t)}')\"{'' if have else ' disabled'}>Debate my thesis</button>"
+            f"<span class='small muted'>A conversation with an investor lens built on Alix Pasquet-style philosophy "
+            f"(make money, not be right; how big is the mistake if wrong; limits to growth). One question at a time; "
+            f"it argues, you decide, and it never writes your thesis.</span></div></div>")
 
 
 def busy_line(t: str, cur: dict | None, pending: list) -> str:
@@ -336,3 +354,6 @@ def render(n: dict, g: dict, pod: Path, have: bool, cur=None, pending=(), extra_
             + f"<div class='sec' id='drafts-{e(t)}'><div class='lbl'>Drafts tray"
             f"{f' · {len(waiting)} waiting' if waiting else ''}</div>{drafts_html(t, waiting)}</div>"
             + "</div></div></div>")
+
+
+CSS += limits.CSS

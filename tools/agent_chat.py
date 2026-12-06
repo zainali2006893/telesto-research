@@ -37,7 +37,7 @@ MAX_MESSAGE = 20_000
 EXTRA_TOOLS = {"A0": ["WebSearch"], "A10": ["WebSearch", "WebFetch"]}
 TURN_CAP = 12        # tool steps per reply: one reply never runs away with the 5-hour limit
 LONG_CHAT = 24       # messages: past this the app suggests a new conversation (every reply re-reads the whole chat)
-MODES = {"A0": ["", "review"], "A7": ["", "before", "after"], "A10": ["", "worldview", "news"]}
+MODES = {"A0": ["", "review"], "A7": ["", "before", "after"], "A10": ["", "worldview", "news"], "A14": [""]}
 _locks: dict[str, threading.Lock] = {}
 _guard = threading.Lock()
 
@@ -86,7 +86,8 @@ def list_chats(pod: Path, agent: str = "", ticker: str = "", limit: int = 20) ->
 
 
 def label(chat: dict) -> str:
-    who = {"A0": "A0 Sparring partner", "A7": "A7 Synthesis coach", "A10": "A10 Map coach"}.get(chat["agent"], chat["agent"])
+    who = {"A0": "A0 Sparring partner", "A7": "A7 Synthesis coach", "A10": "A10 Map coach",
+           "A14": "Investor lens (Pasquet-style)"}.get(chat["agent"], chat["agent"])
     return who + (f" · {chat['ticker']}" if chat.get("ticker") else "") + (f" ({chat['mode']})" if chat.get("mode") else "")
 
 
