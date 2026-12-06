@@ -91,7 +91,7 @@ def test_held_names_skip_needs_you_by_default(pod):
     fake_book(pod)
     html = pod_app.page(pod, main_only=True)
     today = html.split('id="today"')[1].split('<section')[0]
-    assert "off this list for now" in today and "Step 2" not in today and "EXIT LINE" not in today
+    assert "are on <a href='#book'>Book</a>" in today and "Step 2" not in today and "EXIT LINE" not in today
     assert "book today" in today
     (pod / "pod_config.json").write_text('{"held_exception": false}')
     today = pod_app.page(pod, main_only=True).split('id="today"')[1].split('<section')[0]

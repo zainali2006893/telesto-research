@@ -81,6 +81,7 @@ import primer  # noqa: E402
 import usage  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
+import morning  # noqa: E402
 import drafts  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -92,7 +93,7 @@ STATE_TONE = {"done": "good", "ready": "info", "you": "warn", "blocked": "muted"
 STATE_WORD = {"done": "done", "ready": "can run now", "you": "waiting on you", "blocked": "not yet",
               "later": "later", "optional": "any time"}
 HEADLESS = [a for a in agent_runner.SKILLS if a not in agent_runner.INTERACTIVE]
-TABS = [("today", "Today"), ("names", "Companies"), ("book", "Book"), ("desk", "Desk"), ("workshop", "Workshop")]
+TABS = [("today", "Morning"), ("names", "Companies"), ("book", "Book"), ("desk", "Desk"), ("workshop", "Workshop")]
 # Old links (#positions, #monitor, #agents ...) land on the tab that holds that page now.
 OLD_TABS = {"board": "names", "bears": "names", "agents": "names", "positions": "book", "monitor": "book",
             "calls": "book", "intake": "workshop", "evals": "workshop"}
@@ -771,89 +772,36 @@ def alert_row(a, pod: Path, quiet: bool = False) -> str:
 
 
 def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
+    """The Morning tab (tools/morning.py): market, your to-do list, optional Asia overnight. No clutter."""
     as_of = g["as_of"]
     exempt = held_exempt(pod, as_of)
     serious_all = [a for a in g["alerts"] if dashboard.ALERT_TONE.get(a.kind) in ("crit", "warn")]
     shown, quiet = alert_acks.split(pod, serious_all, as_of)
     serious = [a for a in shown if a.ticker not in exempt]
-    yours, n_ready = [], 0
-    for n in g["names"]:
-        steps = w.get(n["ticker"])
-        if isinstance(steps, Exception) or not steps:
-            continue
-        cur = next((s for s in steps if s.num <= 8 and s.state != "done"), None)
-        if cur and cur.state == "you" and n["ticker"] not in exempt:
-            yours.append((n["ticker"], cur))
-        n_ready += sum(len(s.agents) for s in steps if s.state == "ready")
-    inbox = sorted(p.name for p in (pod / "inbox").glob("*") if p.is_file() and not p.name.startswith("."))
-    soon = [u for u in g["upcoming"] if u[0] <= as_of + dt.timedelta(days=14)]
     hour = dt.datetime.now().hour
     hello = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
-
-    def stat(v, k, href=""):
-        tag = f"a class='stat' href='{href}'" if href else "div class='stat'"
-        return f"<{tag}><b>{v}</b><span>{k}</span></{tag.split()[0]}>"
-    out = [f"<div class='hero'><h1>{hello}.</h1><div class='sub'>{as_of.strftime('%A %d %B %Y')} · "
-           f"{len(g['names'])} name{'' if len(g['names']) == 1 else 's'} on the desk</div><div class='stats'>",
-           stat(len(serious), "alerts to look at"), stat(len(yours), "steps waiting on you"),
-           stat(n_ready, "agent runs ready", "#names"), stat(len(soon), "catalysts in 14 days")]
-    if inbox:
-        out.append(stat(len(inbox), "files stuck in inbox", "#workshop"))
+    moves = morning.day_moves(pod)
+    held = [r["ticker"].upper() for r in g["pos"][2]]
     ps = portfolio.summary(pod, as_of)
+    book = ""
     if ps["day_pct"] is not None:
-        out.append(f"<a class='stat' href='#book'><b class='{'good' if ps['day_pct'] > 0 else 'crit' if ps['day_pct'] < 0 else ''}'>"
-                   f"{ps['day_pct']:+.2f}%</b><span>book today ({portfolio.money(ps['day_change'], True)})</span></a>")
-    out += ["</div>", data_line(pod), "</div>"]
+        book = (f"<a class='stat' href='#book'><b class='{'good' if ps['day_pct'] > 0 else 'crit' if ps['day_pct'] < 0 else ''}'>"
+                f"{ps['day_pct']:+.2f}%</b><span>your book today</span></a>")
+    out = [f"<div class='hero'><h1>{hello}.</h1><div class='sub'>{as_of.strftime('%A %d %B %Y')}</div>"
+           f"<div class='stats'>{morning.index_tiles(moves)}{book}</div>{data_line(pod)}</div>"]
     q = queue_html(pod)
     if q:
         out.append(q)
-    out.append("<div class='today'><div>")
-
-    out.append("<h2>Needs you</h2>" + purpose("Work down this list from the top. Each line says what to do and has a "
-                                             "button for the file you need. Alerts come first, then steps of your work."))
-    out.append("<div class='card'>")
-    rows = [alert_row(a, pod) for a in sorted(serious, key=lambda x: dashboard.monitor.ORDER.index(x.kind))]
-    for n in g["names"]:
-        dr = review.drift(n["dir"], as_of) if n.get("dir") and n["ticker"] not in exempt else None
-        if dr:
-            rows.append(f"<div class='item'><div class='t'><a href='#name-{e(n['ticker'])}'>{e(n['ticker'])}</a></div><div>"
-                        f"<b>Thesis drift.</b> {e(dr)}<div>{file_buttons([thesis_rel(n)])}</div></div></div>")
-    for group in group_steps(yours):
-        if len(group) == 1:
-            t, s = group[0]
-            rows.append(f"<div class='item'><div class='t'><a href='#name-{e(t)}'>{e(t)}</a></div><div>"
-                        f"<b>Step {s.num}: {e(s.title)}.</b> {e(s.todo or s.detail)}<div>{file_buttons(s.files)}</div></div></div>")
-            continue
-        t0, s0 = group[0]
-        text = (s0.todo or s0.detail).replace(f"names/{t0}/", "names/TICKER/")
-        links = " ".join(f"<a href='#name-{e(t)}'>{e(t)}</a>" for t, _ in group)
-        edits = file_buttons([f for t, s in group for f in s.files if editor.editable(f)])
-        rows.append(f"<div class='item'><div class='t'>{len(group)} names</div><div><b>Step {s0.num}: {e(s0.title)}.</b> "
-                    f"{e(text)}<div class='tickers'>{links}</div><div>{edits}</div></div></div>")
-    out.append("".join(rows) or "<p class='muted'>Nothing needs you right now.</p>")
-    if n_ready:
-        out.append(f"<p class='small'>{n_ready} agent run(s) can go now: see the badges on <a href='#names'>Names</a> "
-                   f"<button class='run'{'' if have else ' disabled'} onclick=\"runAll('')\">Run all ready</button></p>")
-    if exempt:
-        held = [a for a in shown if a.ticker in exempt]
-        out.append(f"<p class='small muted'>You asked to keep names you already hold ({e(', '.join(sorted(exempt)))}) off "
-                   "this list for now" + (f". Their {len(held)} alert(s) are on <a href='#book'>Book</a>: "
-                                          + e(", ".join(sorted({f'{a.ticker} {a.kind}' for a in held}))) if held else "")
-                   + ". To show them here again, set \"held_exception\": false in pod_config.json.</p>")
-    if quiet:
-        out.append(f"<details id='quietalerts'><summary class='small muted'>{len(quiet)} alert(s) you've acknowledged or snoozed (hidden)</summary>"
-                   + "".join(alert_row(a, pod, quiet=True) for a in quiet) + "</details>")
-    out.append("</div>")
-    out.append("<h2>Coming up</h2>" + purpose("Dated events in the next two weeks that test one of your ideas "
-                                              "(from your rules sheets and desk/calendar.csv)."))
-    out.append("<div class='card'>")
-    out.append("".join(f"<div class='item'><div class='t'>{d.strftime('%d %b')}</div><div><b>{e(t)}</b> {e(ev)}"
-                       f"<div class='small muted'>{e(tests)}</div></div></div>" for d, t, ev, tests in soon)
-               or "<p class='muted'>Nothing dated in the next 14 days.</p>")
-    out.append("</div></div><div>")
-    out.append(rt_card(pod))
-    out.append(weekly_card(g))
-    out.append("</div></div>")
+    alerts = "".join(alert_row(a, pod) for a in sorted(serious, key=lambda x: dashboard.monitor.ORDER.index(x.kind)))
+    out.append("<div class='morning'><div class='a'>" + morning.todo_html(pod, g, held, moves, as_of, alerts))
+    if exempt or quiet:
+        held_alerts = [a for a in shown if a.ticker in exempt]
+        out.append("<p class='small muted'>" + (f"Alerts on names you already hold ({e(', '.join(sorted(exempt)))}) are on "
+                   f"<a href='#book'>Book</a>{f' ({len(held_alerts)})' if held_alerts else ''}. " if exempt else "")
+                   + (f"{len(quiet)} alert(s) you've acknowledged or snoozed are hidden." if quiet else "") + "</p>")
+    out.append("</div><div class='b'>" + morning.asia_html(pod, as_of)
+               + "<p class='small muted' style='margin-top:12px'>Catalysts are on <a href='#calendar'>Calendar</a>; "
+                 "agent runs on <a href='#workshop'>Workshop</a>.</p></div></div>")
     return "".join(out)
 
 
@@ -940,6 +888,7 @@ def book_page(g: dict, pod: Path) -> str:
                                                      "matches reality: if you say 70%, you should be right about 7 times "
                                                      "in 10.") + dashboard.render_calls(g))
     out.append(drill_card(pod, as_of))
+    out.append(weekly_card(g))
     return "".join(out)
 
 
@@ -981,7 +930,7 @@ def desk_page(g: dict, pod: Path, have: bool) -> str:
             "<span class='small muted'>Bring a view or a headline; it argues the other side as hard as it can.</span></p>"
             "<p class='small muted'>Your desk files: " + file_buttons(["desk/worldview.md", "desk/bottleneck_map.md",
                                                                        "desk/calendar.csv"]) + "</p></div>"
-            + map_section(pod, have) + chats_html(pod) + dashboard.render_desk(g, app=True))
+            + rt_card(pod) + map_section(pod, have) + chats_html(pod) + dashboard.render_desk(g, app=True))
 
 
 def workshop_page(g: dict, pod: Path, have: bool) -> str:
@@ -1043,7 +992,7 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("book", "Book", book_page(g, pod)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}</style><script>"
+                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}</style><script>"
                                         f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
