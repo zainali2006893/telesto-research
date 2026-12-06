@@ -80,6 +80,13 @@ def agent_done(agent: str, name_dir: Path, pod: Path) -> tuple[bool, str]:
     out = name_dir / spec.writes
     if not out.exists():
         return False, f"no {spec.writes} yet"
+    if agent == "A4":
+        import agent_runner
+        if agent_runner.THIN_MARK in out.read_text(encoding="utf-8", errors="replace"):
+            n = len(agent_runner.call_transcripts(name_dir))
+            if n >= agent_runner.MIN_CALLS:
+                return False, f"{n} call transcripts now: A4 can run properly"
+            return True, f"not enough call history yet ({n} transcript(s); A4 needs {agent_runner.MIN_CALLS})"
     probs = check_agent_output.check(agent, out, pod=pod)
     if agent == "A6":  # your rebuttals may be filled in by now; the structure check still applies
         probs = [p for p in probs if "Rebuttal" not in p]

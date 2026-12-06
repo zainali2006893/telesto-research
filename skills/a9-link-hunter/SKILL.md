@@ -29,6 +29,22 @@ Zain's most important rule for agents: **show your full chain of reasoning, step
 - **Say what you don't know**, and what would change your mind.
 - Where it goes for you: every `## Link` and every `## Read-through` has a `Reasoning:` block: how the outside series reaches the company, step by step, ending with the weakest link. The checker fails a link without one.
 
+## When the app runs you ("headless" in the arguments)
+
+If `$ARGUMENTS` contains `headless`, the app or `./pod` started you and nobody can answer until you
+finish. Questions you ask mid-way are never answered, and a run that ends without its file is wasted.
+So, in this mode:
+
+- Never stop to ask, never "show Zain and wait", never wait for a go-ahead. Do the whole job in one go
+  and put anything you would have asked under `## Open questions for Zain` in your output file.
+- Keep turns low (each turn re-sends everything read so far): the app has already built your input
+  bundle, so read `agents/inputs/<AGENT>.md` straight away (desk agents: `desk/inputs/<AGENT>.md`), in as
+  few large reads as possible. Read it once; don't re-open files.
+- Write the output file in ONE write when you have read everything, then run the checker once. If it
+  fails, fix every listed problem in one more write and check again. At most three check rounds.
+- The run has a hard turn and token cap. Write the file well before you could reach it: a partial
+  file that passes beats a perfect one that never gets written.
+
 ## Job
 
 Write `names/<TICKER>/agents/links.md`: one `## Link N: X -> Y` section per link with Mechanism,
@@ -56,6 +72,9 @@ next print, ending with the weakest link). This is a hypothesis for Zain to weig
   the name's sector pack (its section 3 lists them, and which tracker collects each).
 
 ## Inputs (only these)
+
+Macro and tracker tables in the bundle hold the last two years of rows (older rows are left out on
+purpose: the note at the end of each table says so).
 
     python3 tools/agent_inputs.py A9 names/<TICKER>
     -> names/<TICKER>/agents/inputs/A9.md   (thesis, rules sheet, earlier links, the read-through log,

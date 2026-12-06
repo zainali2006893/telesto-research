@@ -110,7 +110,8 @@ def test_agent_cannot_keep_changes_to_your_files(pod, monkeypatch):
 def test_command_denies_reads_and_edits(pod):
     agent_runner.start("A4", "FAKECO", pod)
     args = json.loads((pod / "fake_claude_args.json").read_text())
-    assert args[:2] == ["-p", "/a4-credibility-analyst FAKECO"]
+    assert args[:2] == ["-p", "/a4-credibility-analyst FAKECO headless"]
+    assert args[args.index("--max-turns") + 1] == "25" and "--max-budget-usd" in args
     deny = args[args.index("--disallowedTools") + 1:args.index("--output-format")]
     assert "Edit(./names/*/thesis.md)" in deny and "Edit(./names/*/raw/**)" in deny
     assert "Edit(./desk/bottleneck_map.md)" in deny and "Edit(./desk/worldview.md)" in deny
