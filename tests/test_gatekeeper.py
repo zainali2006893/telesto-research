@@ -15,14 +15,8 @@ def allowed(d):
 def test_walk_through_the_steps(tmp_path):
     d = new_name.create("FAKECO", names_dir=tmp_path)
     a = allowed(d)
-    assert a["first_read"] and not any(a[s] for s in gk.STEPS[1:])
-
-    # 1. first read without a date is not enough
-    fr = d / "notes" / "first_read.md"
-    fr.write_text(fr.read_text() + "\n" + WORDS)
-    assert not allowed(d)["fact_base"]
-    fr.write_text(fr.read_text().replace("Date started: YYYY-MM-DD", "Date started: 2026-12-01"))
-    assert allowed(d)["fact_base"]
+    # 1. no first-read gate (2026-12-06): A4/A9 may start at once; the rest still need their inputs
+    assert a["first_read"] and a["fact_base"] and not any(a[s] for s in gk.STEPS[2:] if s != "fact_base")
 
     # 2. variant needs the fact base AND your own estimates
     (d / "agents" / "fact_base.md").write_text("FAKE fact")
@@ -62,12 +56,10 @@ def test_walk_through_the_steps(tmp_path):
     assert not res["log_call"][0] and "FAILS the Checker" in res["log_call"][1]
 
 
-def test_agent_work_before_first_read_is_flagged(tmp_path):
+def test_agent_work_before_first_read_is_fine(tmp_path):
     d = new_name.create("FAKECO", names_dir=tmp_path)
-    (d / "agents" / "fact_base.md").write_text("FAKE")
-    assert "WARNING" not in gk.evaluate(d)["first_read"][1]   # facts only may come first
     (d / "agents" / "variant_note.md").write_text("FAKE")
-    assert "WARNING" in gk.evaluate(d)["first_read"][1]
+    assert "WARNING" not in gk.evaluate(d)["first_read"][1]
 
 
 def test_cli_exit_codes(tmp_path):

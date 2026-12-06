@@ -80,6 +80,8 @@ import supply_map  # noqa: E402
 import primer  # noqa: E402
 import usage  # noqa: E402
 import sector_pack  # noqa: E402
+import company_page  # noqa: E402
+import drafts  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
 e = html.escape
@@ -90,7 +92,7 @@ STATE_TONE = {"done": "good", "ready": "info", "you": "warn", "blocked": "muted"
 STATE_WORD = {"done": "done", "ready": "can run now", "you": "waiting on you", "blocked": "not yet",
               "later": "later", "optional": "any time"}
 HEADLESS = [a for a in agent_runner.SKILLS if a not in agent_runner.INTERACTIVE]
-TABS = [("today", "Today"), ("names", "Names"), ("book", "Book"), ("desk", "Desk"), ("workshop", "Workshop")]
+TABS = [("today", "Today"), ("names", "Companies"), ("book", "Book"), ("desk", "Desk"), ("workshop", "Workshop")]
 # Old links (#positions, #monitor, #agents ...) land on the tab that holds that page now.
 OLD_TABS = {"board": "names", "bears": "names", "agents": "names", "positions": "book", "monitor": "book",
             "calls": "book", "intake": "workshop", "evals": "workshop"}
@@ -196,7 +198,7 @@ function clearQueue(){ api('/api/queue/clear',{}).then(after); }
 function openFile(p){ api('/api/open',{path:p}).then(function(j){toast(j.message)}); }
 function newName(){ var t=document.getElementById('nn_t').value, s=document.getElementById('nn_s').value, c=document.getElementById('nn_c').value;
   api('/api/new-name',{ticker:t,sector:s,company:c}).then(function(j){ toast(j.message); if(j.ok){document.activeElement.blur();
-  refresh(true); setTimeout(function(){location.hash='#name-'+j.ticker; editFile('names/'+j.ticker+'/notes/first_read.md');},600);} }); }
+  refresh(true); setTimeout(function(){location.hash='#name-'+j.ticker;},600);} }); }
 function saveJournal(t){ var f=function(id){var el=document.getElementById(id+'_'+t); return el?el.value:'';};
   api('/api/journal',{ticker:t,decision:f('jd'),confidence:f('jc'),why:f('jw'),mood:f('jm'),call_id:f('ji'),
     premortem:[f('jp1'),f('jp2'),f('jp3')]}).then(function(j){ toast(j.message); if(j.ok){document.activeElement.blur(); refresh(true);} }); }
@@ -406,7 +408,7 @@ class Queue:
             try:
                 if job["kind"] == "agent":
                     rec = agent_runner.start(job["agent"], job.get("ticker") or None, self.pod,
-                                             force=bool(job.get("force")))
+                                             force=bool(job.get("force")), request=job.get("request", ""))
                     self.history.append(f"{job['agent']} {job.get('ticker', '')}: {rec['status']} {rec.get('check', '')}")
                 else:
                     lines: list[str] = []
@@ -855,33 +857,57 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     return "".join(out)
 
 
+def company_bottom(n: dict) -> str:
+    """Add files and the decision journal, folded at the foot of a company page."""
+    t = n["ticker"]
+    return (f"<div class='sec'><details><summary><b>Add files</b> <span class='small muted'>filings, transcripts, "
+            f"Bloomberg or Capital IQ exports</span></summary>"
+            + purpose("Each file is dated, labelled and locked so it can never be edited.")
+            + f"<div class='drop' data-ticker='{e(t)}'><b>Drop {e(t)} files here</b><pre class='log' id='uplog-{e(t)}'></pre>"
+            f"</div></details></div><div class='sec'><details><summary><b>Decision journal</b> <span class='small muted'>"
+            "before you trade: what you decided, how sure you are, a pre-mortem</span></summary>"
+            + journal_html(n, open_=True) + "</details></div>")
+
+
+def company_files(n: dict) -> str:
+    """One quiet row of the company's other files under its name: your notes, the agents' raw output, raw/."""
+    t = n["ticker"]
+    xok, xwhy = xthread.ready(n["dir"])
+    xbtn = (f"<button class='run ghost' onclick=\"xThread('{e(t)}')\"{'' if xok else ' disabled'} title='{e(xwhy)}'>"
+            "X thread + chart</button>")
+    return (f"<div class='quick'><span class='small muted'>Other files:</span> "
+            + file_buttons([f"names/{t}/notes/first_read.md", f"names/{t}/estimates.csv", f"names/{t}/memo.md",
+                            f"names/{t}/agents/", f"names/{t}/raw/"]) + f" {xbtn}</div>")
+
+
 def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
+    """The Companies tab: one research report per name (tools/company_page.py)."""
     cur, pending = queue_for(pod).snapshot()
-    out = ["<h1>Names</h1>" + purpose("Every idea you're working on. The board shows where each one stands; click a name "
-                                     "for its page, which starts with the next thing to do.")]
+    out = ["<h1>Companies</h1>" + purpose("One report per company: the fund's view. Agents fill sections as drafts; "
+                                         "nothing goes into a report until you approve it. Pick a company:")]
     if not have:
-        out.append("<p class='warn'>Claude Code isn't installed or isn't on PATH, so agents can't run. Install it, run "
+        out.append("<p class='warn'>Claude Code isn't installed or isn't on PATH, so requests can't run. Install it, run "
                    "<code>claude</code> once in Terminal to sign in with your Pro plan, then restart the app.</p>")
     q = queue_html(pod)
     if q:
         out.append(q)
-    out.append(app_board.board(g, w, pod, cur, pending, have))
-    out.append(roles_html())
+    if g["names"]:
+        def chip(n):
+            k = len(drafts.pending(pod, n["dir"]))
+            return (f"<a href='#name-{e(n['ticker'])}' style='color:{dashboard.STATUS_COLOR[n['status']]}'>{e(n['ticker'])}"
+                    + (f" <span class='small'>· {k} draft{'s' if k > 1 else ''}</span>" if k else "") + "</a>")
+        out.append(f"<nav class='chips' aria-label='Pick a company'>{''.join(chip(n) for n in g['names'])}</nav>")
+        out += [company_page.render(n, g, pod, have, cur, pending, extra_bottom=company_bottom(n),
+                                    head_extra=company_files(n)) for n in g["names"]]
     packs = sector_pack.available(pod) if (pod / "sectors").exists() else []
     opts = "".join(f"<option value='{e(p)}'>{e(p)}</option>" for p in packs if not p.startswith("_"))
-    out.append("<details class='card' id='newname'><summary><b>Start a new name</b></summary>"
-               "<p class='small muted'>Sets up the folder for a new idea and adds it to your watchlist. The sector "
-               "choice gives the agents a short briefing on that industry. Your first read comes next.</p>"
+    out.append("<details class='card' id='newname' style='margin-top:18px'><summary><b>Add a company</b></summary>"
+               "<p class='small muted'>Sets up its page and adds it to your watchlist. The sector choice gives the "
+               "agents a short briefing on that industry. Then drop in filings, or ask for a starter fact base.</p>"
                "<p><input class='txt' id='nn_t' placeholder='Ticker' size='8'> "
                f"<select id='nn_s'><option value=''>core pack only</option>{opts}</select> "
                "<input class='txt' id='nn_c' placeholder='Company name (helps the Filer)' size='28'> "
                "<button class='run' onclick='newName()'>Create</button></p></details>")
-    if g["names"]:
-        chips = "".join(f"<a href='#name-{e(n['ticker'])}' style='color:{dashboard.STATUS_COLOR[n['status']]}'>{e(n['ticker'])}</a>"
-                        for n in g["names"])
-        out.append(f"<nav class='chips' aria-label='Pick a name'>{chips}</nav>")
-        out += [dashboard.render_name(n, g["as_of"], app_parts=name_extra(n, w.get(n["ticker"]), have, pod, cur, pending))
-                for n in g["names"]]
     return "".join(out)
 
 
@@ -1017,7 +1043,8 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("book", "Book", book_page(g, pod)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=f"<style>{APP_CSS}{app_board.CSS}</style><script>{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}</script>",
+                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     full = full.replace("</body>", "<div class='live' id='livebadge'>live</div><div id='toast' role='status'></div>"
@@ -1203,6 +1230,74 @@ def start_run(pod: Path, agent: str, ticker: str, force: bool = False) -> dict:
     return {"ok": True, "message": f"Queued {agent} on {ticker or 'the desk'} ({where}). The page updates by itself."}
 
 
+def name_dir_of(pod: Path, ticker: str) -> Path | None:
+    t = (ticker or "").upper()
+    return pod / "names" / t if TICKER_RE.match(t) and (pod / "names" / t).is_dir() else None
+
+
+def ask(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
+    """The prompt box (and every 'Ask for...' / next-step button): route the request to an agent and queue it.
+    The result comes back as a draft in the company's Drafts tray."""
+    d = name_dir_of(pod, ticker)
+    if d is None:
+        return {"ok": False, "message": "Unknown company."}
+    text = (text or "").strip()[:agent_runner.MAX_REQUEST]
+    agent = (agent or "").upper()
+    if agent:
+        if agent not in drafts.AGENT_NAME:
+            return {"ok": False, "message": "Pick one of the listed helpers."}
+        why = "you picked it"
+    else:
+        if not text:
+            return {"ok": False, "message": "Type what you want first."}
+        agent, why = drafts.route(text, d)
+    who = drafts.AGENT_NAME[agent]
+    ok, gate_why = agent_runner.gate(agent, d.name, pod)
+    if not ok:
+        return {"ok": False, "message": f"The {who.lower()} can't start on {d.name} yet: {gate_why}."}
+    if not agent_runner.claude_bin():
+        return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
+    job = {"kind": "agent", "agent": agent, "ticker": d.name}
+    if text:
+        job["request"] = text
+    elif agent_runner.unchanged(agent, d.name, pod):
+        return {"ok": False, "skipped": True, "message": f"Nothing new for the {who.lower()} since its last run, so it "
+                "would give the same answer. Its draft is in the tray (or already in the report). Type a request to "
+                "ask it something specific."}
+    ahead = queue_for(pod).add(job)
+    if ahead < 0:
+        return {"ok": False, "message": f"The {who.lower()} is already on it."}
+    drafts.log_event(pod, d, f"Asked the {who.lower()}" + (f": {text[:160]}" if text else ""))
+    time.sleep(0.2)
+    where = "starting now" if ahead == 0 else f"{ahead} job(s) ahead"
+    return {"ok": True, "message": f"Sent to the {who.lower()} ({why}; {where}). The result comes back as a draft."}
+
+
+def draft_action(pod: Path, action: str, ticker: str, file: str, section: str = "", text: str | None = None) -> dict:
+    d = name_dir_of(pod, ticker)
+    if d is None:
+        return {"ok": False, "message": "Unknown company."}
+    try:
+        if action == "get":
+            p = drafts._agent_file(d, file)
+            sec = drafts.section_for(file)
+            return {"ok": True, "text": p.read_text(encoding="utf-8", errors="replace"),
+                    "title": f"{drafts.SECTION[sec]['title']} ({drafts.AGENT_NAME[drafts.OUTPUT_AGENT[file]]})",
+                    "section_title": drafts.SECTION[sec]["title"]}
+        if action == "approve":
+            return drafts.approve(pod, d, file, section, text)
+        if action == "dismiss":
+            return drafts.dismiss(pod, d, file)
+        if action == "feedback":
+            drafts._agent_file(d, file)
+            if not (text or "").strip():
+                return {"ok": False, "message": "Write your feedback first."}
+            return ask(pod, d.name, drafts.feedback_request(file, text), drafts.OUTPUT_AGENT[file])
+    except drafts.Refused as ex:
+        return {"ok": False, "message": str(ex)[:1].upper() + str(ex)[1:] + "."}
+    return {"ok": False, "message": "unknown draft action"}
+
+
 def start_all(pod: Path, ticker: str = "") -> dict:
     if not agent_runner.claude_bin():
         return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
@@ -1355,6 +1450,19 @@ class Handler(BaseHTTPRequestHandler):
                                    "The write-up is yours."})
             if url.path == "/api/alert":
                 return self._json(alert_action(self.pod, s("action"), s("ticker"), s("kind")))
+            if url.path == "/api/ask":
+                return self._json(ask(self.pod, s("ticker"), s("text"), s("agent")))
+            if url.path == "/api/draft":
+                return self._json(draft_action(self.pod, s("action"), s("ticker"), s("file"), s("section"),
+                                               args.get("text") if isinstance(args.get("text"), str) else None))
+            if url.path == "/api/label":
+                d = name_dir_of(self.pod, s("ticker"))
+                if d is None:
+                    return self._json({"ok": False, "message": "Unknown company."})
+                try:
+                    return self._json(drafts.set_label(self.pod, d, s("label")))
+                except drafts.Refused as ex:
+                    return self._json({"ok": False, "message": str(ex)})
             if url.path == "/api/new-name":
                 return self._json(create_name(self.pod, s("ticker"), s("sector"), s("company")))
         except Exception as ex:

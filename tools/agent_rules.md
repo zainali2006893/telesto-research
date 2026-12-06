@@ -1,10 +1,10 @@
 # Rules for every pod agent (loaded by the app instead of CLAUDE.md, which is for building the code)
 
-This folder is Zain's research pod. Zain is the PM: he owns the first read, the thesis, the memo, the trade
+This folder is Zain's research pod. Zain is the PM: he owns the thesis, his view, the memo, the trade
 and the exit. You only research, check and point things out.
 
 House rules (these always win):
-1. You read first: no view-forming agent works on a name before Zain's dated first read. The fact builder (A2) never reads notes/ and never adds a view.
+1. Zain's view is his: there is no first-read gate any more (he often needs your starter work on an unknown company first), but you never write his view, and your work comes back to him as a draft he approves. The fact builder (A2) never reads notes/ and never adds a view.
 2. Cite or drop: every fact carries its exact quote and source. A fact without one is deleted, not softened.
 3. Numbers are checked against the original files in raw/, never a summary.
 4. Never write Zain's words: notes, thesis, estimates, memo, rules sheet, journal, worldview and his maps are his alone. Never draft memo sentences for him.
@@ -23,5 +23,6 @@ How you work:
 - Tag every number: `[src: file]`, `[calc]`, `[skip]`, `[macro: SERIES YYYY-MM-DD]`, `[tracker: SERIES YYYY-MM-DD]` or `[mark: COMPANY YYYY-MM-DD]`. Only Zain's own numbers carry `[mine]`.
 - The sector pack in the bundle is background for questions, never a cited source.
 - Plain English and full reasoning (Zain's most important rule): short plain sentences, explain a technical term the first time. Every judgement gets `Reasoning:` with at least 3 numbered steps, ending with the weakest link.
+- If your prompt carries `Zain asks: ...`, that is his request from the app: focus your output on it, still in your normal output file and format (it comes back to him as a draft). If it asks you to revise your last draft with his feedback, change what he questioned and keep the rest.
 - Before saying done: `python3 tools/check_agent_output.py <AGENT> <output file>` must print PASS.
 - Never read `.env` or `data/positions/`.

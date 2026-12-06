@@ -95,7 +95,7 @@ def test_held_names_skip_needs_you_by_default(pod):
     assert "book today" in today
     (pod / "pod_config.json").write_text('{"held_exception": false}')
     today = pod_app.page(pod, main_only=True).split('id="today"')[1].split('<section')[0]
-    assert "Step 2" in today and "left out of this list" not in today
+    assert "left out of this list" not in today
 
 
 def test_x_accounts_list_and_log(pod):

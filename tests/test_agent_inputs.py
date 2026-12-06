@@ -34,11 +34,9 @@ def test_bear_panel_never_sees_notes_or_estimates(tmp_path):
     assert out == d / "agents" / "inputs" / "A6.md"
 
 
-def test_blocked_without_first_read(tmp_path):
+def test_no_first_read_gate(tmp_path):
+    """2026-12-06: the first-read gate is gone. Agents may start; their work comes back as drafts."""
     d = new_name.create("FAKE", names_dir=tmp_path / "names")
-    ok, msg, out = ai.build("A4", d, tmp_path)
-    assert not ok and "BLOCKED" in msg and out is None
-    (d / "notes" / "first_read.md").write_text("Date started: 2026-12-01\n" + WORDS)
     ok, msg, _ = ai.build("A4", d, tmp_path)
     assert ok, msg
 
@@ -52,8 +50,10 @@ def test_fact_builder_runs_before_first_read_but_needs_raw(tmp_path):
     (d / "raw" / "2026-12-01" / "FAKE_SEC_10Q_2026Q3__q.txt").write_text("FAKE revenue was $10 million.\n")
     ok, msg, out = ai.build("A2", d, tmp_path)
     assert ok, msg
-    for a in ("A3", "A4", "A6", "A9"):
-        assert not ai.allowed(a, d, tmp_path)[0], a
+    for a in ("A4", "A9"):
+        assert ai.allowed(a, d, tmp_path)[0], a
+    assert "fact_base" in ai.allowed("A3", d, tmp_path)[1]       # A3 still needs the fact base and your numbers
+    assert "thesis" in ai.allowed("A6", d, tmp_path)[1]          # the bear panel still needs a thesis to attack
 
 
 def test_bear_panel_blocked_without_thesis(tmp_path):

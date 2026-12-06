@@ -69,10 +69,9 @@ def pod(tmp_path, monkeypatch):
 # ---------- agent runner ----------
 
 def test_blocked_agent_never_starts_claude(pod):
-    (pod / "names" / "FAKEMART" / "notes" / "first_read.md").write_text("# first read\nDate started: YYYY-MM-DD\n")
-    rec = agent_runner.start("A4", "FAKEMART", pod)
+    rec = agent_runner.start("A5", "FAKEMART", pod)      # A5 needs A3's variant note first
     assert rec["status"] == "blocked"
-    assert "first_read" in rec["message"]
+    assert "variant_note" in rec["message"]
     assert not (pod / "fake_claude_args.json").exists()
 
 
@@ -177,16 +176,13 @@ def test_pod_run_runs_facts_before_first_read(pod):
     assert "/a2-fact-builder FAKEMART" in json.loads((pod / "fake_claude_args.json").read_text())[1]
 
 
-def test_pod_run_stops_at_first_read(pod):
+def test_pod_run_no_longer_stops_at_first_read(pod):
     (pod / "names" / "FAKEMART" / "notes" / "first_read.md").write_text("# first read\nDate started: YYYY-MM-DD\n")
     import shutil
     shutil.rmtree(pod / "names" / "FAKEMART" / "raw")
     out = []
-    code = pod_cli.run_name("FAKEMART", pod, yes=True, out=out.append)
-    assert code == 2
-    text = "\n".join(out)
-    assert "STOP: this step is yours" in text and "first_read.md" in text
-    assert not (pod / "fake_claude_args.json").exists()
+    pod_cli.run_name("FAKEMART", pod, yes=True, out=out.append)
+    assert not any("first_read" in ln for ln in out if ln.startswith("STOP"))
 
 
 def test_pod_run_runs_ready_agents_then_stops(pod):
@@ -216,7 +212,7 @@ def test_app_page_has_no_trade_controls(pod):
     assert not re.search(r"/api/(?:order|trade|buy|sell)", html, re.I)
     assert "alpaca.markets" not in html
     assert check_agent_output.trade_talk(re.sub(r"<[^>]+>", " ", html)) == []
-    assert "All 12 steps" in html and 'id="workshop"' in html and "Add data" in html
+    assert "Ask for something" in html and "Drafts tray" in html and 'id="workshop"' in html and "Add data" in html
 
 
 def test_app_tools_never_write_your_files():
@@ -273,7 +269,7 @@ def test_server_local_only_and_csrf_guard(pod):
         req = urllib.request.Request(base + "/", headers={"Host": "evil.example"})
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(req)
-        req = urllib.request.Request(base + "/api/run", data=b'{"agent":"A6","ticker":"FAKEMART"}', method="POST",
+        req = urllib.request.Request(base + "/api/run", data=b'{"agent":"A5","ticker":"FAKEMART"}', method="POST",
                                      headers={"X-Pod": "1"})
         res = json.loads(urllib.request.urlopen(req).read())
         assert not res["ok"] and "BLOCKED" in res["message"]
@@ -296,7 +292,6 @@ def test_today_screen_lists_what_needs_you(pod):
     assert "Telesto Research" in html and 'id="today"' in html
     tabs = re.findall(r'<nav class="tabs"[^>]*>(.*?)</nav>', html)[0]
     assert re.findall(r'href="#(\w+)"', tabs) == ["today", "names", "book", "desk", "workshop"]   # 5 tabs, Today first
-    assert "Step 2: Your first read" in html and "editFile('names/FAKEMART/notes/first_read.md')" in html
     assert "Run all ready" in html
 
 

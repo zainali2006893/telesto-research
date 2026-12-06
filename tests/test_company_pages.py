@@ -1,0 +1,115 @@
+"""Company pages, the Drafts tray and the prompt box (tools/drafts.py, tools/company_page.py). FAKE data only;
+a fake `claude` program stands in for Claude Code."""
+import datetime as dt
+import json
+
+import agent_runner
+import drafts
+import pod_app
+from test_pod_app import pod  # noqa: F401  (the FAKE pod fixture)
+
+NOW = dt.datetime(2026, 12, 6, 21, 0)
+
+
+def test_route_is_plain_keyword_rules():
+    assert drafts.route("What could go wrong with this?")[0] == "A6"
+    assert drafts.route("does the street price in platform revenue")[0] == "A3"
+    assert drafts.route("did management hit its guidance")[0] == "A4"
+    assert drafts.route("any early signals from suppliers")[0] == "A9"
+    assert drafts.route("how should I express this, pair or options")[0] == "A5"
+    agent, why = drafts.route("hmm")
+    assert agent == "A9" and "no clear match" in why
+
+
+def test_agent_output_is_a_draft_until_approved(pod):  # noqa: F811
+    d = pod / "names" / "FAKECO"
+    waiting = drafts.pending(pod, d)
+    files = {x["file"] for x in waiting}
+    assert {"fact_base.md", "bear_panel.md"} <= files and "coach_notes.md" not in files   # coach is a chat
+    assert drafts.approved(d, "facts") is None
+    r = drafts.approve(pod, d, "fact_base.md", now=NOW)
+    assert r["ok"] and "Facts" in r["message"]
+    a = drafts.approved(d, "facts")
+    assert a["by"] == "AI draft (Fact builder), approved by Zain" and a["text"] == (d / "agents" / "fact_base.md").read_text()
+    assert "fact_base.md" not in {x["file"] for x in drafts.pending(pod, d)}
+    # the agent writes a new version: it comes back as a revised draft; the report keeps the approved one
+    (d / "agents" / "fact_base.md").write_text("FAKE new fact base\n")
+    again = [x for x in drafts.pending(pod, d) if x["file"] == "fact_base.md"]
+    assert again and again[0]["revision"]
+    assert drafts.approved(d, "facts")["text"] != "FAKE new fact base\n"
+    assert "Approved the fact builder draft into Facts" in drafts.log_entries(d)[0]["what"]
+
+
+def test_edit_then_approve_saves_zains_text_exactly(pod):  # noqa: F811
+    d = pod / "names" / "FAKECO"
+    before = (d / "agents" / "bear_panel.md").read_text()
+    mine = "FAKE: my trimmed version.\n\n  keep   spacing  \n"
+    drafts.approve(pod, d, "bear_panel.md", "risks", text=mine, now=NOW)
+    a = drafts.approved(d, "risks")
+    assert a["text"] == mine and "edited and approved by Zain" in a["by"]
+    assert (d / "agents" / "bear_panel.md").read_text() == before        # the agent's file is untouched
+    assert "bear_panel.md" not in {x["file"] for x in drafts.pending(pod, d)}
+
+
+def test_dismiss_and_refusals(pod):  # noqa: F811
+    d = pod / "names" / "FAKECO"
+    drafts.dismiss(pod, d, "bear_panel.md")
+    assert "bear_panel.md" not in {x["file"] for x in drafts.pending(pod, d)}
+    for bad in ("../thesis.md", "coach_notes.md", "README.md"):
+        try:
+            drafts.approve(pod, d, bad)
+            assert False, bad
+        except drafts.Refused:
+            pass
+    try:
+        drafts.approve(pod, d, "fact_base.md", section="thesis")    # Zain's sections never take AI text
+        assert False
+    except drafts.Refused:
+        pass
+    assert drafts.set_label(pod, d, "Variant")["ok"] and drafts.load_state(d)["label"] == "Variant"
+
+
+def test_report_is_guarded_from_agents():
+    rules = agent_runner.disallowed("A6", "FAKECO")
+    assert "Edit(./names/*/report/**)" in rules
+
+
+def test_prompt_box_routes_and_passes_the_request(pod):  # noqa: F811
+    r = pod_app.ask(pod, "FAKECO", "What did management promise last year?")
+    assert r["ok"] and "management check" in r["message"]
+    q = pod_app.queue_for(pod)
+    for _ in range(100):
+        cur, pend = q.snapshot()
+        if not cur and not pend and not (q.thread and q.thread.is_alive()):
+            break
+        __import__("time").sleep(0.05)
+    args = json.loads((pod / "fake_claude_args.json").read_text())
+    prompt = args[args.index("-p") + 1]
+    assert prompt.startswith("/a4-credibility-analyst FAKECO headless Zain asks: What did management promise")
+    run = drafts.last_run_for(pod, "FAKECO", "A4")
+    assert run["request"].startswith("What did management")
+    d = [x for x in drafts.pending(pod, pod / "names" / "FAKECO") if x["file"] == "credibility_card.md"][0]
+    assert d["request"].startswith("What did management") and d["section"] == "management"
+
+
+def test_ask_refuses_unknowns(pod):  # noqa: F811
+    assert not pod_app.ask(pod, "NOPE", "x")["ok"]
+    assert not pod_app.ask(pod, "FAKECO", "")["ok"]
+    assert not pod_app.ask(pod, "FAKECO", "x", agent="A0")["ok"]          # conversations aren't one-shot asks
+    r = pod_app.ask(pod, "FAKEMART", "", agent="A5")                       # A5 needs the street view first
+    assert not r["ok"] and "can't start" in r["message"]
+
+
+def test_company_page_reads_like_a_report(pod):  # noqa: F811
+    html = pod_app.page(pod, main_only=True)
+    page = html.split('id="names"')[1].split("<section")[0]
+    for title in ("Where we stand", "Thesis", "What the street thinks", "Why we differ", "Facts", "Valuation",
+                  "Sentiment and positioning", "Risks and bear case", "Signposts and exit rules", "Log",
+                  "Ask for something", "Drafts tray"):
+        assert title in page, title
+    assert "Only you write this" in page and "Approve" in page and "Send feedback" in page
+    assert "Logical next step" in page and "Talk it through" in page     # bear panel draft: could change the thesis
+    import re
+    chrome = [re.sub(r"<[^>]+>", "", b) for b in re.findall(r"<(?:button|option|h3|summary)[^>]*>(.*?)</(?:button|option|h3|summary)>", page, re.S)]
+    chrome += re.findall(r"class='(?:by|lbl|k)'>([^<]*)<", page)
+    assert chrome and not [c for c in chrome if re.search(r"\bA[0-9]{1,2}\b", c)]   # no agent codes in the app's own words

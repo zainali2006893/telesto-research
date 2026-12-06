@@ -71,7 +71,6 @@ def test_first_read_template_then_auto_date(pod):
     assert s2["ok"] and "Dated 2026-12-06" in s2["message"]
     saved = (pod / "names" / t / "notes" / "first_read.md").read_text()
     assert "Date started: 2026-12-06" in saved and "FAKE widget" in saved
-    assert "20+ words" in s2["gate"]                      # 12 words so far: the Gatekeeper says how many it needs
     more = s2["text"].replace("supply.\n", "supply. FAKE: three plants come online in 2027 and pricing holds because "
                               "nobody else can build the FAKE widget at scale this year.\n")
     s3 = editor.save(pod, r["path"], more, s2["version"], NOW)

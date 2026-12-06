@@ -7,7 +7,8 @@ house rules in order:
     first_read    always (this is where every idea starts)
     facts         raw/ holds at least one file                          (A2 fact builder may start:
                   facts only, no opinions, so it can run before your first read)
-    fact_base     notes/first_read.md is dated and filled in          (A4, A9 may start)
+    fact_base     always: no first-read gate since 2026-12-06            (A4, A9 may start)
+                  (your first read is optional; agent work comes back as drafts you approve)
     variant       fact base exists AND your estimates.csv has numbers   (A3 may start)
     bear_panel    thesis.md is filled in                                (A6 may start)
     memo          every bear panel point has your rebuttal under it     (A7 coaching may start)
@@ -120,15 +121,11 @@ def evaluate(name_dir: str | Path, min_words: int = MIN_WORDS) -> dict[str, tupl
 
     frd = first_read_date(d)
     fr_words = own_words(d / "notes" / "first_read.md")
-    if frd and fr_words >= min_words:
-        res["fact_base"] = (True, f"first read dated {frd.isoformat()}, {fr_words} words")
-    else:
-        res["fact_base"] = (False, "write and date notes/first_read.md first (you read first)")
+    res["fact_base"] = (True, (f"first read dated {frd.isoformat()}" if frd and fr_words >= min_words
+                               else "no first-read gate: agents may start, and their work comes back as drafts"))
 
     fact = d / "agents" / "fact_base.md"
-    if not res["fact_base"][0]:
-        res["variant"] = (False, "first read missing")
-    elif not fact.exists():
+    if not fact.exists():
         res["variant"] = (False, "no agents/fact_base.md yet")
     elif not has_estimates(d):
         res["variant"] = (False, "add your own numbers to estimates.csv (A3 never invents them)")
@@ -136,9 +133,7 @@ def evaluate(name_dir: str | Path, min_words: int = MIN_WORDS) -> dict[str, tupl
         res["variant"] = (True, "fact base and your estimates exist")
 
     th_words = own_words(d / "thesis.md")
-    if not res["fact_base"][0]:
-        res["bear_panel"] = (False, "first read missing")
-    elif th_words < min_words:
+    if th_words < min_words:
         res["bear_panel"] = (False, "write thesis.md first (one sentence, causal chain, catalyst)")
     else:
         res["bear_panel"] = (True, f"thesis has {th_words} words")
@@ -176,12 +171,6 @@ def evaluate(name_dir: str | Path, min_words: int = MIN_WORDS) -> dict[str, tupl
             problems.append("Watch status needs an upgrade trigger")
     res["log_call"] = (not problems, "memo passes and rules sheet is complete" if not problems else "; ".join(problems))
 
-    # House rule check across steps: agent work before your first read.
-    agent_dir = d / "agents"
-    agent_files = [p for p in agent_dir.glob("*") if p.name != "README.md"] if agent_dir.exists() else []
-    agent_files = [p for p in agent_files if p.name != "fact_base.md" and p.is_file()]  # facts may come first
-    if agent_files and not res["fact_base"][0]:
-        res["first_read"] = (True, "WARNING: agent files exist but your first read is missing")
     return res
 
 

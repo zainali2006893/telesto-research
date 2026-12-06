@@ -79,8 +79,8 @@ def test_app_has_five_tabs_and_no_agent_grid(pod):
     tabs = re.findall(r'<nav class="tabs"[^>]*>(.*?)</nav>', html)[0]
     assert re.findall(r'href="#(\w+)"', tabs) == ["today", "names", "book", "desk", "workshop"]
     assert "<table><thead><tr><th>Name</th>" not in html      # the old 5x8 grid is gone
-    assert "Run all ready across the desk" in html
-    assert "class='badge" in html and "class='drop' data-ticker='FAKECO'" in html
+    assert ">Companies<" in tabs and "class='badge" not in html     # the badge board is replaced by company pages
+    assert "Drafts tray" in html and "class='drop' data-ticker='FAKECO'" in html
 
 
 def test_badges_say_locked_ready_done(pod):
@@ -88,8 +88,7 @@ def test_badges_say_locked_ready_done(pod):
     (pod / "names" / "FAKEMART" / "notes" / "first_read.md").write_text("# first read\nDate started: YYYY-MM-DD\n")
     n = {"ticker": "FAKEMART", "call": None}
     row, ready = app_board.badges(n, pod, set(), set(), have=True)
-    assert "A2 Fact builder · Ready" in row and "A4 Credibility analyst · Locked" in row
-    assert ready == 1
+    assert "A2 Fact builder · Ready" in row and "A4 Credibility analyst · Ready" in row   # no first-read gate
     row, _ = app_board.badges(n, pod, set(), {("A2", "FAKEMART")}, have=True)
     assert "A2 Fact builder · Queued" in row
 
@@ -156,7 +155,7 @@ def test_pre_system_tag_and_retro_first_read(pod):
     positions.set_legacy(pod, "FAKEMART", True)
     (pod / "names" / "FAKEMART" / "notes" / "first_read.md").write_text("# first read\nDate started: YYYY-MM-DD\n")
     steps = pod_steps.walk(pod / "names" / "FAKEMART", pod)
-    assert "retro write-up" in steps[1].todo
+    assert steps[1].state == "done"          # no first-read gate any more
     html = pod_app.page(pod, main_only=True)
     assert "pre-system" in html
 
