@@ -672,7 +672,7 @@ def _facts_extra(n: dict, as_of: dt.date) -> str:
     for k, (d, v, src) in sorted(n["metrics"].items()):
         old = (as_of - d).days > dashboard.STALE_METRIC_DAYS
         rows.append(f"<tr{' class=stale' if old else ''}><td>{e(k)}</td><td class='mono'>{v:g}</td>"
-                    f"<td>{d.isoformat()}</td><td class='small'>{e(src)}</td></tr>")
+                    f"<td>{d.isoformat()}</td><td class='small'>{dashboard.src_cell(src)}</td></tr>")
     return (f"<details class='subpanel' id='metrics-{e(n['ticker'])}'><summary class='subhead' style='cursor:pointer'>"
             f"Reported numbers <span class='small muted' style='font-weight:400'>· {len(n['metrics'])} in metrics.csv"
             f"</span></summary><div class='scroll'><table><thead><tr><th>Metric</th>"
@@ -1075,7 +1075,7 @@ def head_html(n: dict, g: dict, pod: Path, name_dir: Path, waiting: list, busy: 
         meta.append(f"<span><b>Last worked</b>{e(lw)}</span>")
     nc = next_catalyst(g, t, as_of)
     if nc:
-        meta.append(f"<span><b>Next catalyst</b>{e(nc)}</span>")
+        meta.append(f"<span><b>Next catalyst</b>{e(dashboard.strip_tags(nc))}</span>")
     if n["alerts"]:
         a = n["alerts"][0]
         meta.append(f"<span><b>Alert</b><span class='stag {dashboard.ALERT_TONE.get(a.kind, 'info')}' "

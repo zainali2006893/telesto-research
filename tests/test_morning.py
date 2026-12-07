@@ -31,7 +31,7 @@ def test_todo_lists_moves_drafts_and_never_trade_words(pod):  # noqa: F811
     (pod / "names" / "FAKECO" / "raw" / "2026-12-06" / "FAKECO_8K.txt").write_text("FAKE 8-K")
     g = pod_app.dashboard.gather(pod, AS_OF)
     html = morning.todo_html(pod, g, ["FAKECO"], morning.day_moves(pod), AS_OF)
-    assert "Move in a held name" in html and "-8.0%" in html and "FAKECO_8K.txt" in html
+    assert "Move in a held name" in html and "-8.0%" in html and "an 8-K company announcement" in html and "FAKECO_8K.txt" not in html
     assert "Find out why" in html and "askAgent(&#x27;FAKECO&#x27;,&#x27;A9&#x27;" not in html  # quotes stay JS-safe
     assert "AI work ready" in html and "FAKECO: 2 drafts to review" in html
     for bad in ("buy", "sell", "order"):

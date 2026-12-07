@@ -67,6 +67,8 @@ h2.serif,.serif{font-family:var(--serif);font-weight:400}
 .ditem .dt i.alert{background:var(--crit)}.ditem .dt i.limit{background:var(--warn)}
 .ditem h3{font:500 21px/1.35 Inter,system-ui,sans-serif;margin:8px 0 6px;letter-spacing:-.01em}
 .ditem p.say{color:var(--ink2);font-size:15.5px;line-height:1.65;margin:0 0 14px;max-width:880px}
+.ditem details.files{margin:-4px 0 14px;font-size:13.5px;color:var(--ink2)}.ditem details.files summary{cursor:pointer;color:var(--link)}
+.ditem details.files ul{margin:8px 0 0}
 .ditem ul{color:var(--ink2);margin:0 0 12px;padding-left:18px}
 .ditem.quiet{opacity:.65}
 .desk-empty{padding:40px;text-align:center;color:var(--muted)}

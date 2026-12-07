@@ -2,6 +2,14 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Fixes from your first look at the new design (2026-12-07)
+- **Morning reads in plain English.** A move card no longer lists raw filing names. It says what came in, for example "3 new files in the pod since Sat 5 Dec: two 13G ownership filings and a Form 4 insider trade". "Show the files" opens the list with short labels.
+- **The line under the greeting follows the US market clock**: "before the open", "today" while the market is open, "before tomorrow's open" after the close, and "before Monday's open" at the weekend.
+- **Markets strip lines up.** "Your book" now sits level with the S&P 500 and Nasdaq 100.
+- **Section links work.** Clicking a section in the company page's left outline (or a link like "Open the limits" on Morning) opens that company and scrolls to the section. Before, it showed a blank page.
+- **Calendar.** Each type has its own colour: Held (solid red), Our names (blue), Read-through (green), Macro (amber). The mostly empty "Why it matters" column is gone; when a row has a reason, it shows as a small grey line under the event. Dates no longer wrap. Source tags like [calc] are hidden on screen (they stay in desk/calendar.csv). Two rows with the same wording on different dates get a small amber note so you can check them.
+- **No raw file names or source tags in short UI lines**: the next catalyst on company pages, Morning's next 7 days, the reported-numbers source column (now "10-Q 2026Q3", full path on hover) and the consensus note ("Bloomberg export").
+
 ## The Figma look, a consensus model, and no stock AI phrasing (2026-12-07)
 - **A new look, copied from your Figma design.** Light report pages under a dark navy bar with line icons and a red underline on the open tab. Big serif headlines, small grey labels, more white space and fewer boxes. Search (Cmd+K) sits top right.
 - **Morning.** "Good morning, Zain." and how many things need you before the open. "Your desk" is a numbered list of cards. Each card has a type tag (Alert, AI work ready, Move in a held name, New idea, Limits to growth), one sentence, one dark button for the obvious next step and one or two quiet ones. On the right: a Markets strip (S&P 500, Nasdaq 100, your book), the dark Overnight in Asia card, and the next 7 days.

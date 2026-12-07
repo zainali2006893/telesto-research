@@ -177,6 +177,33 @@ def _tag_html(m: re.Match, compact_tags: bool) -> str:
     return f'<span class="tag tag-{k}" title="{full}">{full}</span>'
 
 
+SRC_TAG_RE = re.compile(r"\s*\[(src|mine|calc|skip|macro|tracker|mark)(:[^\]]*)?\]", re.I)
+
+
+def src_cell(ref: str) -> str:
+    """A short source label for a table cell (full path on hover): '10-Q 2026Q3' instead of the raw file name."""
+    ref = ref or ""
+    note = ""
+    m = re.match(r"(.*?)\s*(\([^)]*\))\s*$", ref)
+    if m and "/" in m.group(1):
+        ref, note = m.group(1), " " + m.group(2)
+    if "/" not in ref and "__" not in ref and not re.search(r"\.(txt|htm|html|xml|pdf|csv|xlsx)$", ref, re.I):
+        return e(ref + note)
+    return f"<span title='{e(ref)}'>{e(_compact_src_label(ref) + note)}</span>"
+
+
+def export_name(name: str) -> str:
+    """'Bloomberg export' / 'Capital IQ export' / the file name, for a consensus or data file."""
+    up = (name or "").upper()
+    return "Bloomberg export" if "BBG" in up else "Capital IQ export" if "CIQ" in up else name
+
+
+def strip_tags(s: str) -> str:
+    """Plain text for short UI lines (calendar, cards, titles): source tags dropped, spacing tidied."""
+    s = SRC_TAG_RE.sub("", s or "")
+    return re.sub(r"\s+([;,.:])", r"\1", re.sub(r"[ \t]{2,}", " ", s)).strip()
+
+
 def tags_only(s: str) -> str:
     """Bold and compact source chips on text that is ALREADY escaped (the draft review uses it)."""
     s = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
@@ -472,14 +499,21 @@ footer{color:var(--muted);font-size:12px;padding:16px 24px;text-align:center}
 
 JS = """
 function show(keep){var first=document.querySelector('nav.tabs a');var def=first?first.getAttribute('href').slice(1):'board';
-var id=(location.hash||'#'+def).slice(1);var isName=id.indexOf('name-')===0;var pg=(document.getElementById(id)||isName)?id:def;
+var id=(location.hash||'#'+def).slice(1);var el=id?document.getElementById(id):null;var isName=id.indexOf('name-')===0;
+var target=null;
+if(el&&!isName&&!(el.tagName==='SECTION'&&el.classList.contains('page'))){
+  /* an anchor inside a page (e.g. #sec-AXTI-differ): open its page and company, then scroll to it */
+  var sp=el.closest('section.page');var nc=el.closest('.namecard');
+  if(sp){target=el;if(nc){id=nc.id;isName=true;}else{id=sp.id;}}}
+var pg=(document.getElementById(id)||isName)?id:def;
 if(isName&&!document.getElementById(id))pg='names';
 document.querySelectorAll('section.page').forEach(function(s){s.classList.toggle('on',s.id===pg||(isName&&s.id==='names'))});
 document.querySelectorAll('nav.tabs a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+pg||(isName&&a.getAttribute('href')==='#names'))});
 var cards=document.querySelectorAll('.namecard');var want=isName?id:(cards[0]?cards[0].id:'');
 cards.forEach(function(c){c.classList.toggle('on',c.id===want)});
 document.querySelectorAll('.chips a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+want)});
-if(keep!==true)setTimeout(function(){window.scrollTo(0,0)},0);}
+if(target&&keep!==true){setTimeout(function(){target.scrollIntoView({block:'start'});},0);}
+else if(keep!==true)setTimeout(function(){window.scrollTo(0,0)},0);}
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 window.addEventListener('hashchange',show);document.addEventListener('DOMContentLoaded',show);
 """
@@ -635,7 +669,7 @@ def render_name(n: dict, as_of: dt.date, extra: str = "", app_parts: dict | None
         for k, (d, v, src) in sorted(n["metrics"].items()):
             old = (as_of - d).days > STALE_METRIC_DAYS
             out.append(f"<tr{' class=stale' if old else ''}><td>{e(k)}</td><td class='mono'>{v:g}</td><td>{d.isoformat()}"
-                       f"{' · ' + str((as_of - d).days) + ' days old' if old else ''}</td><td class='small'>{e(src)}</td></tr>")
+                       f"{' · ' + str((as_of - d).days) + ' days old' if old else ''}</td><td class='small'>{src_cell(src)}</td></tr>")
         out.append("</tbody></table>")
     out.append(render_numbers(n, as_of))
     for card in n["cards"]:
@@ -685,7 +719,8 @@ def render_numbers(n: dict, as_of: dt.date) -> str:
     out.append("</tbody></table></div>")
     src = vt["source"] or "no consensus file yet (consensus.csv, or a BBG EE export in raw/)"
     score = f" So far you were closer {vt['you_closer']} of {vt['scored']} time(s)." if vt["scored"] else ""
-    out.append(f"<p class='small muted'>Street numbers: {e(src)}. Private licensed data: never publish.{score}</p>")
+    src_txt = (f"<span title='{e(src)}'>{e(export_name(Path(src).name))}</span>" if vt["source"] else e(src))
+    out.append(f"<p class='small muted'>Street numbers: {src_txt}. Private licensed data: never publish.{score}</p>")
     for r in br["rows"]:
         tone = {"common": "good", "unusual": "warn", "rare": "crit"}[r["verdict"]]
         out.append(f"<p class='small'><b>Base rate:</b> your revenue path ({r['from']} to {r['to']}) is "
@@ -803,7 +838,8 @@ def render_desk(g: dict, app: bool = False) -> str:
     out = ["<h2>Coming up (next 60 days)</h2>" + why("Dated events across the book and what each one tests.")]
     if g["upcoming"]:
         out.append("<table><thead><tr><th>Date</th><th>Ticker</th><th>Event</th><th>What it tests</th></tr></thead><tbody>")
-        out += [f"<tr><td>{d.isoformat()}</td><td>{e(t)}</td><td>{e(ev)}</td><td>{e(w)}</td></tr>" for d, t, ev, w in g["upcoming"]]
+        out += [f"<tr><td style='white-space:nowrap'>{d.isoformat()}</td><td>{e(t)}</td><td>{e(strip_tags(ev))}</td>"
+                f"<td>{e(strip_tags(w))}</td></tr>" for d, t, ev, w in g["upcoming"]]
         out.append("</tbody></table>")
     else:
         out.append("<p class='muted'>Nothing dated in the next 60 days (add events to desk/calendar.csv, or a main catalyst "
