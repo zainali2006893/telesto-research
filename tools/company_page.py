@@ -559,8 +559,10 @@ def _context_banners(n: dict, pod: Path, as_of: dt.date) -> str:
     if rts:
         rows = "".join(
             f"<li><b>{e(r['source'])}</b> ({e(r['date'])}): {e(r['headline'])} "
-            f"<span class='muted'>· {e(r['relation'])}</span></li>" for r in rts[:4]
+            f"<span class='muted'>· {e(r['relation'])}</span><div class='muted'>"
+            f"{e(read_throughs.meaning(r['relation'], r.get('kind', ''))[0])}</div></li>" for r in rts[:4]
         )
+        rows += f"<li class='muted' style='list-style:none'>{e(read_throughs.meaning('')[1])}</li>"
         out.append(f"<details class='card new' id='rt-{e(t)}' style='margin-top:14px'><summary><b>Supply chain: "
                    f"{len(rts)} read-through{'' if len(rts) == 1 else 's'}</b> <span class='small muted'>since "
                    f"{since:%d %b}</span></summary><ul class='small'>{rows}</ul></details>")

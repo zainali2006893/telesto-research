@@ -66,7 +66,7 @@ TIMEOUT_S = 45 * 60
 YOURS_PER_NAME = ["notes/**", "thesis.md", "estimates.csv", "memo.md", "rules_sheet.md", "report/**",
                   "earnings_cards/**", "reverse_dcf.json", "models/**"]   # report/ = what Zain approved; then his app forms
 YOURS_DESK = ["desk/worldview.md", "desk/bottleneck_map.md", "desk/supply_chain_map.md", "desk/private_marks.csv",
-              "calls/call_log.csv", "watchlist.csv"]
+              "calls/call_log.csv", "watchlist.csv", "desk/models/**", "desk/evidence/**"]
 # What each agent may not even read (on top of "read the bundle only"). Paths relative to the name folder.
 NO_READ = {
     "A0": ["notes/**", "memo.md"], "A1": ["notes/**", "memo.md", "estimates.csv"],
@@ -210,7 +210,8 @@ def _yours(pod: Path) -> list[Path]:
             continue
         for p in YOURS_PER_NAME:
             out += [q for q in d.glob(p) if q.is_file()]
-    out += [pod / p for p in YOURS_DESK if (pod / p).is_file()]
+    for p in YOURS_DESK:
+        out += [q for q in pod.glob(p) if q.is_file()] if "*" in p else ([pod / p] if (pod / p).is_file() else [])
     return out
 
 

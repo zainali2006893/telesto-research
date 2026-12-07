@@ -136,5 +136,22 @@
       "tickers": []
     }
   ],
-  "tw_revenue_note": "Taiwan exchange codes for monthly revenue (tools/trackers.py tw_revenue). Used when trackers.json has no tw_revenue section of its own. Add tickers to link a company to names on your watchlist."
+  "tw_revenue_note": "Taiwan exchange codes for monthly revenue (tools/trackers.py tw_revenue). Used when trackers.json has no tw_revenue section of its own. Add tickers to link a company to names on your watchlist.",
+  "capex_ledger": {
+    "spenders": [
+      "MSFT",
+      "GOOGL",
+      "META",
+      "AMZN"
+    ],
+    "suppliers": [
+      "NVDA",
+      "AVGO",
+      "AMD",
+      "MU",
+      "ANET",
+      "MRVL"
+    ]
+  },
+  "capex_ledger_note": "Buyers whose capital spending funds AI infrastructure, and US-listed suppliers whose revenue it becomes. Used by tools/capex_ledger.py. Supplier revenue is total revenue (XBRL has no clean data-centre line), which the ledger says openly."
 }

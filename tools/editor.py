@@ -40,6 +40,7 @@ PER_NAME = {"notes/first_read.md": "First read", "thesis.md": "Thesis", "memo.md
 DESK = {"desk/worldview.md": "Worldview", "desk/bottleneck_map.md": "Bottleneck map",
         "desk/supply_chain_map.md": "Supply-chain map"}
 OTHER_NOTE = re.compile(r"^notes/[A-Za-z0-9][\w\-]{0,60}\.md$")
+DESK_TOOL = re.compile(r"^desk/(models|evidence)/[A-Za-z0-9][\w\-]{0,60}\.md$")   # your unit-economics models and exhibits
 NOT_HERE = {"notes/journal.md"}         # append-only, through the journal form
 DATE_PLACEHOLDER = re.compile(r"(?m)^([ \t]*(?:Date started|Date)[ \t]*:[ \t]*)YYYY-MM-DD[ \t]*$")
 MAX_BYTES = 1_000_000
@@ -68,6 +69,8 @@ def resolve(pod: Path, rel: str) -> tuple[Path, str, str]:
     rel = (rel or "").strip().replace("\\", "/")
     if rel in DESK:
         return pod / rel, rel, DESK[rel]
+    if DESK_TOOL.match(rel):
+        return pod / rel, rel, ("Unit-economics model: " if "/models/" in rel else "Evidence exhibit: ") + Path(rel).stem
     m = re.match(r"^names/([^/]+)/(.+)$", rel)
     if not m or ".." in rel.split("/"):
         raise Refused(f"{rel}: not one of your files")
@@ -86,7 +89,7 @@ def resolve(pod: Path, rel: str) -> tuple[Path, str, str]:
 def editable(rel: str) -> bool:
     """Pattern check only (no disk access): is this a path the in-app editor handles?"""
     rel = (rel or "").strip()
-    if rel in DESK:
+    if rel in DESK or DESK_TOOL.match(rel):
         return True
     m = re.match(r"^names/([A-Z0-9][A-Z0-9.\-]{0,11})/(.+)$", rel)
     return bool(m) and m.group(2) not in NOT_HERE and (m.group(2) in PER_NAME or bool(OTHER_NOTE.match(m.group(2))))

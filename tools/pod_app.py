@@ -91,6 +91,9 @@ import theme  # noqa: E402
 import baskets  # noqa: E402
 import pairs  # noqa: E402
 import risk_flags  # noqa: E402
+import unit_econ  # noqa: E402
+import evidence  # noqa: E402
+import capex_ledger  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
 e = html.escape
@@ -1059,7 +1062,10 @@ def map_section(pod: Path, have: bool) -> str:
 def desk_page(g: dict, pod: Path, have: bool) -> str:
     dis = "" if have else " disabled"
     return (theme.page_head("Telesto research", "Living documents", "Your maps and worldview, in your words. The AI adds "
-                            "to them only when you ask, as a draft you choose to use.") + documents.render(pod, have)
+                            "to them only when you ask, as a draft you choose to use.") + documents.render(pod, have, [
+                ("unit_econ", "Unit economics", _safe(lambda: unit_econ.render(pod))),
+                ("evidence", "Evidence charts", _safe(lambda: evidence.render(pod))),
+                ("capex_ledger", "Capex vs supplier revenue", _safe(lambda: capex_ledger.render(pod)))])
             + "<details class='card' id='desktools' style='margin-top:10px'><summary><b>Desk tools</b> <span class='small muted'>"
               "weekly radar, sparring partner, map coach, supply-chain signals</span></summary>"
             + purpose("The whole market rather than one name: the weekly radar of new ideas and shorts, and a sparring "
@@ -1714,6 +1720,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(drafts.set_label(self.pod, d, s("label")))
                 except drafts.Refused as ex:
                     return self._json({"ok": False, "message": str(ex)})
+            if url.path == "/api/model/starter":
+                return self._json(unit_econ.add_starter(self.pod))
+            if url.path == "/api/evidence/starter":
+                return self._json(evidence.add_starters(self.pod))
             if url.path == "/api/basket":
                 return self._json(baskets.set_basket(self.pod, s("ticker"), s("basket")))
             if url.path == "/api/idea":

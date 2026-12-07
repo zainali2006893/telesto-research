@@ -88,7 +88,8 @@ def request_text(doc_path: str, ask: str) -> str:
     return f"For: {doc_path}. {ask.strip()}"
 
 
-def render(pod: Path, have: bool) -> str:
+def render(pod: Path, have: bool, extra: list | None = None) -> str:
+    """extra: [(key, title, html)] panes shown after your documents (unit economics, evidence, the capex ledger)."""
     waiting = pending(pod)
     nav = "".join(f"<button class='docbtn' data-doc='{k}' onclick=\"pickDoc('{k}')\">{e(t)}"
                   + (f" <span class='small'>· {n} draft{'s' if n > 1 else ''}</span>" if (n := sum(1 for w in waiting if w['target'] == p)) else "")
@@ -117,9 +118,42 @@ def render(pod: Path, have: bool) -> str:
                      f"<div class='row askrow'><input class='txt' id='docask_{k}' aria-label='Ask about this document' "
                      f"placeholder='Ask AI to add something (it comes back as a draft), e.g. map the layers of the AI "
                      f"buildout first'><button class='run' onclick=\"docAsk('{rel}','{k}')\"{'' if have else ' disabled'}>"
-                     f"Ask</button></div>{''.join(ds)}<div class='sec'>{body}</div></div>")
+                     f"Ask</button></div>{''.join(ds)}<div class='sec'>{body}</div>"
+                     f"{link_table(pod, have) if k == 'supply_chain_map' else ''}</div>")
+    for k, title, inner in extra or []:
+        nav += f"<button class='docbtn' data-doc='{k}' onclick=\"pickDoc('{k}')\">{e(title)}</button>"
+        panes.append(f"<div class='docpane' data-doc='{k}'><div class='co-head'><div><div class='lbl'>Desk tool</div>"
+                     f"<h2 style='font-size:34px;margin:6px 0 0'>{e(title)}</h2></div></div>{inner}</div>")
     return (f"<div class='docs'><nav class='doclist'><div class='lbl'>Documents</div>{nav}</nav>"
             f"<div class='docmain'>{''.join(panes)}</div></div>")
+
+
+FIRST_LINKS = ("Draft first links for the names in my pod ({names}): one ### TICKER block each with Suppliers, "
+               "Customers, Peers and Shared bottlenecks in the map's format. Under each block add a 'Source:' line for "
+               "every link (a filing, a call or a news report, with its date) and say how sure it is: confirmed in a "
+               "filing, reported, or a guess. Leave out 'Why:' lines: the reasoning is mine to write.")
+
+
+def link_table(pod: Path, have: bool) -> str:
+    """The supply-chain map as a table (read from your file, never written), and a one-click first draft of links."""
+    import supply_map
+    m = supply_map.load(pod)
+    nodes = m.get("nodes") or {}
+    names = sorted(p.name for p in (pod / "names").glob("*") if p.is_dir()) if (pod / "names").exists() else []
+    n_links = sum(len(getattr(x, k)) for x in nodes.values() for k in supply_map.LIST_FIELDS)
+    ask = FIRST_LINKS.format(names=", ".join(names) or "none yet")
+    btn = (f"<button class='run{' ghost' if n_links >= 5 else ''}' onclick=\"api('/api/doc/ask',{{doc:'desk/supply_chain_map.md',"
+           f"text:{e(json.dumps(ask))}}}).then(after)\"{'' if have else ' disabled'}>Draft first links from my names</button>"
+           " <span class='small muted'>Comes back as a draft with a source and a confidence for each link. You decide "
+           "what goes in.</span>")
+    if not nodes:
+        return f"<div class='sec'><b>Links</b><p class='small muted'>No links written yet.</p>{btn}</div>"
+    rows = "".join(f"<tr><td><b>{e(t)}</b><div class='small muted'>{e(n.layer)}</div></td><td>{e(', '.join(n.suppliers))}</td>"
+                   f"<td>{e(', '.join(n.customers))}</td><td>{e(', '.join(n.peers))}</td><td>{e(', '.join(n.bottlenecks))}</td></tr>"
+                   for t, n in sorted(nodes.items()))
+    return (f"<div class='sec'><b>Links, as a table</b> <span class='small muted'>{len(nodes)} companies, {n_links} links. "
+            "Read-throughs follow these.</span><div class='scroll'><table><tr><th>Company</th><th>Suppliers</th>"
+            f"<th>Customers</th><th>Peers</th><th>Shared bottlenecks</th></tr>{rows}</table></div>{btn}</div>")
 
 
 CSS = """
