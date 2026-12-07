@@ -2,6 +2,13 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## The sparring partner talks like a person, and smaller fixes (2026-12-07)
+- **Behavioural sparring partner is a conversation now.** It keeps the investing principles in mind as background but no longer recites them: no "P1:" headings, no quoted lines, no long introduction. It opens with what caught its eye in your thesis and asks one question, then reacts to what you say. It still never writes your thesis and never talks trades.
+- **Chat replies are formatted.** Bold, lists and paragraphs show properly instead of raw ** marks.
+- **The chat panel no longer squashes the company page.** On a normal laptop screen it floats over the page. It only sits beside the page on very wide screens where the three columns still fit.
+- **"The view in one line" shows once,** in normal sentence case. A bug was putting it inside the small grey label too, which made it all capitals.
+- **Less all caps.** Status tags, calendar tags, table headings and the Drafts / Debate / Activity tabs are in normal case. Only the small grey section labels stay in capitals.
+
 ## Fixes from your first look at the new design (2026-12-07)
 - **Morning reads in plain English.** A move card no longer lists raw filing names. It says what came in, for example "3 new files in the pod since Sat 5 Dec: two 13G ownership filings and a Form 4 insider trade". "Show the files" opens the list with short labels.
 - **The line under the greeting follows the US market clock**: "before the open", "today" while the market is open, "before tomorrow's open" after the close, and "before Monday's open" at the weekend.

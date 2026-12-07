@@ -35,11 +35,11 @@ e = html.escape
 
 CSS = """
 .co-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:12px}
-.co-head .lbl,.co .lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.co-head .lbl,.co .lbl{font-size:11px;letter-spacing:.01em;color:var(--muted);font-weight:600}
 .co-head h1{font-size:36px;margin:2px 0 0;letter-spacing:-.01em}
 .stand{border:1px solid rgba(181,53,68,.65);border-radius:12px;background:linear-gradient(135deg,var(--card) 0%,#1E1639 100%);padding:14px 18px;margin-bottom:12px}
 .stand .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:14px 18px;margin-top:8px}
-.stand .k{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.stand .v{font:600 20px/1.3 var(--serif)}
+.stand .k{font-size:11px;letter-spacing:.01em;color:var(--muted)}.stand .v{font:600 20px/1.3 var(--serif)}
 .secnav{position:sticky;top:62px;z-index:2;display:flex;flex-wrap:wrap;gap:4px;background:rgba(247,245,249,.94);backdrop-filter:blur(8px);
 border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:14px}
 .secnav a{font-size:11.5px;color:var(--ink2);text-decoration:none;padding:4px 8px;border-radius:6px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
@@ -855,6 +855,12 @@ def outline_html(n: dict, name_dir: Path, waiting_in: set) -> str:
     return f"<nav class='outline' aria-label='On this page'>{''.join(links)}</nav>"
 
 
+def _append_inside(block: str, extra: str) -> str:
+    """Put extra HTML just before the section's own closing tag (once, at the end)."""
+    head, sep, tail = block.rpartition("</div>")
+    return head + extra + sep + tail if sep else block + extra
+
+
 def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of: dt.date | None = None) -> str:
     t = n["ticker"]
     as_of = as_of or dt.date.today()
@@ -870,13 +876,13 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
         if s["who"] == "zain":
             block = _zain_section(s, t, name_dir, num)
             if k == "rules":
-                block = block.replace("</div>", _rules_table(n) + "</div>")
+                block = _append_inside(block, _rules_table(n))
             out.append(block)
             if k == "thesis":
                 one = dashboard.one_liner(n.get("thesis_md") or "")
                 if one:
-                    out[-1] = out[-1].replace("</div>", f"<div class='oneline'>{theme.kicker('The view in one line')}"
-                                                            f"<p>{e(one)}</p></div></div>")
+                    out[-1] = _append_inside(out[-1], f"<div class='oneline'>{theme.kicker('The view in one line')}"
+                                                       f"<p>{e(one)}</p></div>")
             if k == "rules":
                 num += 1
                 btn, body = _earnings_body(n, as_of)
@@ -1037,8 +1043,8 @@ def rail_html(pod: Path, t: str, name_dir: Path, waiting: list, have: bool, cur=
             f"<button data-k='activity' onclick=\"railTab('{e(t)}','activity')\">Activity</button></div>")
     debate_pane = (
         "<div class='dcard'><div class='kick'>Behavioural sparring partner</div><h4>Argue the thesis, one question at a time</h4>"
-        "<p class='snip'>A conversation built on a rulebook of investing principles: make money rather than be right, how big "
-        "is the mistake if wrong, the limits to growth. It argues; you decide; it never writes your thesis.</p>"
+        "<p class='snip'>A back-and-forth on this company's thesis with an investor who thinks about risk and reward, "
+        "what the market knows and where growth stops. It argues; you decide; it never writes your thesis.</p>"
         f"<button class='run' onclick=\"openChat('A14','{e(t)}')\"{'' if have else ' disabled'}>Start the debate</button></div>"
         "<div class='dcard'><div class='kick'>Sparring partner</div><h4>Talk a new fact through</h4>"
         "<p class='snip'>Bring a headline or a half-formed idea. It asks what you would need to believe.</p>"

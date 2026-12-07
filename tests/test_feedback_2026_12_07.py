@@ -77,3 +77,32 @@ def test_calendar_tags_differ_no_empty_column_and_repeats_flagged(pod):  # noqa:
     css = calendar_page.CSS
     colours = [css.split(f".ctag.{k}{{")[1].split("}")[0] for k in ("held", "ours", "rt", "macro")]
     assert len(set(colours)) == 4 and "#fff" in colours[0]      # four different looks, Held strongest
+
+
+def test_one_line_view_appears_once_and_rules_table_once(pod):  # noqa: F811
+    d = pod / "names" / "FAKECO"
+    (d / "thesis.md").write_text("# Thesis\n\n## The call in one sentence\nFAKE: FakeCo is priced like a monopoly.\n\nMore.\n")
+    g = pod_app.dashboard.gather(pod, AS_OF)
+    n = next(x for x in g["names"] if x["ticker"] == "FAKECO")
+    html = company_page.sections_html(n, n["dir"], pod, [], AS_OF)
+    assert html.lower().count("the view in one line") == 1
+    th = html.split("id='sec-FAKECO-thesis'")[1].split("class='kick'>")[1].split("</div>")[0]
+    assert "FakeCo is priced" not in th           # never inside the small all-caps label
+
+
+def test_chat_replies_render_markdown_and_no_rulebook_patter():
+    c = {"agent": "A14", "ticker": "FAKECO", "mode": "", "messages": [
+        {"who": "you", "text": "**mine** stays as typed"},
+        {"who": "agent", "text": "Two things:\n\n- supply\n- the DCF\n\n**Which one** pays first?"}]}
+    v = pod_app.chat_view(c)
+    assert "<b>Which one</b>" in v["messages"][1]["html"] and "<li>supply</li>" in v["messages"][1]["html"]
+    assert "html" not in v["messages"][0]
+    assert "rulebook" not in v["help"] and "which principle" not in v["help"]
+
+
+def test_no_uppercase_styling_on_tags_tabs_or_table_heads():
+    import theme
+    css = theme.CSS + dashboard.CSS + calendar_page.CSS
+    for rule in (".stag{", ".pill{", ".ctag{", "th{font-size"):
+        body = css.split(rule)[1].split("}")[0]
+        assert "uppercase" not in body, rule

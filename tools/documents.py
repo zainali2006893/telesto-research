@@ -125,7 +125,7 @@ def render(pod: Path, have: bool) -> str:
 CSS = """
 .docs{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;margin-bottom:24px}
 .doclist{flex:1 1 200px;display:flex;flex-direction:column;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
-.doclist .lbl{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.doclist .lbl{font-size:11px;font-weight:600;letter-spacing:.01em;color:var(--muted)}
 .docbtn{text-align:left;background:transparent;border:0;color:var(--ink2);font:500 14px Inter,sans-serif;padding:8px 10px;border-radius:8px;cursor:pointer}
 .docbtn.on{background:var(--card2);color:var(--ink);box-shadow:inset 3px 0 0 var(--brand-red)}
 .docmain{flex:999 1 560px;min-width:0}.docpane{display:none;flex-direction:column;gap:12px}.docpane.on{display:flex}
