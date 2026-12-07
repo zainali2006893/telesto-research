@@ -257,6 +257,29 @@ def targets(m: dict, source: str, pod: Path, packs: dict[str, list[str]]) -> lis
     return out
 
 
+def meaning(relation: str, kind: str = "") -> tuple[str, str]:
+    """(what this kind of link can tell you, how much weight it deserves), in plain words. Same answer every time."""
+    r = relation.lower()
+    if kind == "capex" or "capex" in kind:
+        what = ("A customer's capital spending is, in part, its suppliers' future revenue: rising capex usually means "
+                "more orders over the next one to three quarters.")
+    elif "is a supplier of" in r or kind == "twrev":
+        what = ("A supplier's sales tend to lead its customers' shipments by a month to a quarter: strong supplier "
+                "sales suggest customers are building more.")
+    elif "is a customer of" in r:
+        what = "A customer's sales and spending are this company's demand: if the customer grows, orders usually follow."
+    elif "peer" in r:
+        what = ("A peer's numbers show demand and pricing for the same product. Strength can mean a strong market or "
+                "share taken from this company; it cuts both ways.")
+    elif "bottleneck" in r:
+        what = "Both depend on the same scarce input, so news about it (supply, price) touches both."
+    else:
+        what = "A company you linked on your map reported something."
+    strength = ("How strong: a hint, not proof. One company's numbers include business unrelated to this link, and "
+                "timing between them varies.")
+    return what, strength
+
+
 # ---------------------------------------------------------------- writing
 
 def _write_if_changed(p: Path, text: str) -> bool:
@@ -297,6 +320,12 @@ def build(pod: Path = POD, as_of: dt.date | None = None, days: int = 120) -> dic
     sources = {t for t in nodes if not t.startswith("TW:") and t in names}
     codes = {t[3:] for t in nodes if t.startswith("TW:")} | {c for c, ts in packs.items() if ts}
     events = filing_events(pod, sources, start, as_of) + twrev_events(pod, codes, start, as_of)
+    try:   # big buyers' capex, from SEC XBRL, for companies on your map (the capex ledger saves their facts)
+        import capex_ledger
+        for d_, t_, head, facts in capex_ledger.capex_events(pod, {t for t in nodes if not t.startswith("TW:")}, start, as_of):
+            events.append(Event(d_, t_, "capex", head, facts))
+    except Exception:
+        pass
     per: dict[str, list[tuple[Event, str]]] = {t: [] for t in names}
     index = []
     for ev in events:

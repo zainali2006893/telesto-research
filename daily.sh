@@ -7,6 +7,7 @@ echo "== Collector =="
 if python3 tools/collector.py sec-ready > /dev/null; then
   python3 tools/collector.py sec --days 30 || echo "(SEC fetch had a problem; carrying on)"
   python3 tools/collector.py xbrl || echo "(SEC XBRL fetch had a problem; carrying on)"
+  python3 tools/capex_ledger.py fetch > /dev/null && echo "Capex ledger updated (big buyers' capex vs suppliers' revenue)" || echo "(capex ledger fetch had a problem; carrying on)"
 else
   echo "**********************************************************************"
   echo "  SEC steps SKIPPED: the SEC contact isn't set."
