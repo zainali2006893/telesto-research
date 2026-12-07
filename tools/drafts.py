@@ -338,6 +338,88 @@ def zain_filled(name_dir: Path, rel: str) -> bool:
     return p.exists() and gatekeeper.own_words(p) >= 5
 
 
+# ---------- side-by-side review (what is in the report now vs the agent's draft) ----------
+
+_NUM = re.compile(r"[-+]?\$?\d[\d,]*(?:\.\d+)?%?")
+_STEP = re.compile(r"^\s*(\d+)[.)]\s+")
+
+
+def _lines(text: str) -> list[str]:
+    text = re.sub(r"(?s)<!--.*?-->", "", text or "")
+    return [ln.rstrip() for ln in text.splitlines() if ln.strip()]
+
+
+def _words_diff(a: str, b: str) -> tuple[str, str]:
+    """Mark the words that changed between two versions of one line (numbers matter most)."""
+    import difflib
+    import html as _h
+    wa, wb = re.split(r"(\s+)", a), re.split(r"(\s+)", b)
+    sm = difflib.SequenceMatcher(a=wa, b=wb, autojunk=False)
+    oa, ob = [], []
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        ta, tb = _h.escape("".join(wa[i1:i2])), _h.escape("".join(wb[j1:j2]))
+        if op == "equal":
+            oa.append(ta)
+            ob.append(tb)
+        else:
+            if ta.strip():
+                oa.append(f"<mark>{ta}</mark>")
+            if tb.strip():
+                ob.append(f"<mark>{tb}</mark>")
+    return "".join(oa), "".join(ob)
+
+
+def _line_html(raw: str, body: str, cls: str) -> str:
+    s = raw.strip()
+    kind = ""
+    if s.startswith("#"):
+        kind = " h"
+        body = re.sub(r"^(#+\s*)", "", body)
+    elif re.match(r"(?i)^\**reasoning:?\**\s*$", s) or _STEP.match(s) or s.lower().startswith("weakest link"):
+        kind = " reason"
+    elif s.startswith(("- ", "* ")):
+        body = "&bull; " + re.sub(r"^\s*[-*]\s+", "", body)
+    import dashboard
+    return f"<div class='ln{kind}{(' ' + cls) if cls else ''}'>{dashboard.tags_only(body)}</div>"
+
+
+def side_by_side(old: str, new: str) -> tuple[str, str]:
+    """Two HTML columns: the report's current text and the draft. Removed lines are struck through on the left,
+    added lines are tinted on the right, and inside a changed line the changed words (often numbers) are marked.
+    Mechanical: the same two texts always give the same result."""
+    import difflib
+    import html as _h
+    a, b = _lines(old), _lines(new)
+    if not a:
+        right = "".join(_line_html(x, _h.escape(x), "") for x in b)
+        return "<div class='empty'>Nothing in the report for this section yet.</div>", right
+    sm = difflib.SequenceMatcher(a=a, b=b, autojunk=False)
+    left, right = [], []
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op == "equal":
+            left += [_line_html(x, _h.escape(x), "") for x in a[i1:i2]]
+            right += [_line_html(x, _h.escape(x), "") for x in b[j1:j2]]
+        elif op == "replace":
+            pairs = min(i2 - i1, j2 - j1)
+            for k in range(pairs):
+                la, lb = _words_diff(a[i1 + k], b[j1 + k])
+                left.append(_line_html(a[i1 + k], la, "del"))
+                right.append(_line_html(b[j1 + k], lb, "ins"))
+            left += [_line_html(x, _h.escape(x), "del") for x in a[i1 + pairs:i2]]
+            right += [_line_html(x, _h.escape(x), "ins") for x in b[j1 + pairs:j2]]
+        elif op == "delete":
+            left += [_line_html(x, _h.escape(x), "del") for x in a[i1:i2]]
+        else:
+            right += [_line_html(x, _h.escape(x), "ins") for x in b[j1:j2]]
+    return "".join(left), "".join(right)
+
+
+def changed_numbers(old: str, new: str) -> int:
+    """How many numbers in the draft are not in the current text (a quick 'how much moved' count)."""
+    before = set(_NUM.findall(old or ""))
+    return sum(1 for x in set(_NUM.findall(new or "")) if x not in before and any(c.isdigit() for c in x))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("what", help="names/TICKER, or 'route'")

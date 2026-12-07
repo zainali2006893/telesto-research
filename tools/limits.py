@@ -1,4 +1,4 @@
-"""Limits to growth, shown as KPIs (an idea Alix Pasquet credits to Steve Mandel: track what will stop a company's
+"""Limits to growth, shown as KPIs (an idea credited to Steve Mandel: track what will stop a company's
 growth, and get out when it hits it).
 
 No AI. The limits themselves come from the limits-to-growth analyst as a DRAFT (names/T/agents/limits.md); once Zain
@@ -190,9 +190,9 @@ def check(text: str) -> list[str]:
 
 CSS = """
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin:8px 0}
-.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card)}
-.kpi .t{font-weight:700}.kpi .v{font-size:22px;font-weight:700;margin:4px 0}
-.kpi .pill{float:right;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid currentColor}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:var(--card)}
+.kpi .t{font-weight:600}.kpi .v{font:400 28px/1.25 var(--serif);margin:6px 0}
+.kpi .pill{float:right}
 .kpi .s{font-size:12.5px;margin-top:4px}.kpi.sector{opacity:.85}
 """
 

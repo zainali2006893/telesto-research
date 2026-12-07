@@ -80,7 +80,7 @@ def test_app_has_five_tabs_and_no_agent_grid(pod):
     assert re.findall(r'href="#(\w+)"', tabs) == ["today", "names", "book", "calendar", "ideas", "desk", "workshop"]
     assert "<table><thead><tr><th>Name</th>" not in html      # the old 5x8 grid is gone
     assert ">Companies<" in tabs and "class='badge" not in html     # the badge board is replaced by company pages
-    assert "Drafts tray" in html and "class='drop' data-ticker='FAKECO'" in html
+    assert "Drafts" in html and "class='drop' data-ticker='FAKECO'" in html
 
 
 def test_badges_say_locked_ready_done(pod):
@@ -105,7 +105,7 @@ def test_today_alerts_have_acknowledge_and_snooze(pod, monkeypatch):
     monkeypatch.setattr(pod_app.dashboard, "gather", gather)
     html = pod_app.page(pod, main_only=True)
     today = html.split('id="today"')[1].split("<section")[0]
-    assert "alertAct('ack','FAKECO','EXIT LINE')" in today and "Snooze 7d" in today
+    assert "alertAct('ack','FAKECO','EXIT LINE')" in today and "Snooze 7 days" in today
     pod_app.alert_action(pod, "ack", "FAKECO", "EXIT LINE")
     today = pod_app.page(pod, main_only=True).split('id="today"')[1].split("<section")[0]
     assert "alertAct('ack','FAKECO','EXIT LINE')" not in today and "1 alert(s) you've acknowledged or snoozed" in today

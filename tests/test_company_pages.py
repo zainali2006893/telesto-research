@@ -103,12 +103,12 @@ def test_ask_refuses_unknowns(pod):  # noqa: F811
 def test_company_page_reads_like_a_report(pod):  # noqa: F811
     html = pod_app.page(pod, main_only=True)
     page = html.split('id="names"')[1].split("<section")[0]
-    for title in ("Where we stand", "Thesis", "What the street thinks", "Why we differ", "Facts", "Valuation",
-                  "Sentiment and positioning", "Risks and bear case", "Signposts and exit rules", "Log",
-                  "Ask for something", "Drafts tray"):
+    for title in ("Next:", "Thesis", "What the street thinks", "Why we differ", "Facts", "Valuation",
+                  "Sentiment and positioning", "Risks and bear case", "Signposts and exit rules", "Activity",
+                  "Ask for something", "Drafts", "On this page", "Debate my thesis"):
         assert title in page, title
-    assert "Only you write this" in page and "Approve" in page and "Send feedback" in page
-    assert "Logical next step" in page and "Talk it through" in page     # bear panel draft: could change the thesis
+    assert "Only you write this" in page and "Approve" in page and "Comment" in page and "Review side by side" in page
+    assert "Write your rebuttals" in page and "Talk it through" in page     # bear panel draft: could change the thesis
     import re
     chrome = [re.sub(r"<[^>]+>", "", b) for b in re.findall(r"<(?:button|option|h3|summary)[^>]*>(.*?)</(?:button|option|h3|summary)>", page, re.S)]
     chrome += re.findall(r"class='(?:by|lbl|k)'>([^<]*)<", page)

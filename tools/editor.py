@@ -10,7 +10,7 @@ What saving adds:
   - a refusal if the file changed since you opened it (say, in your own editor), so nothing is lost
   - checks after saving: rules too vague to monitor, coach words copied into your memo, a CSV that won't
     read, and which agents may start now (the Gatekeeper)
-The journal is not edited here: it is append-only, through its own form.
+The journal has its own append-only form, so this editor leaves it alone.
 
 Usage (mostly from the app):
     python3 tools/editor.py show names/CBRS/notes/first_read.md
@@ -235,6 +235,9 @@ def save(pod: Path, rel: str, text: str, base_version: str, now: dt.datetime | N
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "a", encoding="utf-8") as f:
         f.write(json.dumps({"t": time.time(), "path": rel, "sha": hashlib.sha256(p.read_bytes()).hexdigest()}) + "\n")
+    if part == "estimates.csv":   # your model: keep a dated copy so past numbers stay on record
+        import models
+        models.snapshot_ours(p.parent, now.date())
     warns = checks(pod, rel, part, p)
     msg = f"Saved {label}." + (f" Dated {now.date().isoformat()}." if dated else "")
     gl = gate_line(pod, rel)

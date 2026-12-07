@@ -30,6 +30,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dashboard  # noqa: E402
 import read_throughs  # noqa: E402
+import theme  # noqa: E402
 
 e = html.escape
 POD = Path(__file__).resolve().parent.parent
@@ -271,7 +272,7 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
         texts[(d, t)] = p.read_text(encoding="utf-8", errors="replace")
     cand = sorted(ideas_dir(pod).glob("candidates_*.md")) if ideas_dir(pod).exists() else []
     today_done = any(p.stem == as_of.isoformat() for p in pitch_files(pod))
-    out = ["<div class='small muted'>IDEAS · 1 TO 3 PITCHES A DAY, CHEAP SCREENS FIRST</div><h1>Idea log</h1>",
+    out = [theme.page_head("Ideas · 1 to 3 pitches a day", "Idea log", "Every pitch, including the ones you passed on."),
            "<p class='purpose'>Free Python screens look for sell-offs, cheap multiples (including price-to-book) and "
            "read-through clusters, plus the weekly radar's cards. The pitch writer turns the best 1 to 3 into short "
            "analyst-to-PM pitches. You decide: Look closer (sets up a company page), Pass, or Later. Not a buy or "

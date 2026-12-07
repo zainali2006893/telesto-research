@@ -87,7 +87,7 @@ def list_chats(pod: Path, agent: str = "", ticker: str = "", limit: int = 20) ->
 
 def label(chat: dict) -> str:
     who = {"A0": "A0 Sparring partner", "A7": "A7 Synthesis coach", "A10": "A10 Map coach",
-           "A14": "Investor lens (Pasquet-style)"}.get(chat["agent"], chat["agent"])
+           "A14": "Behavioural sparring partner"}.get(chat["agent"], chat["agent"])
     return who + (f" · {chat['ticker']}" if chat.get("ticker") else "") + (f" ({chat['mode']})" if chat.get("mode") else "")
 
 

@@ -87,6 +87,7 @@ import ideas  # noqa: E402
 import documents  # noqa: E402
 import drafts  # noqa: E402
 import structured_forms  # noqa: E402
+import theme  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
 e = html.escape
@@ -127,40 +128,40 @@ background:url('/assets/brand/banner.jpg') right center/auto 160% no-repeat;
 .step{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .step .n{font:600 12px/1.2 'JetBrains Mono',ui-monospace,monospace;color:var(--muted)}
 .step.you{border-color:var(--warn)}.step.ready{border-color:var(--accent)}.step.done{opacity:.8}
-button.run{font:600 12px/1 Inter,system-ui,sans-serif;padding:7px 11px;border-radius:8px;border:1px solid var(--accent);
-background:var(--accent);color:#120D22;cursor:pointer;margin:4px 4px 0 0}
-button.run:hover{filter:brightness(1.1)}
+button.run,a.run,label.run{font:500 13px/1 Inter,system-ui,sans-serif;padding:9px 14px;border-radius:7px;border:1px solid var(--accent);
+background:var(--accent);color:#fff;cursor:pointer;margin:4px 6px 0 0;text-decoration:none;display:inline-block}
+button.run:hover,a.run:hover{filter:brightness(1.25)}
 button.run[disabled]{background:transparent;color:var(--muted);border-color:var(--line);cursor:not-allowed;filter:none}
-button.ghost{background:transparent;color:var(--accent)}button.file{background:transparent;color:var(--ink2);border-color:var(--line)}
+button.ghost,a.run.ghost,label.run.ghost{background:var(--card);color:var(--ink);border-color:#D8D3E0}button.ghost:hover,a.run.ghost:hover{filter:none;border-color:var(--ink2)}button.file{background:var(--card);color:var(--ink2);border-color:var(--line)}
 button.file:before{content:"\\2197  "}button.file.edit:before{content:"\\270E  "}
 .quick{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}
 #drop{border:2px dashed var(--line);border-radius:14px;padding:40px;text-align:center;background:var(--card);margin:10px 0;transition:.15s}
 #drop.over,.drop.over{border-color:var(--accent);background:var(--card2)}
 .drop{border:1px dashed var(--line);border-radius:12px;padding:12px 14px;margin:12px 0;background:var(--card)}
 .item.quiet{opacity:.7}
-pre.log{background:#0D0919;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:420px;overflow:auto;
+pre.log{background:#F3F0F6;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:420px;overflow:auto;
 font-size:12px;white-space:pre-wrap}pre.log:empty{display:none}
 .live{position:fixed;left:14px;bottom:10px;font-size:11px;color:var(--muted)}
 .live:before{content:"";display:inline-block;width:7px;height:7px;border-radius:9px;background:var(--good);margin-right:6px}
 .live.off:before{background:var(--crit)}
-select,input.txt{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--ink)}
-#toast{position:fixed;right:16px;bottom:16px;max-width:520px;background:var(--card2);border:1px solid var(--accent);
-border-radius:12px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.4);display:none;z-index:9}
+select,input.txt{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+#toast{position:fixed;right:16px;bottom:16px;max-width:520px;background:var(--navy);color:#F4F1EA;border:0;
+border-radius:10px;padding:12px 16px;box-shadow:0 10px 30px rgba(28,21,48,.25);display:none;z-index:9}
 .qlist{margin:6px 0 0;padding-left:18px}
-textarea.txt{font:inherit;width:100%;min-height:54px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);
-background:var(--card2);color:var(--ink)}input.txt.w{width:100%}
+textarea.txt{font:inherit;width:100%;min-height:54px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);
+background:var(--card);color:var(--ink)}input.txt.w{width:100%}
 .form p{margin:6px 0}.form label{display:block;font-size:12px;color:var(--muted);margin-top:6px}
 .drill .q{font:500 18px/1.4 var(--serif);margin:6px 0}.drill input.txt{width:80px}
 .purpose{color:var(--muted);margin:-2px 0 12px;max-width:860px}h3+.purpose,h2+.purpose{margin-top:-6px}
-.nextstep{border:1px solid var(--line);border-left:4px solid #B53544;border-radius:10px;padding:10px 14px;margin:10px 0 14px;background:var(--card2)}
+.nextstep{border:1px solid var(--line);border-left:4px solid var(--brand-red);border-radius:10px;padding:10px 14px;margin:10px 0 14px;background:var(--card2)}
 .nextstep .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .roles{columns:2;column-gap:28px}.roles div{break-inside:avoid;margin:0 0 6px}@media(max-width:800px){.roles{columns:1}}
 .hero a.stat{text-decoration:none;color:inherit}
 .dataline{margin-top:14px;color:var(--ink2)}.dataline .run{margin-left:8px;padding:3px 10px;font-size:12px}
 .tickers{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.tickers a{padding:4px 11px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-weight:600;background:var(--card)}
 .new{border-left:3px solid var(--accent);padding-left:10px}
-#drawer{position:fixed;top:0;right:0;bottom:0;width:min(760px,96vw);background:var(--bg,#120D22);border-left:1px solid var(--line);
-box-shadow:-12px 0 40px rgba(0,0,0,.45);z-index:8;display:none;flex-direction:column;padding:16px 18px}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(760px,96vw);background:var(--card);border-left:1px solid var(--line);
+box-shadow:-12px 0 40px rgba(28,21,48,.14);z-index:8;display:none;flex-direction:column;padding:16px 18px}
 #drawer.on{display:flex}#drawer .head{display:flex;align-items:center;gap:8px}#drawer .head h2{margin:0;flex:1;font-size:20px}
 @media(min-width:1240px){body.drawer-open:not(.drawer-wide) #drawer{width:min(640px,45vw);box-shadow:none}
 body.drawer-open:not(.drawer-wide) main,body.drawer-open:not(.drawer-wide) footer{margin-right:min(640px,45vw)}}
@@ -176,15 +177,15 @@ border:1px solid var(--line);background:var(--card2);color:var(--ink);resize:non
 background:var(--card2);color:var(--ink)}
 #drawer .foot{margin-top:8px}#drawer .warns{font-size:12px;color:var(--warn)}#drawer .warns div{margin:2px 0}
 .thinking:after{content:'…';animation:blink 1.2s infinite}@keyframes blink{50%{opacity:.2}}
-#cmdk-btn{position:fixed;right:14px;top:14px;z-index:5;font:600 12px/1 Inter,system-ui,sans-serif;padding:6px 10px;
-border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--ink2);cursor:pointer}
-#cmdk-btn:hover{border-color:var(--accent);color:var(--ink)}
-#cmdk{position:fixed;inset:0;background:rgba(10,7,20,.72);backdrop-filter:blur(4px);z-index:20;display:none;
+#cmdk-btn{position:fixed;right:24px;top:14px;z-index:5;font:400 13px/1 Inter,system-ui,sans-serif;padding:10px 14px;min-width:200px;text-align:left;
+border-radius:8px;border:1px solid #3A3150;background:#251D3B;color:#A9A2BD;cursor:pointer}
+#cmdk-btn:hover{border-color:#5A4F75;color:#fff}
+#cmdk{position:fixed;inset:0;background:rgba(28,21,48,.35);backdrop-filter:blur(4px);z-index:20;display:none;
 align-items:flex-start;justify-content:center;padding-top:12vh}
 #cmdk.on{display:flex}
-.cmdbox{width:min(560px,92vw);background:var(--card);border:1px solid var(--accent);border-radius:14px;overflow:hidden;
-box-shadow:0 20px 60px rgba(0,0,0,.6)}
-.cmdbox input{width:100%;padding:14px 16px;font:15px Inter,system-ui,sans-serif;background:var(--card2);color:var(--ink);
+.cmdbox{width:min(560px,92vw);background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+box-shadow:0 20px 60px rgba(28,21,48,.25)}
+.cmdbox input{width:100%;padding:14px 16px;font:15px Inter,system-ui,sans-serif;background:var(--card);color:var(--ink);
 border:0;border-bottom:1px solid var(--line);outline:none}
 .cmdlist{max-height:340px;overflow:auto;padding:6px}
 .cmditem{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:13px}
@@ -258,8 +259,8 @@ function answerDrill(id){ var v=document.getElementById('drill_pct').value;
     if(b){b.textContent=j.message;} if(j.ok){ document.activeElement.blur(); setTimeout(function(){refresh(true)},2500);} }); }
 var ED=null, CHAT=null, CHAT_T=null;
 function esc(x){var d=document.createElement('div'); d.textContent=x==null?'':String(x); return d.innerHTML;}
-function drawer(h){var d=document.getElementById('drawer'); d.innerHTML=h; d.classList.add('on'); document.body.classList.add('drawer-open');}
-function closeDrawerClean(){ document.getElementById('drawer').classList.remove('on'); document.body.classList.remove('drawer-open');
+function drawer(h){var d=document.getElementById('drawer'); d.innerHTML=h; d.classList.add('on'); document.body.classList.remove('drawer-wide'); document.body.classList.add('drawer-open');}
+function closeDrawerClean(){ document.getElementById('drawer').classList.remove('on'); document.body.classList.remove('drawer-open','drawer-wide');
   ED=null; CHAT=null; clearTimeout(CHAT_T); }
 function closeDrawer(){ if(ED&&ED.dirty&&!confirm('Close without saving?')) return;
   closeDrawerClean(); refresh(true); }
@@ -871,37 +872,33 @@ def alert_row(a, pod: Path, quiet: bool = False) -> str:
 
 
 def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
-    """The Morning tab (tools/morning.py): market, your to-do list, optional Asia overnight. No clutter."""
+    """The Morning tab (tools/morning.py): your desk on the left, markets and Asia on the right. No clutter."""
     as_of = g["as_of"]
     exempt = held_exempt(pod, as_of)
     serious_all = [a for a in g["alerts"] if dashboard.ALERT_TONE.get(a.kind) in ("crit", "warn")]
     shown, quiet = alert_acks.split(pod, serious_all, as_of)
-    serious = [a for a in shown if a.ticker not in exempt]
-    hour = dt.datetime.now().hour
-    hello = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
+    serious = sorted((a for a in shown if a.ticker not in exempt), key=lambda x: dashboard.monitor.ORDER.index(x.kind))
+    now = dt.datetime.now()
+    hello = "Good morning" if now.hour < 12 else "Good afternoon" if now.hour < 18 else "Good evening"
     moves = morning.day_moves(pod)
     held = [r["ticker"].upper() for r in g["pos"][2]]
     ps = portfolio.summary(pod, as_of)
-    book = ""
-    if ps["day_pct"] is not None:
-        book = (f"<a class='stat' href='#book'><b class='{'good' if ps['day_pct'] > 0 else 'crit' if ps['day_pct'] < 0 else ''}'>"
-                f"{ps['day_pct']:+.2f}%</b><span>your book today</span></a>")
-    out = [f"<div class='hero'><h1>{hello}.</h1><div class='sub'>{as_of.strftime('%A %d %B %Y')}</div>"
-           f"<div class='stats'>{morning.index_tiles(moves)}{book}</div>{data_line(pod)}</div>"]
+    items = morning.desk_items(pod, g, held, moves, as_of, serious)
+    out = [theme.page_head(as_of.strftime("%A · %-d %B"), f"{hello}, Zain.", e(morning.headline_count(len(items))),
+                           right=data_line(pod))]
     q = queue_html(pod)
     if q:
         out.append(q)
-    alerts = "".join(alert_row(a, pod) for a in sorted(serious, key=lambda x: dashboard.monitor.ORDER.index(x.kind)))
-    out.append("<div class='morning'><div class='a'>" + morning.todo_html(pod, g, held, moves, as_of, alerts))
+    note = ""
     if exempt or quiet:
         held_alerts = [a for a in shown if a.ticker in exempt]
-        out.append("<p class='small muted'>" + (f"Alerts on names you already hold ({e(', '.join(sorted(exempt)))}) are on "
-                   f"<a href='#book'>Book</a>{f' ({len(held_alerts)})' if held_alerts else ''}. " if exempt else "")
-                   + (f"{len(quiet)} alert(s) you've acknowledged or snoozed are hidden." if quiet else "") + "</p>")
-    out.append("</div><div class='b'>" + morning.catalysts_week_html(pod, g, as_of)
-               + morning.asia_html(pod, as_of)
-               + "<p class='small muted' style='margin-top:12px'>Catalysts are on <a href='#calendar'>Calendar</a>; "
-                 "agent runs on <a href='#workshop'>Workshop</a>.</p></div></div>")
+        note = ("<p class='small muted' style='margin-top:14px'>" + (f"Alerts on names you already hold ({e(', '.join(sorted(exempt)))}) are on "
+                f"<a href='#book'>Book</a>{f' ({len(held_alerts)})' if held_alerts else ''}. " if exempt else "")
+                + (f"{len(quiet)} alert(s) you've acknowledged or snoozed are hidden." if quiet else "") + "</p>")
+    out.append("<div class='mgrid'><div>" + morning.todo_html(pod, g, held, moves, as_of, alerts=serious) + note
+               + "</div><div><div class='colhead'><h2>Markets</h2></div>" + morning.markets_html(moves, ps["day_pct"])
+               + morning.asia_html(pod, as_of) + morning.catalysts_week_html(pod, g, as_of)
+               + "<p class='small muted'>Agent runs and data are on <a href='#workshop'>Workshop</a>.</p></div></div>")
     return "".join(out)
 
 
@@ -939,28 +936,30 @@ def split_book(g: dict) -> tuple[list, list]:
 
 
 def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
-    """The Companies tab: one research report per name (tools/company_page.py)."""
+    """The Companies tab: one research report per name (tools/company_page.py), in three columns."""
     cur, pending = queue_for(pod).snapshot()
-    out = ["<h1>Companies</h1>" + purpose("One report per company: the fund's view. Agents fill sections as drafts; "
-                                         "nothing goes into a report until you approve it. Pick a company:")]
+    out = []
     if not have:
         out.append("<p class='warn'>Claude Code isn't installed or isn't on PATH, so requests can't run. Install it, run "
                    "<code>claude</code> once in Terminal to sign in with your Pro plan, then restart the app.</p>")
-    q = queue_html(pod)
-    if q:
-        out.append(q)
+    book, working = split_book(g)
+    left = ""
     if g["names"]:
         def chip(n):
             k = len(drafts.pending(pod, n["dir"]))
-            return (f"<a href='#name-{e(n['ticker'])}' style='color:{dashboard.STATUS_COLOR[n['status']]}'>{e(n['ticker'])}"
-                    + (f" <span class='small'>· {k} draft{'s' if k > 1 else ''}</span>" if k else "") + "</a>")
-        book, working = split_book(g)
+            return (f"<a href='#name-{e(n['ticker'])}' title='{e(n['status'])}'>{e(n['ticker'])}"
+                    + (f"<small>{k}</small>" if k else "") + "</a>")
         for label, group in (("In the book", book), ("Working on", working)):
             if group:
-                out.append(f"<p class='small muted' style='margin:6px 0 4px'><b>{label}</b> ({len(group)})</p>"
-                           f"<nav class='chips' aria-label='{label}'>{''.join(chip(n) for n in group)}</nav>")
+                left += (f"<div class='kick'>{label}</div>"
+                         f"<nav class='chips' aria-label='{label}'>{''.join(chip(n) for n in group)}</nav>")
+        in_book = {n["ticker"] for n in book}
         out += [company_page.render(n, g, pod, have, cur, pending, extra_bottom=company_bottom(n),
-                                    head_extra=company_files(n)) for n in book + working]
+                                    head_extra=company_files(n), left=left, in_book=n["ticker"] in in_book)
+                for n in book + working]
+    else:
+        out.append(theme.page_head("Telesto research", "Companies", "No companies yet. Add one below: it gets its "
+                                   "own report page, and agents can start with a fact base."))
     packs = sector_pack.available(pod) if (pod / "sectors").exists() else []
     opts = "".join(f"<option value='{e(p)}'>{e(p)}</option>" for p in packs if not p.startswith("_"))
     out.append("<details class='card' id='newname' style='margin-top:18px'><summary><b>Add a company</b></summary>"
@@ -976,8 +975,8 @@ def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
 def book_page(g: dict, pod: Path) -> str:
     as_of = g["as_of"]
     shown, quiet = alert_acks.split(pod, g["alerts"], as_of, prune=False)
-    out = ["<h1>Book</h1>" + purpose("Your real money: how the portfolio is doing against the market, which loss lines "
-                                    "or rules have fired, and how good your past calls were."),
+    out = [theme.page_head("Telesto research", "Book", "Your real money: are you beating the market, which loss lines "
+                           "or rules have fired, and how good your past calls were. Information only."),
            "<p><button class='run ghost' onclick='exportScorecard()' title='Percentages only: no dollar "
            "amounts, quantities or costs'>Export public scorecard</button> <span class='small muted'>A page you can post: your "
            "return against SPY, QQQ and SMH, positions as % of the book, and your calls. No dollar amounts. Read it "
@@ -1040,7 +1039,8 @@ def map_section(pod: Path, have: bool) -> str:
 
 def desk_page(g: dict, pod: Path, have: bool) -> str:
     dis = "" if have else " disabled"
-    return (documents.render(pod, have)
+    return (theme.page_head("Telesto research", "Living documents", "Your maps and worldview, in your words. The AI adds "
+                            "to them only when you ask, as a draft you choose to use.") + documents.render(pod, have)
             + "<details class='card' id='desktools' style='margin-top:10px'><summary><b>Desk tools</b> <span class='small muted'>"
               "weekly radar, sparring partner, map coach, supply-chain signals</span></summary>"
             + purpose("The whole market rather than one name: the weekly radar of new ideas and shorts, and a sparring "
@@ -1060,7 +1060,7 @@ def desk_page(g: dict, pod: Path, have: bool) -> str:
 def workshop_page(g: dict, pod: Path, have: bool) -> str:
     runs = agent_runner.list_runs(pod)
     current = next((r for r in runs if r.get("status") == "running"), None)
-    out = ["<h1>Workshop</h1>" + purpose("Behind the scenes: add files by hand, see what each agent run did and how "
+    out = [theme.page_head("Telesto research", "Workshop", "") + purpose("Behind the scenes: add files by hand, see what each agent run did and how "
                                         "many tokens it used. Each run first checks it is allowed to start, reads only the "
                                         "files it is allowed to see, and has its output checked afterwards. You rarely "
                                         "need this tab.")]
@@ -1134,13 +1134,16 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}</script>"),
+                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{theme.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
+    for k, label in TABS:
+        full = full.replace(f'<a href="#{k}">{label}</a>', f'<a href="#{k}">{theme.ICONS.get(k, "")}{label}</a>', 1)
+    full = full.replace('<div class="wm">Telesto Research</div>', '<div class="wm">Telesto</div>', 1)
     cmd_json = json.dumps(cmd_items(g)).replace("</", "<\\/")
     full = full.replace("</main>", f"<script type='application/json' id='pod-cmd-data'>{cmd_json}</script></main>")
-    full = full.replace("</body>", "<button id='cmdk-btn' onclick='openCmdk()' title='Quick jump (Cmd+K)'>⌘K Jump</button>"
+    full = full.replace("</body>", "<button id='cmdk-btn' onclick='openCmdk()' title='Quick jump (Cmd+K)'>Search<span style=\"float:right;opacity:.6\">⌘K</span></button>"
                                    "<div class='live' id='livebadge'>live</div>"
                                    "<span class='live' style='left:150px' id='syncnote' onclick='refresh(true)'>updated · sync</span>"
                                    "<div id='toast' role='status'></div>"
@@ -1269,9 +1272,9 @@ CHAT_HELP = {"A0": "Bring a view, a headline or a half-formed idea. It asks what
                     "Answer in your own words, then write what you decide in your map yourself. Say 'fact: ...' to "
                     "have it look something up (with a link), 'who loses?' or 'show progress' any time. It never "
                     "writes your map or tells you the answer.",
-             "A14": "A debate on this company's thesis, through a Pasquet-style rulebook (make money rather than be "
+             "A14": "A debate on this company's thesis, through a rulebook of investing principles (make money rather than be "
                     "right; how big is the mistake if wrong; limits to growth; who is on the other side). One question "
-                    "at a time. It is a lens, not Alix Pasquet: it never puts words in his mouth, never writes your "
+                    "at a time. It quotes the rulebook word for word only, never writes your "
                     "thesis and never talks trades. Say 'next', 'harder', 'which principle?' or 'log it' any time."}
 
 
@@ -1376,6 +1379,64 @@ def ask(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
     return {"ok": True, "message": f"Sent to the {who.lower()} ({why}; {where}). The result comes back as a draft."}
 
 
+def rough_time(pod: Path, agent: str) -> str:
+    """How long this agent usually takes, from its past runs on this Mac (median), else a plain default."""
+    secs = []
+    runs = pod / "runs"
+    for d in (sorted(runs.glob(f"*_{agent}_*"), reverse=True)[:12] if runs.exists() else []):
+        try:
+            r = json.loads((d / "run.json").read_text(encoding="utf-8"))
+            a, b = dt.datetime.fromisoformat(r["started"]), dt.datetime.fromisoformat(r["ended"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if r.get("status") == "finished" and b > a:
+            secs.append((b - a).total_seconds())
+    if not secs:
+        return "Usually a few minutes"
+    secs.sort()
+    m = max(1, round(secs[len(secs) // 2] / 60))
+    return f"About {m} minute{'s' if m != 1 else ''}, from its last {len(secs)} run{'s' if len(secs) != 1 else ''} here"
+
+
+def preview_sources(d: Path, limit: int = 6) -> list[dict]:
+    """The newest dated files the agent can draw on (its bundle is built from these), for the confirm card."""
+    out = []
+    raw = d / "raw"
+    for day in (sorted((x for x in raw.glob("20*") if x.is_dir()), reverse=True) if raw.exists() else []):
+        for f in sorted(day.iterdir()):
+            if f.is_file():
+                label = dashboard._compact_src_label(f"{day.name}/{f.name}")
+                out.append({"date": dt.date.fromisoformat(day.name).strftime("%-d %b"), "label": label})
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def ask_preview(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
+    """The confirm card before a run: which helper will do it and why, what it can read, and roughly how long.
+    Nothing is queued here; Start does that."""
+    d = name_dir_of(pod, ticker)
+    if d is None:
+        return {"ok": False, "message": "Unknown company."}
+    text = (text or "").strip()
+    agent = (agent or "").upper()
+    if agent:
+        if agent not in drafts.AGENT_NAME:
+            return {"ok": False, "message": "Pick one of the listed helpers."}
+        why = "You picked it"
+    else:
+        if not text:
+            return {"ok": False, "message": "Type what you want first."}
+        agent, why = drafts.route(text, d)
+        why = why[:1].upper() + why[1:]
+    ok, gate_why = agent_runner.gate(agent, d.name, pod)
+    blocked = "" if ok else f"It can't start on {d.name} yet: {gate_why}."
+    if ok and not agent_runner.claude_bin():
+        blocked = "Claude Code isn't installed or isn't on PATH, so it can't start."
+    return {"ok": True, "agent": agent, "who": drafts.AGENT_NAME[agent], "why": why, "time": rough_time(pod, agent),
+            "sources": preview_sources(d), "blocked": blocked}
+
+
 def draft_action(pod: Path, action: str, ticker: str, file: str, section: str = "", text: str | None = None) -> dict:
     d = name_dir_of(pod, ticker)
     if d is None:
@@ -1387,6 +1448,18 @@ def draft_action(pod: Path, action: str, ticker: str, file: str, section: str = 
             return {"ok": True, "text": p.read_text(encoding="utf-8", errors="replace"),
                     "title": f"{drafts.SECTION[sec]['title']} ({drafts.AGENT_NAME[drafts.OUTPUT_AGENT[file]]})",
                     "section_title": drafts.SECTION[sec]["title"]}
+        if action == "compare":
+            p = drafts._agent_file(d, file)
+            sec = section if section in drafts.APPROVABLE else drafts.section_for(file)
+            new = p.read_text(encoding="utf-8", errors="replace")
+            cur = drafts.approved(d, sec)
+            left, right = drafts.side_by_side(cur["text"] if cur else "", new)
+            k = drafts.changed_numbers(cur["text"] if cur else "", new)
+            summary = (("First draft for this section." if not cur else
+                        f"{k} number{'s' if k != 1 else ''} in the draft {'are' if k != 1 else 'is'} not in the report now.")
+                       + " Hover a source chip to see the full file name.")
+            return {"ok": True, "left": left, "right": right, "summary": summary,
+                    "who": drafts.AGENT_NAME[drafts.OUTPUT_AGENT[file]], "section_title": drafts.SECTION[sec]["title"]}
         if action == "approve":
             return drafts.approve(pod, d, file, section, text)
         if action == "dismiss":
@@ -1607,6 +1680,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(alert_action(self.pod, s("action"), s("ticker"), s("kind")))
             if url.path == "/api/ask":
                 return self._json(ask(self.pod, s("ticker"), s("text"), s("agent")))
+            if url.path == "/api/ask/preview":
+                return self._json(ask_preview(self.pod, s("ticker"), s("text"), s("agent")))
             if url.path == "/api/draft":
                 return self._json(draft_action(self.pod, s("action"), s("ticker"), s("file"), s("section"),
                                                args.get("text") if isinstance(args.get("text"), str) else None))

@@ -132,7 +132,7 @@ SPECS: dict[str, Spec] = {
                 [], ["notes/", "thesis.md (it finds the limits from the company's facts, not from your view)",
                      "memo.md", "estimates.csv", "all but the newest call transcripts"],
                 "agents/limits.md"),
-    "A14": Spec("Investor lens", None,
+    "A14": Spec("Behavioural sparring partner", None,
                 ["thesis.md", "notes/why_we_differ.md", "rules_sheet.md", "report/*.md", "agents/lens_debate.md"],
                 ["skills/a14-investor-lens/principles.md"],
                 ["raw/ (it debates the thesis; it does not research)", "memo.md", "estimates.csv",
