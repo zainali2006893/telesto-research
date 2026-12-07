@@ -44,7 +44,7 @@ LABEL_HELP = {"Variant": "you see something the street doesn't",
 # Plain names for the agents. The app never shows the A-codes.
 AGENT_NAME = {"A2": "Fact builder", "A3": "Street-vs-us analyst", "A4": "Management check", "A5": "Ways-to-express-it analyst",
               "A6": "Bear panel", "A8": "Post-mortem", "A9": "Signal hunter",
-              "A13": "Limits-to-growth analyst"}
+              "A13": "Limits-to-growth analyst", "A15": "Starter pack"}
 ASKABLE = ["A2", "A3", "A4", "A13", "A9", "A6", "A5", "A8"]
 
 # key, title, who writes it, Zain's file (if his), what fills it when empty, button label, agent for the button,
@@ -101,10 +101,13 @@ APPROVABLE = [s["key"] for s in SECTIONS if s["who"] == "ai"]
 # Agent output file -> the section it goes into by default (Zain can pick another when he approves).
 OUTPUT_SECTION = {"fact_base.md": "facts", "variant_note.md": "street", "credibility_card.md": "management",
                   "links.md": "signals", "bear_panel.md": "risks", "expression_note.md": "expression",
-                  "post_mortem.md": "postmortem", "limits.md": "limits"}
+                  "post_mortem.md": "postmortem", "limits.md": "limits",
+                  "starter_street.md": "street", "starter_valuation.md": "valuation", "starter_limits.md": "limits",
+                  "starter_risks.md": "risks"}
 OUTPUT_AGENT = {"fact_base.md": "A2", "variant_note.md": "A3", "credibility_card.md": "A4", "links.md": "A9",
                 "bear_panel.md": "A6", "expression_note.md": "A5", "post_mortem.md": "A8",
-                "limits.md": "A13"}
+                "limits.md": "A13", "starter_street.md": "A15", "starter_valuation.md": "A15",
+                "starter_limits.md": "A15", "starter_risks.md": "A15"}
 
 # Next steps after a draft from each agent: (button, agent, request). The first is the "logical next step".
 NEXT = {
@@ -118,6 +121,7 @@ NEXT = {
                                                         "Find early signals that would prove the bear case right.")],
     "A5": [("Ask the bear panel to attack this expression", "A6", "Attack the chosen way to express the idea.")],
     "A8": [],
+    "A15": [("Ask the bear panel to attack the bear case", "A6", ""), ("Find outside signals", "A9", "")],
     "A13": [("Find signals that track these limits early", "A9",
              "Find outside data that would show early whether the limits to growth are binding or loosening."),
             ("Ask the bear panel to attack the limits", "A6", "Attack the company from its limits to growth.")],

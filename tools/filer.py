@@ -92,7 +92,8 @@ def find_ticker(fname: str, head: str, watch: dict[str, list[str]]) -> tuple[str
         return None, f"file name matches more than one name: {', '.join(sorted(in_name))}"
     in_text = {t for t, names in watch.items()
                if any(re.search(r"(?i)\b" + re.escape(n) + r"\b", head) for n in names)
-               or re.search(r"\((?:NASDAQ|NYSE|Ticker)?:?\s*" + re.escape(t) + r"\)", head)}
+               or re.search(r"\((?:NASDAQ|NYSE|Ticker)?:?\s*" + re.escape(t) + r"\)", head)
+               or re.search(r"\b" + re.escape(t) + r"\s+(?:US|UW|UN|UQ|UR)\s+Equity\b", head)}   # Bloomberg header
     if len(in_text) == 1:
         return in_text.pop(), None
     if len(in_text) > 1:
@@ -205,6 +206,37 @@ def label(path: Path, watch: dict[str, list[str]]) -> Label:
     return lab
 
 
+DROP = {"bloomberg": "BBG", "capiq": "CIQ"}     # inbox/bloomberg/ and inbox/capiq/: the drop folders
+ESTIMATE = re.compile(r"(?i)consensus|estimate|\bBEst\b|\bEE\b|broker est|street est")
+
+
+def drop_label(path: Path, source: str, watch: dict[str, list[str]]) -> Label:
+    """A file in a drop folder is a Bloomberg or Capital IQ export whatever its name says. Consensus models are
+    labelled so the Valuation table and the estimate trend find them (BBG_EE, CIQ_EST)."""
+    lab = label(path, watch)
+    if lab.ticker is None:
+        return lab
+    lab.source, lab.problem = source, None
+    try:
+        head = read_text(path)[:SNIFF_CHARS]
+    except Exception:
+        head = ""
+    if ESTIMATE.search(path.name) or ESTIMATE.search(head):
+        lab.type = "EE" if source == "BBG" else "EST"
+    elif lab.type is None or lab.source != source:
+        lab.type = next((c for c in BBG_CODES if c in _tokens(path.name)), "EXPORT") if source == "BBG" else "EXPORT"
+    return lab
+
+
+def inbox_files(pod: Path) -> list[tuple[Path, str | None]]:
+    """(file, drop-folder source or None): loose files in inbox/ plus anything in inbox/bloomberg/ and inbox/capiq/."""
+    inbox = pod / "inbox"
+    out = [(x, None) for x in sorted(inbox.glob("*")) if x.is_file() and not x.name.startswith(".")]
+    for sub, src in DROP.items():
+        out += [(x, src) for x in sorted((inbox / sub).glob("*")) if x.is_file() and not x.name.startswith(".")]
+    return out
+
+
 def _sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
@@ -212,12 +244,11 @@ def _sha(p: Path) -> str:
 def file_inbox(pod: Path, day: dt.date | None = None, dry_run: bool = False) -> tuple[list, list]:
     day = day or dt.date.today()
     watch = load_watchlist(pod / "watchlist.csv")
-    inbox = pod / "inbox"
     filed, rejected = [], []
     if not watch:
         return [], [("(all)", "watchlist.csv is missing or empty")]
-    for p in sorted(x for x in inbox.glob("*") if x.is_file() and not x.name.startswith(".")):
-        lab = label(p, watch)
+    for p, drop in inbox_files(pod):
+        lab = drop_label(p, drop, watch) if drop else label(p, watch)
         if lab.problem:
             rejected.append((p.name, lab.problem))
             continue

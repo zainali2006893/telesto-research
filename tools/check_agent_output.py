@@ -65,9 +65,9 @@ CARD_FIELDS = ["Ticker", "Direction", "Idea", "Trigger", "Worldview belief", "Ne
 GRADES = ["clarity of the call", "strength of the variant", "evidence", "falsifiability",
           "catalyst timing", "stranger test"]
 MACRO_TAG = re.compile(r"\[macro:\s*([A-Za-z0-9_\-]+)\s+(\d{4}-\d{2}-\d{2})\s*\]")
-CITED = {"A2", "A3", "A4", "A5", "A6", "A8", "A9"}
+CITED = {"A2", "A3", "A4", "A5", "A6", "A8", "A9", "A15"}
 # Agents that form a judgement must show how they got there: a "Reasoning:" line followed by numbered steps.
-REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9", "A11", "A12", "A13"}
+REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9", "A11", "A12", "A13", "A15"}
 MIN_STEPS = 3
 
 
@@ -540,6 +540,13 @@ def check_reasoning(agent: str, text: str, partial: bool = False) -> list[str]:
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith(("link", "read-through"))]
     elif agent == "A13":
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith("limit")]
+    elif agent == "A15":
+        units = []
+        for n, title, body in starter_parts(text):
+            if n == 3:
+                units += [(f"Part 3 {t}", sec) for t, sec in sections(body) if t.lower().startswith("limit")]
+            else:
+                units.append((f"Part {n}: {title}", body.split("## Open questions")[0]))
     else:
         units = [("the output", text)]
     out = []
@@ -549,6 +556,24 @@ def check_reasoning(agent: str, text: str, partial: bool = False) -> list[str]:
             out.append(f"'{title}': no 'Reasoning:' block (show the chain of reasoning as numbered steps)")
         elif max(steps) < MIN_STEPS:
             out.append(f"'{title}': 'Reasoning:' has {max(steps)} numbered step(s); show at least {MIN_STEPS}")
+    return out
+
+
+def starter_parts(text: str) -> list[tuple[int, str, str]]:
+    parts = re.split(r"(?m)^# Part (\d)\s*:\s*([^\n]*)\n", text)
+    return [(int(parts[i]), parts[i + 1].strip(), parts[i + 2]) for i in range(1, len(parts) - 2, 3)]
+
+
+def check_starter(text: str) -> list[str]:
+    """The starter pack: four '# Part N:' headings in order; Part 3 in the limits format."""
+    got = starter_parts(text)
+    nums = [n for n, _, _ in got]
+    if nums != [1, 2, 3, 4]:
+        return [f"needs '# Part 1:' to '# Part 4:' in order (found {nums or 'none'})"]
+    out = []
+    lim = got[2][2]
+    if lim.strip():
+        out += [f"Part 3: {p}" for p in limits.check(lim)]
     return out
 
 
@@ -579,6 +604,8 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
         problems += limits.check(text)
     elif agent == "A14":
         problems += check_lens(text, pod)
+    elif agent == "A15":
+        problems += check_starter(text)
     if agent in REASONED:
         problems += check_reasoning(agent, text, partial)
     if agent in CITED:

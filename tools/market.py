@@ -106,8 +106,9 @@ def _write_csv(p: Path, rows: dict[str, str]) -> None:
         w.writerows(sorted(rows.items()))
 
 
-def fetch_bars(pod: Path, syms: list[str], keys: dict, get: Getter, now: dt.datetime) -> dict[str, int]:
-    folder = pod / "data" / "prices"
+def fetch_bars(pod: Path, syms: list[str], keys: dict, get: Getter, now: dt.datetime,
+               folder: Path | None = None) -> dict[str, int]:
+    folder = folder or pod / "data" / "prices"
     have = {s: _read_csv(folder / f"{s}.csv") for s in syms}
     starts = [max(rows) if rows else None for rows in have.values()]
     if any(s is None for s in starts):
