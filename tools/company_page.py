@@ -26,6 +26,7 @@ import drafts  # noqa: E402
 import earnings  # noqa: E402
 import limits  # noqa: E402
 import models  # noqa: E402
+import moves  # noqa: E402
 import read_throughs  # noqa: E402
 import review  # noqa: E402
 import structured_forms as sf  # noqa: E402
@@ -341,6 +342,7 @@ function openCardModal(t){
     "<div><label>Quarter</label><input id='ec_q' placeholder='2027Q1'></div>"+
     "<div><label>Print date</label><input id='ec_pd' placeholder='YYYY-MM-DD'></div>"+
     "<div><label>Implied move</label><input id='ec_im' placeholder='±8%'></div>"+
+    "<div><label>Move I expect</label><input id='ec_my' placeholder='±12%'></div>"+
     "<div><label>Kill trigger</label><input id='ec_kt' placeholder='gross margin < 35%'></div></div>"+
     "<label class='small muted'>If it beats (your plan)</label><input class='txt w' id='ec_b' placeholder='What confirms thesis'>"+
     "<label class='small muted' style='display:block;margin-top:6px'>If it misses (your plan)</label><input class='txt w' id='ec_m' placeholder='What breaks thesis'>"+
@@ -363,7 +365,7 @@ function saveCard(t){
   var lines=[].map.call(document.querySelectorAll('#ec_rows tr'),function(tr){
     var o={}; tr.querySelectorAll('input,select').forEach(function(i){o[i.dataset.k]=i.value;}); return o;
   });
-  api('/api/earnings-card/save',{ticker:t,quarter:g('ec_q'),meta:{print_date:g('ec_pd'),implied_move:g('ec_im'),
+  api('/api/earnings-card/save',{ticker:t,quarter:g('ec_q'),meta:{print_date:g('ec_pd'),implied_move:g('ec_im'),my_move:g('ec_my'),
     kill_trigger:g('ec_kt'),if_beats:g('ec_b'),if_misses:g('ec_m')},lines:lines}).then(function(j){
     toast(j.message); if(j.ok){ closeDrawerClean(); refresh(true); }
   });
@@ -1076,6 +1078,12 @@ def head_html(n: dict, g: dict, pod: Path, name_dir: Path, waiting: list, busy: 
     meta = [f"<span><b>Label</b>{bits['label']}</span>"]
     if bits["pl"]:
         meta.append(f"<span><b>From entry</b>{bits['pl']}</span>")
+    vs = moves.vs_semis(pod, t, as_of)
+    if vs and t != moves.BENCH:
+        short = " · ".join(f"<span class='{'good' if r['gap'] >= 0 else 'crit'}'>{r['gap']:+.1f} pts</span> {e(r['label'])}"
+                           for r in vs if r["label"] in ("today", "1 month"))
+        meta.append(f"<span title='{e(moves.vs_line(vs))}. Points better or worse than the semis ETF (SMH) over the same "
+                    f"days: shows whether the stock moved on its own or with the sector.'><b>Against semis</b>{short}</span>")
     lw = last_worked(name_dir)
     if lw:
         meta.append(f"<span><b>Last worked</b>{e(lw)}</span>")

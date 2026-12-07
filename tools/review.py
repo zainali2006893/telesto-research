@@ -31,6 +31,9 @@ import drills  # noqa: E402
 import gatekeeper  # noqa: E402
 import monitor  # noqa: E402
 import pod_steps  # noqa: E402
+import moves  # noqa: E402
+import risk_flags  # noqa: E402
+import rules_sheet as rs  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
 PRINT_FILES = re.compile(r"(?i)SEC_(10Q|10K|8K|20F|6K)|TRANSCRIPT|RELEASE")
@@ -200,6 +203,8 @@ def weekly(pod: Path = POD, as_of: dt.date | None = None) -> str:
     out = [f"# Weekly review: week to {as_of.strftime('%A %d %B %Y')}", "",
            "Built by tools/review.py from the pod's files. Facts only: every decision is yours.", ""]
 
+    out += sunday_sections(pod, as_of)
+
     kinds: dict[str, int] = {}
     for p in _dated(pod / "alerts", start, as_of):
         for k in re.findall(r"(?m)^\|\s*([A-Z][A-Z ]+?)\s*\|\s*[A-Z0-9.\-]+\s*\|", p.read_text(encoding="utf-8")):
@@ -280,6 +285,61 @@ def weekly(pod: Path = POD, as_of: dt.date | None = None) -> str:
                     up.append((d, f"- {d.strftime('%a %d %b')}: {row.get('ticker', '')} {row.get('event', '')}"))
     out += ["", "## Next two weeks"] + ([x for _, x in sorted(up)] or ["- nothing on the calendar"])
     return "\n".join(out) + "\n"
+
+
+def sunday_sections(pod: Path, as_of: dt.date) -> list[str]:
+    """The Sunday part: what drove each position (the stock itself or semis), signposts due in 2 weeks, names held
+    30+ days with no progress, risk flags, and the most complete research (a candidate for a Substack piece)."""
+    out = ["## What drove each position this week",
+           "The week's return split into the part semis (SMH) explain, given how closely the stock usually follows "
+           "them (beta, last 60 trading days), and the part that is the stock's own.", ""]
+    book = risk_flags._book(pod, as_of)
+    for t, side in sorted(book.items()):
+        px = sorted(book_risk.load_prices(pod, t, as_of).items())
+        smh = sorted(book_risk.load_prices(pod, moves.BENCH, as_of).items())
+        r, m = moves._ret(px, 5), moves._ret(smh, 5)
+        b = moves.semis_beta(pod, t, as_of)
+        if r is None or m is None:
+            out.append(f"- {t} ({side}): not enough prices this week.")
+            continue
+        sector = (b if b is not None else 1.0) * m
+        out.append(f"- {t} ({side}): {r:+.1f}% this week. Semis explain about {sector:+.1f}%"
+                   f"{'' if b is not None else ' (beta assumed 1.0)'}; the stock's own part is {r - sector:+.1f} points.")
+    if not book:
+        out.append("- no open positions found")
+    due = []
+    for sp in sorted((pod / "names").glob("*/rules_sheet.md")):
+        sh = rs.parse(sp)
+        if (sh.get("status") or "").lower() not in ("watch", "long", "short"):
+            continue
+        for r in sh.rules:
+            if r.deadline and as_of <= r.deadline <= as_of + dt.timedelta(days=14):
+                due.append((r.deadline, f"- {r.deadline:%a %d %b}: {sh.ticker} {r.type}: {r.describe()}"))
+    out += ["", "## Signposts and rules due in the next two weeks"] + ([x for _, x in sorted(due)] or ["- none"])
+    stuck = []
+    for t in sorted(book):
+        sp = pod / "names" / t / "rules_sheet.md"
+        sh = rs.parse(sp) if sp.exists() else None
+        ed, entry = (sh.entry_date(), sh.number("entry price")) if sh else (None, None)
+        px = sorted(book_risk.load_prices(pod, t, as_of).items())
+        if ed and entry and px and (as_of - ed).days >= 30:
+            g_ = (px[-1][1] / entry - 1) * 100 * (-1 if book[t] == "short" else 1)
+            if abs(g_) < 5:
+                stuck.append(f"- {t}: held {(as_of - ed).days} days, {g_:+.1f}% from entry.")
+    out += ["", "## Held 30+ days with little progress"] + (stuck or ["- none"])
+    flags = risk_flags.all_flags(pod, as_of)
+    out += ["", "## Risk flags"] + ([f"- {f['kind']}: {f['title']}" for f in flags] or ["- none"])
+    best = None
+    for d in sorted(p for p in (pod / "names").glob("*") if p.is_dir()):
+        rep = d / "report"
+        secs = [p for p in rep.glob("*.md")] if rep.exists() else []
+        fresh = [p for p in secs if dt.date.fromtimestamp(p.stat().st_mtime) >= as_of - dt.timedelta(days=7)]
+        if secs and fresh and (best is None or len(secs) > best[1]):
+            best = (d.name, len(secs))
+    out += ["", "## Closest to a Substack piece",
+            (f"- {best[0]}: {best[1]} report section(s) approved, at least one this week. The X thread kit and the "
+             "exhibits tool lay it out; the words are yours." if best else "- nothing approved into a report this week")]
+    return out + [""]
 
 
 def save_weekly(pod: Path = POD, as_of: dt.date | None = None) -> Path:

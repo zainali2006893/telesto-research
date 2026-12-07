@@ -2,6 +2,15 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Desk upgrades, part 1: why things moved, pairs, theme groups and risk flags (2026-12-07)
+- **Morning explains a move instead of counting files.** Each big move in a held or watched name now gets a short reading: how much semis (SMH) moved, how much of that this stock usually follows (its beta over 60 trading days), and the part left over that is the stock's own. It also says whether a filing that came in could matter (an 8-K or quarterly report) or was routine (13G, Form 4), and whether a linked company on your supply-chain map moved. "Why this reading?" opens the numbered steps, ending with the weakest link.
+- **Against semis on every company page.** The header shows how far the stock is ahead of or behind SMH today and over a month, for example "-5.2 pts today". Hover for 3 months too.
+- **Pairs count as one position.** Fill in "Pair other leg" on a rules sheet (ANT and GOOG, say) and Book shows the pair's combined result, its market exposure and one bar toward one exit line. The Monitor checks the pair's review and exit lines on the combined result, so a rally that lifts both legs no longer trips a false stop on the short leg. Kill rules on each sheet still fire as before.
+- **Theme groups on Book.** Put each name in a group (AI labs, Neoclouds, Chips, Optical: your choice, typed in "Edit groups"). Each group shows its average return against SMH over a week and a month, and its biggest mover. "Side by side" opens a table of the numbers two or more of its companies report under the same name in metrics.csv, with the change since the last value.
+- **Risk flags** on Book (and up to three on Morning), each with its reasoning: a long that mostly moves with semis while the Street's estimates have stopped rising (crowding), a short with rising short interest, failed deliveries or a print within 14 days (squeeze set-up), a name that has gone nowhere for 45 days after its main catalyst (dead money), and a price moving against the Street's estimates (from your dated consensus exports).
+- **Prints ahead: options vs your view.** The earnings card form has a new box, "Move I expect". Book shows the move options imply, your number, the gap, and the average move on past prints. Nothing is suggested.
+- **Sunday review** now starts with what drove each position (semis or the stock itself), signposts due in the next two weeks, names held 30+ days with little progress, the risk flags, and the company whose research is closest to a Substack piece.
+
 ## The sparring partner talks like a person, and smaller fixes (2026-12-07)
 - **Behavioural sparring partner is a conversation now.** It keeps the investing principles in mind as background but no longer recites them: no "P1:" headings, no quoted lines, no long introduction. It opens with what caught its eye in your thesis and asks one question, then reacts to what you say. It still never writes your thesis and never talks trades.
 - **Chat replies are formatted.** Bold, lists and paragraphs show properly instead of raw ** marks.

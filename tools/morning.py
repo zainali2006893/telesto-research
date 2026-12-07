@@ -21,7 +21,9 @@ import drafts  # noqa: E402
 import ideas  # noqa: E402
 import limits  # noqa: E402
 import market  # noqa: E402
+import moves as move_reading  # noqa: E402
 import read_throughs  # noqa: E402
+import risk_flags  # noqa: E402
 
 e = html.escape
 BIG_MOVE = 3.0          # % move in a day that makes the to-do list
@@ -181,6 +183,15 @@ def _item(kind: str, cls: str, title: str, say: str, primary: str, quiet: list[s
     return {"kind": kind, "cls": cls, "title": title, "say": say, "primary": primary, "quiet": quiet, "extra": extra}
 
 
+def why_steps_html(steps: list[str]) -> str:
+    """The numbered chain behind a reading, folded under 'Why this reading?'. The last step is the weakest link."""
+    if not steps:
+        return ""
+    body = "".join(f"<li>{e(x)}</li>" for x in steps[:-1])
+    return (f"<details class='files why'><summary>Why this reading?</summary><ol>{body}</ol>"
+            f"<p class='small muted'>{e(steps[-1])}</p></details>")
+
+
 def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date, alerts=None) -> list[dict]:
     """Everything that deserves a look this morning, most urgent first. Each has ONE obvious next step."""
     items = []
@@ -197,18 +208,27 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
     for group, kind in ((big_moves(pod, held, moves), "Move in a held name"),
                         (big_moves(pod, watch, moves), "Move on your watchlist")):
         for t, pct in group:
-            known = why_known(pod, t, as_of)
-            say = (" ".join(k if k.endswith(".") else k + "." for k in known[:2])) if known else \
-                "Nothing new in the pod for this name in the last 3 days, so the reason is still unknown."
-            labels = file_labels(new_files(pod, t, as_of))
-            extra = (f"<details class='files'><summary>Show the {len(labels)} file{'s' if len(labels) != 1 else ''}"
-                     f"</summary><ul>{''.join(f'<li>{e(x)}</li>' for x in labels[:12])}"
-                     f"{'<li>…</li>' if len(labels) > 12 else ''}</ul></details>") if labels else ""
+            files = new_files(pod, t, as_of)
+            reading = move_reading.explain(pod, t, as_of, files, moves, files_sentence(files))
+            say = reading["say"]
+            labels = file_labels(files)
+            extra = why_steps_html(reading["steps"]) + ((
+                f"<details class='files'><summary>Show the {len(labels)} file{'s' if len(labels) != 1 else ''}"
+                f"</summary><ul>{''.join(f'<li>{e(x)}</li>' for x in labels[:12])}"
+                f"{'<li>…</li>' if len(labels) > 12 else ''}</ul></details>") if labels else "")
             req = (f"Why did {t} move {pct:+.1f}% on {as_of:%d %b %Y}? Find the news or filing behind it and explain it "
                    "in plain English, with sources, and say whether it touches the thesis.")
             items.append(_item(kind, "move", f"{t} {pct:+.1f}% today", say,
                                f"<button class='run' onclick=\"askAgent('{e(t)}','A9',{e(json.dumps(req))})\">Find out why</button>",
                                [f"<a class='run ghost' href='#name-{e(t)}'>Open company page</a>"], extra))
+    try:
+        flags = risk_flags.all_flags(pod, as_of)
+    except Exception:
+        flags = []
+    for f in flags[:3]:
+        items.append(_item(f["kind"], "alert", f["title"], f["steps"][0],
+                           f"<a class='run' href='#name-{e(f['ticker'])}'>Open {e(f['ticker'])}</a>", [],
+                           why_steps_html(f["steps"])))
     for r in [r for r in ideas.load_log(pod) if r.get("status") == "new"][:3]:
         t = r.get("ticker", "")
         side = (r.get("side") or "").lower()
