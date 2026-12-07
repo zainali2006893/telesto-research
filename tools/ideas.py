@@ -2,20 +2,20 @@
 No AI in this file. Never a buy or sell list: these are things to look at.
 
 Step 1, screens (free, mechanical, same answer every time) -> desk/ideas/candidates_YYYY-MM-DD.md
-    sell-off        a 20-day fall of 20% or more, or 5-day of 10% or more (data/prices/*.csv, and ret_1m in your
+    Every name you hold, follow (a company folder), have as a pair leg or chose "Look closer" on is LEFT OUT
+    (idea_screens.excluded). The idea finder only brings you names you don't have.
+    style screens   growth, value, quality, short and special-situation screens on SEC numbers for the sector
+                    packs' universe lists, plus names on your maps you don't follow (tools/idea_screens.py)
+    sell-off        a 20-day fall of 20% or more, or 5-day of 10% or more (price files, and ret_1m in your
                     latest screen export in data/screen/)
+    split from semis  a stock that moved 15+ points away from SMH over about a month
     cheap multiple  price-to-book under 1, or EV/sales a standard deviation or more under its own 5-year average
                     (latest screen export; P/B columns: pb, p_b, price_to_book, p/b)
+    Taiwan sales    a Taiwan company in a sector pack's tw_revenue list whose sales growth sped up 10+ points
     read-through    two or more read-throughs reached a name in the last 7 days (supply-chain map)
     radar card      the cards in the latest weekly radar (normal ideas)
-    split from semis  a stock that moved 15+ points away from SMH over about a month (with "no new file in the pod"
-                    when it is one of your names and nothing arrived in raw/ in that time)
-    squeeze set-up  one of your names with high short interest (5+ days to cover) that rose 10%+ in a week
-    Taiwan sales    a Taiwan company in a sector pack's tw_revenue list whose sales growth sped up 10+ points
-                    against its own 6-month average (monthly sales, free from TWSE)
-The screens read your own price files (data/prices/) and a wider universe of stocks you are NOT following
-(each sector pack's "universe" list, daily closes from Alpaca, read-only, into data/universe/prices/, refreshed
-once a day by the app). Names already on your board are ranked lower, so new names come first.
+    A stock that passes two different screens ranks higher. The candidates file has a table against the
+    universe median and numbered reasoning for each screen that fired.
 Step 2, pitches: the pitch writer reads the candidates and writes desk/ideas/YYYY-MM-DD.md (1 to 3 pitches).
 Step 3, the log: desk/ideas/log.csv, one row per pitch, with the price on the pitch date (from data/prices) and
     Zain's choice: Look closer (a company page is set up), Pass, Later. Passes are tracked: how they did since.
@@ -45,7 +45,7 @@ e = html.escape
 POD = Path(__file__).resolve().parent.parent
 SKIP = {"SPY", "QQQ", "SMH", "IWM", "DIA"}
 MAX_CANDIDATES = 15
-LOG_FIELDS = ["date", "ticker", "side", "price_then", "status", "decided", "file", "idea"]
+LOG_FIELDS = ["date", "ticker", "side", "price_then", "status", "decided", "file", "idea", "screen"]
 STATUSES = {"new": "New", "look": "Looking closer", "pass": "Passed", "later": "Later"}
 PB_COLS = ("pb", "p_b", "price_to_book", "p/b", "price/book")
 
@@ -138,20 +138,6 @@ def _price_files(pod: Path) -> list[tuple[Path, str]]:
     return out
 
 
-def _quiet(pod: Path, t: str, since: dt.date) -> bool | None:
-    """True when one of your names got no new raw file since `since`; None when it isn't one of yours."""
-    raw = pod / "names" / t / "raw"
-    if not (pod / "names" / t).exists():
-        return None
-    for d in raw.glob("20*") if raw.exists() else []:
-        try:
-            if dt.date.fromisoformat(d.name[:10]) >= since:
-                return False
-        except ValueError:
-            continue
-    return True
-
-
 def _tw_screen(pod: Path, as_of: dt.date) -> list[tuple[str, str, float]]:
     """(label, why, score) for Taiwan companies whose year-on-year sales growth sped up 10+ points."""
     import sector_pack
@@ -183,19 +169,23 @@ def _tw_screen(pod: Path, as_of: dt.date) -> list[tuple[str, str, float]]:
     return out
 
 
-def screen(pod: Path, as_of: dt.date) -> list[dict]:
-    """Every candidate with the screen that found it and the number behind it."""
+def screen_full(pod: Path, as_of: dt.date) -> tuple[list[dict], dict, dict, set[str]]:
+    """(ranked candidates, universe medians, numbers per ticker, tickers left out). Names you hold or follow are
+    left out of every screen, so the pitch writer never sees them."""
+    import idea_screens
     out: dict[str, dict] = {}
-    ours = {p.name for p in (pod / "names").glob("*") if p.is_dir()} if (pod / "names").exists() else set()
+    skip = idea_screens.excluded(pod, as_of)
 
-    def add(t, screen_, why, score):
+    def add(t, screen_, why, score, steps=None):
         t = t.upper()
-        if not t or t in SKIP:
+        if not t or t in SKIP or t in skip:
             return
-        c = out.setdefault(t, {"ticker": t, "screens": [], "why": [], "score": 0.0, "ours": t in ours})
+        c = out.setdefault(t, {"ticker": t, "screens": [], "why": [], "steps": [], "score": 0.0, "side": "either"})
         if screen_ not in c["screens"]:
             c["screens"].append(screen_)
         c["why"].append(why)
+        if steps:
+            c["steps"].append((screen_, steps))
         c["score"] += score
     bench = {}
     for folder in (pod / "data" / "prices", universe_dir(pod)):
@@ -204,12 +194,6 @@ def screen(pod: Path, as_of: dt.date) -> list[dict]:
             break
     smh = sorted(bench.items())
     s20 = _ret(smh, 28)
-    short = {}
-    try:
-        import trackers
-        short = {k: v for k, v in trackers.load_all(pod, as_of).items() if k.startswith("short:")}
-    except Exception:
-        pass
     for p, tag in _price_files(pod):
         px = _prices(p, as_of)
         r5, r20 = _ret(px, 7), _ret(px, 28)
@@ -218,15 +202,13 @@ def screen(pod: Path, as_of: dt.date) -> list[dict]:
         elif r5 is not None and r5 <= -10:
             add(p.stem, "sell-off", f"down {r5:.1f}% in about 5 trading days [calc: {tag}/{p.name}]", -r5 / 5)
         if r20 is not None and s20 is not None and p.stem.upper() not in SKIP and abs(r20 - s20) >= 15:
-            quiet = _quiet(pod, p.stem.upper(), as_of - dt.timedelta(days=28))
             add(p.stem, "split from semis", f"{r20:+.1f}% in about a month against {s20:+.1f}% for SMH, a gap of "
-                f"{r20 - s20:+.1f} points [calc: {tag}/{p.name}]"
-                + ("; no new file in the pod in that time" if quiet else ""), abs(r20 - s20) / 15)
-        si = short.get(f"short:{p.stem.lower()}:days_to_cover") or []
-        if si and si[-1][1] >= 5 and r5 is not None and r5 >= 10 and (as_of - si[-1][0]).days <= 30:
-            add(p.stem, "squeeze set-up", f"{si[-1][1]:.1f} days to cover short interest "
-                f"[tracker: short:{p.stem.lower()}:days_to_cover {si[-1][0].isoformat()}] and up {r5:.1f}% in a week "
-                f"[calc: {tag}/{p.name}]", r5 / 10)
+                f"{r20 - s20:+.1f} points [calc: {tag}/{p.name}]", abs(r20 - s20) / 15,
+                [f"The stock moved {r20:+.1f}% in about a month while SMH moved {s20:+.1f}% [calc: {tag}/{p.name}].",
+                 "A stock that breaks away from its sector is reacting to something of its own: news, a print, or "
+                 "a forced seller.",
+                 "Whether that is an opportunity depends on the cause, which the screens can't see.",
+                 "Weakest link: some stocks barely track semis at all, so a gap can be normal for them."])
     for lab, why, sc in _tw_screen(pod, as_of):
         add(lab, "Taiwan sales", why, sc)
     ex = latest_export(pod)
@@ -267,27 +249,57 @@ def screen(pod: Path, as_of: dt.date) -> list[dict]:
             if m:
                 add(m.group(1), "radar card", f"weekly radar {d}: {idea.group(1)[:140] if idea else t} "
                     f"[src: desk/radar/{p.name}]", 1.0)
-    ranked = sorted(out.values(), key=lambda c: (-(c["score"] - (1.5 if c["ours"] else 0)), c["ticker"]))
-    return ranked[:MAX_CANDIDATES]
+    cands, pr, all_m = idea_screens.run(pod, as_of)
+    for c in cands:
+        for h in c["hits"]:
+            add(c["ticker"], idea_screens.LABEL[h["style"]], h["why"], h["score"], h["steps"])
+        if c["ticker"] in out:
+            out[c["ticker"]]["side"] = c["side"]
+    for c in out.values():   # intersections first: two different screens agreeing beat one screen shouting
+        if len([x for x in c["screens"] if x != idea_screens.LABEL["thematic"]]) >= 2:
+            c["score"] += 1.5
+    ranked = sorted(out.values(), key=lambda c: (-c["score"], c["ticker"]))
+    return ranked[:MAX_CANDIDATES], pr, all_m, skip
 
 
-def candidates_md(cands: list[dict], as_of: dt.date) -> str:
+def screen(pod: Path, as_of: dt.date) -> list[dict]:
+    """Every candidate with the screens that found it and the numbers behind them."""
+    return screen_full(pod, as_of)[0]
+
+
+def candidates_md(cands: list[dict], as_of: dt.date, pr: dict | None = None, all_m: dict | None = None,
+                  skip: set[str] | None = None) -> str:
+    import idea_screens
     lines = [f"# Idea candidates {as_of.isoformat()} (mechanical screens, no AI)", "",
-             "Ranked by how strongly the screens fired. Things to look at, not a buy or sell list.", ""]
+             "How these were found: quantitative screens by style (growth, value, quality, short, special situation) "
+             "on SEC numbers, price screens (sell-offs, splits from semis), Taiwan monthly sales, the weekly radar, and "
+             "names on your own maps that you don't follow yet. Ranked by how strongly they fired; a stock passing two "
+             "different screens ranks higher. Things to look at, not a buy or sell list.", ""]
+    if skip:
+        lines += [f"Left out because you already hold or follow them (never pitch these): {', '.join(sorted(skip))}.", ""]
+    if cands and all_m is not None:
+        lines += ["## Against the universe", ""] + idea_screens.table_md(cands[:10], pr or {}, all_m) + [""]
+    lines.append("## Shortlist, in the order to look at them")
     for i, c in enumerate(cands, 1):
-        lines.append(f"{i}. **{c['ticker']}**{' (already on your board)' if c['ours'] else ''}: "
-                     f"{', '.join(c['screens'])}")
-        lines += [f"   - {w}" for w in c["why"]]
+        lines += ["", f"### {i}. {c['ticker']}: {', '.join(c['screens'])}"
+                  + (f" (looks like a {c['side']} idea)" if c.get("side") in ("long", "short") else "")]
+        lines += [f"- {w}" for w in c["why"]]
+        for name, steps in c.get("steps", []):
+            lines.append(f"Reasoning ({name}):")
+            lines += [f"{n}. {x}" for n, x in enumerate(steps, 1)]
+        nr = (all_m or {}).get(c["ticker"], {}).get("next_report")
+        if nr:
+            lines.append(f"- Likely next report: around {nr} (last quarterly filing + 91 days) [calc]")
     if not cands:
-        lines.append("No candidates today: no sell-offs, cheap multiples or read-through clusters in the data.")
+        lines.append("\nNo candidates today: nothing outside your book passed a screen.")
     return "\n".join(lines) + "\n"
 
 
 def save_candidates(pod: Path, as_of: dt.date) -> tuple[Path, int]:
-    c = screen(pod, as_of)
+    c, pr, all_m, skip = screen_full(pod, as_of)
     p = ideas_dir(pod) / f"candidates_{as_of.isoformat()}.md"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(candidates_md(c, as_of), encoding="utf-8")
+    p.write_text(candidates_md(c, as_of, pr, all_m, skip), encoding="utf-8")
     return p, len(c)
 
 
@@ -299,6 +311,28 @@ def pitch_files(pod: Path) -> list[Path]:
         if d.exists() else []
 
 
+SCREEN_NAMES = ["growth", "value", "quality", "short", "special situation", "on your map", "sell-off",
+                "split from semis", "cheap multiple", "taiwan sales", "read-through", "radar card"]
+
+
+def screen_names(text: str) -> str:
+    """The screens a pitch names in its Screen: line, as a ';' list (for the hit-rate table)."""
+    low = (text or "").lower()
+    return ";".join(n for n in SCREEN_NAMES if n in low)
+
+
+def hit_rates(pod: Path, rows: list[dict], as_of: dt.date) -> list[tuple[str, int, float | None, int]]:
+    """(screen, pitches, average move since in the pitch's direction, how many are up) per screen."""
+    out = []
+    for n in SCREEN_NAMES:
+        mine = [r for r in rows if n in (r.get("screen") or "").split(";")]
+        if not mine:
+            continue
+        moves = [m for m in (since_move(pod, r, as_of) for r in mine) if m is not None]
+        out.append((n, len(mine), sum(moves) / len(moves) if moves else None, sum(m > 0 for m in moves)))
+    return out
+
+
 def parse_pitches(text: str) -> list[dict]:
     out = []
     for title, sec in re.findall(r"(?ms)^## (Pitch[^\n]*)\n(.*?)(?=^## |\Z)", text):
@@ -307,7 +341,8 @@ def parse_pitches(text: str) -> list[dict]:
             continue
         f = lambda k: (re.search(rf"(?im)^\s*\**{re.escape(k)}\**\s*:\s*(.+)$", sec) or [None, ""])[1].strip()  # noqa: E731
         out.append({"ticker": m.group(1).upper(), "side": f("Side").split()[0].title() if f("Side") else "",
-                    "idea": f("The idea in one line"), "text": f"## {title}\n{sec}".strip()})
+                    "idea": f("The idea in one line"), "screen": screen_names(f("Screen")),
+                    "text": f"## {title}\n{sec}".strip()})
     return out
 
 
@@ -334,6 +369,8 @@ def save_log(pod: Path, rows: list[dict]) -> None:
 def close_on(pod: Path, t: str, day: dt.date) -> float | None:
     p = pod / "data" / "prices" / f"{t}.csv"
     if not p.exists():
+        p = universe_dir(pod) / f"{t}.csv"
+    if not p.exists():
         return None
     px = _prices(p, day)
     return px[-1][1] if px else None
@@ -355,7 +392,7 @@ def sync_log(pod: Path) -> list[dict]:
             keep.write_text(x["text"] + "\n", encoding="utf-8")
             rows.append({"date": p.stem, "ticker": x["ticker"], "side": x["side"],
                          "price_then": f"{px:g}" if px else "", "status": "new", "decided": "",
-                         "file": f"desk/ideas/{p.name}", "idea": x["idea"][:200]})
+                         "file": f"desk/ideas/{p.name}", "idea": x["idea"][:200], "screen": x["screen"]})
             added = True
     if added:
         rows.sort(key=lambda r: (r["date"], r["ticker"]), reverse=True)
@@ -435,9 +472,10 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
     cand = sorted(ideas_dir(pod).glob("candidates_*.md")) if ideas_dir(pod).exists() else []
     today_done = any(p.stem == as_of.isoformat() for p in pitch_files(pod))
     out = [theme.page_head("Ideas · 1 to 3 pitches a day", "Idea log", "Every pitch, including the ones you passed on."),
-           "<p class='purpose'>Free Python screens look for sell-offs, cheap multiples (including price-to-book), "
-           "stocks splitting away from semis, squeeze set-ups, Taiwan sales speeding up and read-through clusters, "
-           "plus the weekly radar's cards. The pitch writer turns the best 1 to 3 into short "
+           "<p class='purpose'>Free Python screens run growth, value, quality, short and special-situation tests on "
+           "SEC numbers, and look for sell-offs, cheap multiples, stocks splitting away from semis, Taiwan sales "
+           "speeding up, names on your maps you don't follow yet, and the weekly radar's cards. Names you already hold "
+           "or follow are always left out. The pitch writer turns the best 1 to 3 into short "
            "analyst-to-PM pitches. You decide: Look closer (sets up a company page), Pass, or Later. Not a buy or "
            "sell list.</p>",
            f"<div class='card'><button class='run' onclick='findIdeas()'{'' if have else ' disabled'}>"
@@ -468,6 +506,15 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
                    f"<p>{e(r['idea'])}</p>"
                    f"<details><summary>Read pitch</summary><div class='md'>{dashboard.md(texts.get(key, 'Pitch file missing.'))}"
                    f"</div></details><div>{btns}</div></div>")
+    hr = hit_rates(pod, rows, as_of)
+    if hr:
+        trs = "".join(f"<tr><td>{e(n)}</td><td class='n'>{k}</td><td class='n {'' if a is None else 'good' if a >= 0 else 'crit'}'>"
+                      f"{'-' if a is None else f'{a:+.1f}%'}</td><td class='n'>{up}</td></tr>" for n, k, a, up in hr)
+        out.append("<details><summary>How each screen has done</summary><p class='purpose'>Every pitch since it was "
+                   "made, in the pitch's direction, grouped by the screens it came from. It tells you which screens "
+                   "are worth your time; a handful of pitches proves little.</p><table><thead><tr><th>Screen</th>"
+                   f"<th class='n'>Pitches</th><th class='n'>Average since</th><th class='n'>Up</th></tr></thead>"
+                   f"<tbody>{trs}</tbody></table></details>")
     passed = [r for r in rows if r["status"] == "pass"]
     if passed:
         trs = []

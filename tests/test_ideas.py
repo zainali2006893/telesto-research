@@ -20,6 +20,9 @@ What the market may be missing: FAKE customer leaving.
 What would prove us wrong: FAKE revenue above 100 by 2027-03-31.
 Next catalyst: FAKE results 2027-02-01.
 Who loses / who wins: FAKE rival wins.
+Against peers: FAKE 30x sales against a median of 6x [calc]
+Key risks: FAKE new contract.
+Next research steps: FAKE read the 10-Q.
 Reasoning:
 1. FAKE step one.
 2. FAKE step two.

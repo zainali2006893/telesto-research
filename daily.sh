@@ -17,6 +17,7 @@ fi
 python3 tools/collector.py macro || echo "(some macro series were skipped; their last saved copies are kept. A free FRED key fixes most: README 1b)"
 echo "== Alpaca (read-only: prices, positions, implied moves) =="; python3 tools/market.py refresh || echo "(Alpaca not linked or had a problem: ./pod setup alpaca)"
 echo "== Idea universe (daily closes for stocks you do not follow yet) =="; python3 tools/ideas.py fetch || echo "(universe prices skipped)"
+echo "== Idea universe SEC numbers (weekly per company) =="; python3 tools/idea_screens.py fetch || echo "(SEC numbers for the idea universe skipped)"
 echo "== Filer ==";     python3 tools/filer.py || echo "(some files left in inbox/; see reasons above)"
 echo "== Short-side data (FINRA, SEC fails, implied borrow) =="; python3 tools/collector.py short || echo "(short data had a problem; carrying on)"
 python3 tools/short_panel.py all --save > /dev/null && echo "Short panels saved in names/*/packet/"

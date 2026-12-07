@@ -83,6 +83,7 @@ import sector_pack  # noqa: E402
 import company_page  # noqa: E402
 import morning  # noqa: E402
 import calendar_page  # noqa: E402
+import idea_screens  # noqa: E402
 import ideas  # noqa: E402
 import documents  # noqa: E402
 import drafts  # noqa: E402
@@ -427,7 +428,8 @@ class Refresher:
                 market.refresh(self.pod)
                 try:
                     ideas.refresh_universe(self.pod)   # once a day: the stocks the idea finder screens
-                except Exception:
+                    idea_screens.fetch(self.pod)       # their SEC numbers, each refreshed once a week
+                except (Exception, SystemExit):        # no SEC contact set up yet, or a network hiccup
                     pass
             except Exception as ex:  # never let a network hiccup take the app down
                 market._save_status(self.pod, {"when": dt.datetime.now().astimezone().isoformat(timespec="seconds"),

@@ -350,11 +350,12 @@ def check_radar(text: str) -> list[str]:
 
 
 PITCH_FIELDS = ["Side", "Screen", "The idea in one line", "Why it looks mispriced", "What the market may be missing",
-                "What would prove us wrong", "Next catalyst"]
+                "What would prove us wrong", "Next catalyst", "Against peers", "Key risks", "Next research steps"]
 
 
-def check_pitches(text: str) -> list[str]:
-    """A11: 1 to 3 pitches, each with every field, or a reasoned 'No pitch today'."""
+def check_pitches(text: str, pod: Path | None = None) -> list[str]:
+    """A11: 1 to 3 pitches, each with every field, or a reasoned 'No pitch today'. Never a name Zain already holds
+    or follows (Zain, 2026-12-07)."""
     secs = sections(text)
     pitches = [(t, s) for t, s in secs if t.lower().startswith("pitch")]
     none = [s for t, s in secs if t.lower().startswith("no pitch")]
@@ -369,6 +370,15 @@ def check_pitches(text: str) -> list[str]:
         for f in PITCH_FIELDS:
             if not field_value(s, f):
                 out.append(f"'{t}': missing '{f}:'")
+        m = re.match(r"(?i)pitch \d+\s*:\s*([A-Z0-9.\-]+)", t)
+        if m and pod is not None:
+            try:
+                import idea_screens
+                if m.group(1).upper() in idea_screens.excluded(pod):
+                    out.append(f"'{t}': {m.group(1).upper()} is already in your book or on your board; pitch only "
+                               "names Zain doesn't hold or follow")
+            except Exception:
+                pass
         side = (field_value(s, "Side") or "").strip().lower()
         if side and side.split()[0] not in ("long", "short"):
             out.append(f"'{t}': Side must be Long or Short")
@@ -597,7 +607,7 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
     elif agent == "A10":
         problems += check_map_coach(text, pod)
     elif agent == "A11":
-        problems += check_pitches(text)
+        problems += check_pitches(text, pod)
     elif agent == "A12":
         problems += check_doc_draft(text)
     elif agent == "A13":
