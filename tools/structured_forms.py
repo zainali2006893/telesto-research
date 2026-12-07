@@ -471,6 +471,7 @@ def save_earnings_card(pod: Path, name_dir: Path, quarter: str, meta: dict, line
         f"| Quarter | {_cell(q)} |",
         f"| Print date | {_cell(pd_str)} |",
         f"| Implied move | {_cell(meta.get('implied_move', ''))} |",
+        f"| My expected move | {_cell(meta.get('my_move', ''))} |",
         f"| Kill trigger | {_cell(meta.get('kill_trigger', ''))} |",
         f"| If it beats | {_cell(meta.get('if_beats', ''))} |",
         f"| If it misses | {_cell(meta.get('if_misses', ''))} |",

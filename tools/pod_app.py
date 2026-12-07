@@ -88,6 +88,9 @@ import documents  # noqa: E402
 import drafts  # noqa: E402
 import structured_forms  # noqa: E402
 import theme  # noqa: E402
+import baskets  # noqa: E402
+import pairs  # noqa: E402
+import risk_flags  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
 e = html.escape
@@ -976,6 +979,14 @@ def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     return "".join(out)
 
 
+def _safe(fn) -> str:
+    """A desk add-on must never break the page it sits on."""
+    try:
+        return fn() or ""
+    except Exception as ex:   # pragma: no cover - shown, not hidden
+        return f"<p class='small muted'>(This part couldn't be drawn: {e(ex.__class__.__name__)})</p>"
+
+
 def book_page(g: dict, pod: Path) -> str:
     as_of = g["as_of"]
     shown, quiet = alert_acks.split(pod, g["alerts"], as_of, prune=False)
@@ -986,6 +997,10 @@ def book_page(g: dict, pod: Path) -> str:
            "return against SPY, QQQ and SMH, positions as % of the book, and your calls. No dollar amounts. Read it "
            "before you post it.</span></p>",
            portfolio.render(pod, as_of, g["pos"][1], g["pos"][2], app=True),
+           _safe(lambda: pairs.render(pod, as_of)),
+           _safe(lambda: risk_flags.flags_html(risk_flags.all_flags(pod, as_of))),
+           _safe(lambda: risk_flags.options_gap_html(risk_flags.options_gap(pod, as_of))),
+           _safe(lambda: baskets.render(pod, as_of)),
            "<h2>Alerts</h2>" + purpose(f"An alert fires when a price line or one of your rules is hit (checked "
                                        f"{g['checked']} open idea(s) on {as_of.isoformat()}). Information only: every decision "
                                        "is yours. Acknowledge hides one you've dealt with until it stops and fires again; "
@@ -1139,7 +1154,7 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
                             extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{theme.JS}</script>"),
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     for k, label in TABS:
@@ -1699,6 +1714,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(drafts.set_label(self.pod, d, s("label")))
                 except drafts.Refused as ex:
                     return self._json({"ok": False, "message": str(ex)})
+            if url.path == "/api/basket":
+                return self._json(baskets.set_basket(self.pod, s("ticker"), s("basket")))
             if url.path == "/api/idea":
                 return self._json(idea_decide(self.pod, s("date"), s("ticker"), s("status")))
             if url.path == "/api/ideas/screen":
