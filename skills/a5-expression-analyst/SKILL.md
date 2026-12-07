@@ -28,6 +28,7 @@ Zain's most important rule for agents: **show your full chain of reasoning, step
   One sentence per step. Numbers in a step carry their tags like everywhere else.
 - **Say what you don't know**, and what would change your mind.
 - Where it goes for you: each candidate expression gets a `Reasoning:` block (what the thesis needs, what this expression pays off on, what it costs and what can go wrong), and the "fits best" line gets one too. The checker fails the note without one.
+- **No stock AI phrasing.** Zain dislikes it. Never write "it's not X, it's Y", "X isn't the question, Y is", "not just X but Y", "here's the thing", "let's dive in", "delve", "make no mistake", "at the end of the day", "game-changer", "in today's ... world", "it's worth noting that", "the real story" or "tapestry". Say the point straight: "Margins are capped by yield", not "Demand isn't the question; yield is". The pod's check flags these (word-for-word quotes are fine).
 
 ## When the app runs you ("headless" in the arguments)
 

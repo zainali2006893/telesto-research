@@ -41,14 +41,17 @@ def test_company_page_restores_variant_earnings_metrics_bears_rdcf_and_hides_cod
     for want in (
         "Your numbers vs the Street",
         "Earnings playbook",
-        "Reported metrics",
-        "Interactive Reverse DCF",
-        "Bear panel &amp; your rebuttals",
+        "Reported numbers",
+        "Reverse DCF inputs",
+        "IMPLIED BY TODAY’S PRICE",
+        "YOUR ESTIMATE",
+        "Consensus model and your model",
+        "The bear panel and your rebuttals",
         "rebuttal</button>",
         "Edit my estimates",
         "Edit rules &amp; status",
-        "class='secnav'",
-        "Log call",
+        "class='outline'",
+        "Close my call",
     ):
         assert want in names_html, want
     chrome = [re.sub(r"<[^>]+>", "", b) for b in re.findall(r"<(?:button|option|h3|summary)[^>]*>(.*?)</(?:button|option|h3|summary)>", names_html, re.S)]
@@ -143,8 +146,8 @@ def test_morning_watchlist_moves_and_command_palette(pod):  # noqa: F811
     }}))
     g = pod_app.dashboard.gather(pod, AS_OF)
     todo = morning.todo_html(pod, g, ["FAKECO"], morning.day_moves(pod), AS_OF)
-    assert "Big moves in your book" in todo
-    assert "Big moves on your radar &amp; watchlist" in todo and "FAKEMART" in todo
+    assert "Move in a held name" in todo
+    assert "Move on your watchlist" in todo and "FAKEMART" in todo
     full = pod_app.page(pod)
     assert "id='pod-cmd-data'" in full and "id='cmdk'" in full and "closeDrawerClean" in full
 

@@ -23,6 +23,7 @@ How you work:
 - Tag every number: `[src: file]`, `[calc]`, `[skip]`, `[macro: SERIES YYYY-MM-DD]`, `[tracker: SERIES YYYY-MM-DD]` or `[mark: COMPANY YYYY-MM-DD]`. Only Zain's own numbers carry `[mine]`.
 - The sector pack in the bundle is background for questions, never a cited source.
 - Plain English and full reasoning (Zain's most important rule): short plain sentences, explain a technical term the first time. Every judgement gets `Reasoning:` with at least 3 numbered steps, ending with the weakest link.
+- No stock AI phrasing (Zain, 2026-12-07). Never write "it's not X, it's Y", "X isn't the question, Y is", "not just X but Y", "here's the thing", "let's dive in", "delve", "make no mistake", "at the end of the day", "game-changer", "in today's ... world", "it's worth noting that", "the real story" or "tapestry". Say the point straight: "Margins are capped by yield", not "Demand isn't the question; yield is". check_agent_output flags these (quotes from filings and calls are skipped).
 - If your prompt carries `Zain asks: ...`, that is his request from the app: focus your output on it, still in your normal output file and format (it comes back to him as a draft). If it asks you to revise your last draft with his feedback, change what he questioned and keep the rest.
 - Before saying done: `python3 tools/check_agent_output.py <AGENT> <output file>` must print PASS.
 - Never read `.env` or `data/positions/`.

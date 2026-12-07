@@ -112,7 +112,7 @@ def render(pod: Path, have: bool) -> str:
                       f"<button class='run ghost' onclick=\"docFeedback('{rel}')\">Send feedback</button>"
                       f"<button class='run ghost' onclick=\"docAside('{e(d['file'])}')\">Not useful</button></div></div>")
         panes.append(f"<div class='docpane' data-doc='{k}'><div class='co-head'><div><div class='lbl'>Document</div>"
-                     f"<h1>{e(title)}</h1></div><span class='by'>{'Written by Zain · last edit ' + when if when else 'Empty'} "
+                     f"<h2 style='font-size:34px;margin:6px 0 0'>{e(title)}</h2></div><span class='by'>{'Written by Zain · last edit ' + when if when else 'Empty'} "
                      f"<button class='run ghost' onclick=\"editFile('{rel}')\">Edit</button></span></div>"
                      f"<div class='row askrow'><input class='txt' id='docask_{k}' aria-label='Ask about this document' "
                      f"placeholder='Ask AI to add something (it comes back as a draft), e.g. map the layers of the AI "
@@ -125,9 +125,9 @@ def render(pod: Path, have: bool) -> str:
 CSS = """
 .docs{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;margin-bottom:24px}
 .doclist{flex:1 1 200px;display:flex;flex-direction:column;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
-.doclist .lbl{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.doclist .lbl{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .docbtn{text-align:left;background:transparent;border:0;color:var(--ink2);font:500 14px Inter,sans-serif;padding:8px 10px;border-radius:8px;cursor:pointer}
-.docbtn.on{background:var(--ink);color:#1E1438}
+.docbtn.on{background:var(--card2);color:var(--ink);box-shadow:inset 3px 0 0 var(--brand-red)}
 .docmain{flex:999 1 560px;min-width:0}.docpane{display:none;flex-direction:column;gap:12px}.docpane.on{display:flex}
 .askrow input{flex:1;min-width:240px}.docbody h1{font-size:22px}.docbody h2{font-size:18px}
 """

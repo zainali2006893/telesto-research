@@ -227,17 +227,20 @@ def vs_svg(pts: list[tuple[dt.date, float, float]], bench_name: str, w: int = 10
 
 
 VS_CSS = """
+.lbar{position:relative;display:inline-block;width:110px;height:8px;border-radius:6px;background:linear-gradient(90deg,#F8E6E8 0 14%,#F8EEDC 14% 43%,#E3F1E9 43%)}
+.lbar .lb10,.lbar .lb20{position:absolute;top:-3px;bottom:-3px;width:1px;background:#B9B1C8}.lbar .lb10{left:43%}.lbar .lb20{left:14%}
+.lbar i{position:absolute;top:-3px;width:4px;height:14px;border-radius:2px;margin-left:-2px}
 .vsbox{position:relative}.vsbox .ctl{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:8px}
 .vsbox .ctl button{font:600 12px/1 Inter,system-ui,sans-serif;padding:7px 11px;border-radius:8px;border:1px solid var(--line);
-background:transparent;color:var(--ink2);cursor:pointer;margin-left:4px}.vsbox .ctl button.on{background:var(--ink);color:#1E1438;border-color:var(--ink)}
-.vsbox h2.head{font:500 30px/1.2 var(--serif);margin:4px 0 10px}
+background:transparent;color:var(--ink2);cursor:pointer;margin-left:4px}.vsbox .ctl button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.vsbox h2.head{font:400 34px/1.2 var(--serif);margin:4px 0 12px;letter-spacing:-.01em}
 svg.vs{width:100%;height:auto;display:block}svg.vs .g{stroke:var(--line);stroke-width:1}svg.vs .zero{stroke:var(--muted);stroke-dasharray:4 4}
 svg.vs .ax{fill:var(--muted);font-size:12px}svg.vs .book{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:round}
-svg.vs .bench{fill:none;stroke:var(--muted);stroke-width:1.6}svg.vs .ahead{fill:rgba(79,209,165,.28)}svg.vs .behind{fill:rgba(255,107,114,.28)}
+svg.vs .bench{fill:none;stroke:var(--muted);stroke-width:1.6}svg.vs .ahead{fill:rgba(47,125,87,.16)}svg.vs .behind{fill:rgba(184,58,72,.16)}
 svg.vs .cur{stroke:var(--ink2);stroke-width:1}
 .vsbox .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--muted);margin-top:6px}
 .vsbox .legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
-.vstip{position:absolute;pointer-events:none;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;
+.vstip{position:absolute;pointer-events:none;background:var(--card);box-shadow:0 6px 18px rgba(28,21,48,.12);border:1px solid var(--line);border-radius:8px;padding:6px 9px;
 font-size:12px;display:none;white-space:nowrap;z-index:2}
 .vspane{display:none}.vspane.on{display:block}
 """
@@ -290,13 +293,13 @@ def vs_chart_html(pod: Path, book: list[tuple[dt.date, float]]) -> str:
                  for b in BENCHMARKS if any(h[0] == b for h in have))
     rb = "".join(f"<button data-k='rng' data-v='{k}' onclick=\"vsPick('rng','{k}')\">{e(lbl)}</button>"
                  for k, lbl, _ in RANGES if any(h[1] == k for h in have))
-    return (f"<div class='card vsbox' data-bench='{b0}' data-rng='{r0}'><div class='lbl small muted'>AM I BEATING THE MARKET?"
+    return (f"<div class='card vsbox' data-bench='{b0}' data-rng='{r0}'><div class='kick'>Am I beating the market?"
             f"</div><div class='ctl'><div><span class='small muted'>Compare with</span>{bb}</div><div>{rb}</div></div>"
             + "".join(panes)
             + "<div class='legend'><span><i style='background:var(--ink);height:4px'></i>Your book (bold line)</span>"
             "<span><i style='background:var(--muted)'></i>The benchmark you picked</span>"
-            "<span><i style='background:rgba(79,209,165,.6);height:10px'></i>Green: you're ahead</span>"
-            "<span><i style='background:rgba(255,107,114,.6);height:10px'></i>Red: you're behind</span>"
+            "<span><i style='background:rgba(47,125,87,.4);height:10px'></i>Green: you're ahead</span>"
+            "<span><i style='background:rgba(184,58,72,.4);height:10px'></i>Red: you're behind</span>"
             "<span>Hover the chart for the date and both numbers. Money you add or take out doesn't count.</span></div>"
             "<div class='vstip'></div></div>")
 
@@ -400,6 +403,27 @@ def _risk_to_line_bps(r: dict, ln: dict, which: str = "exit") -> float | None:
     return max(0.0, abs(pct) * 100.0 * dist)
 
 
+def loser_bar(r: dict, ln: dict) -> str:
+    """A small bar: how far the position has fallen from entry, against the -10% review and -20% exit lines.
+    Uses the rules-sheet lines when there are some, else Alpaca's P/L %. Information only."""
+    pct = None
+    last, rev, ex = r.get("last"), ln.get("review_price"), ln.get("exit_price")
+    if isinstance(last, (int, float)) and rev and ex:
+        short = (r.get("side") or "").lower() == "short"
+        entry_ = rev / (1 + (1 if short else -1) * float(ln.get("review_pct") or 10) / 100)
+        pct = ((entry_ - last) if short else (last - entry_)) / entry_ * 100
+    elif isinstance(r.get("pl_pct"), (int, float)):
+        pct = r["pl_pct"]
+    if pct is None:
+        return "-"
+    x = max(0.0, min(100.0, (pct + 25) / 35 * 100))     # -25% .. +10% across the bar
+    tone = "var(--crit)" if pct <= -20 else "var(--warn)" if pct <= -10 else "var(--good)"
+    words = ("past the exit line" if pct <= -20 else "past the review line" if pct <= -10
+             else f"{pct + 10:.1f} pts above the review line")
+    return (f"<span class='lbar' title='{pct:+.1f}% from entry: {words}'><span class='lb10'></span><span class='lb20'></span>"
+            f"<i style='left:{x:.0f}%;background:{tone}'></i></span>")
+
+
 def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool = False) -> str:
     """app=True (the local app only) adds the pre-system toggle and the scorecard button; the static page has none."""
     s = summary(pod, as_of)
@@ -413,7 +437,12 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
     acct = s["account"]
     hist = history(pod)
     pstats = book_risk.perf_stats(hist)
-    out = [f"<p class='small muted'>Read-only copy of your {e(acct.get('account', ''))} Alpaca account, "
+    lead = []
+    if app and s["growth"]:
+        vs0 = vs_chart_html(pod, s["growth"])
+        if vs0:
+            lead.append(vs0)
+    out = lead + [f"<p class='small muted' style='margin-top:18px'>Read-only copy of your {e(acct.get('account', ''))} Alpaca account, "
            f"{e(acct.get('date', '') or str(s['positions_day'] or ''))}. Information only: every decision is yours.</p>",
            "<div class='tiles'>",
            tile("Account value", money(s["equity"])),
@@ -435,9 +464,8 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
     if s["growth"]:
         start, end = s["growth"][0][0], s["growth"][-1][0]
         series = {"Your book": s["growth"], **{b: bench(pod, b, start, end) for b in BENCHMARKS}}
-        vs = vs_chart_html(pod, s["growth"]) if app else ""
-        if vs:
-            out.append(vs)
+        if lead:
+            pass
         else:
             out.append("<h2>How the book is doing</h2><div class='card'>" + growth_chart(series) +
                        "<p class='small muted'>Return since the account opened, against SPY, QQQ and SMH (semis) over the "
@@ -453,7 +481,7 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
         out.append("<h2>Positions</h2><div class='scroll'><table><thead><tr><th>Ticker</th><th>Side</th><th>Qty</th>"
                    "<th>Avg cost</th><th>Last</th><th>Value</th><th>% of book</th><th>P/L</th><th>P/L %</th>"
                    "<th title='Profit or loss as a share of the whole book, in basis points (100 bps = 1%)'>Contrib</th>"
-                   "<th title='Book loss if it fell to your review line / exit line from here, in bps of the book'>Loss to review / exit</th><th>Review at</th><th>Exit at</th><th>Sheet</th>"
+                   "<th title='Book loss if it fell to your review line / exit line from here, in bps of the book'>Loss to review / exit</th><th>Review at</th><th>Exit at</th><th title='Where the price sits between your entry and the -10% review and -20% exit lines'>Loser lines</th><th>Sheet</th>"
                    + ("<th>Pre-system?</th>" if app else "") + "</tr></thead><tbody>")
         old_book = pos.legacy(pod)
         tot_risk_bps = tot_review_bps = 0.0
@@ -478,6 +506,7 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
                        f"<td class='mono {tone(contrib)}'>{(f'{contrib:+.0f} bps') if contrib is not None else '-'}</td>"
                        f"<td class='mono muted'>{(f'{vbps:.0f} / {rbps:.0f} bps') if rbps is not None and vbps is not None else '-'}</td>"
                        f"<td class='mono warn'>{f2(ln.get('review_price'))}</td><td class='mono crit'>{f2(ln.get('exit_price'))}</td>"
+                       f"<td>{loser_bar(r, ln)}</td>"
                        f"<td>{e(status.get(r['ticker']) or 'none')}</td>{toggle}</tr>")
         long_pl = sum(r["pl"] for r in s["rows"] if r.get("pl") is not None and (r.get("side") or "").lower() != "short")
         short_pl = sum(r["pl"] for r in s["rows"] if r.get("pl") is not None and (r.get("side") or "").lower() == "short")

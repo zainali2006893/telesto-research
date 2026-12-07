@@ -130,7 +130,7 @@ def test_a13_bundle_reads_only_the_newest_calls(pod):  # noqa: F811
 
 def test_lens_is_a_company_chat_with_the_rulebook(pod):  # noqa: F811
     assert "A14" in agent_runner.INTERACTIVE and agent_chat.MODES["A14"] == [""]
-    assert "Pasquet" in agent_chat.label({"agent": "A14", "ticker": "FAKECO"})
+    assert "Behavioural sparring partner" in agent_chat.label({"agent": "A14", "ticker": "FAKECO"})
     import shutil
     dst = pod / "skills" / "a14-investor-lens"
     dst.mkdir(parents=True)
@@ -144,22 +144,27 @@ def test_lens_is_a_company_chat_with_the_rulebook(pod):  # noqa: F811
     assert "Read(./names/*/raw/**)" in rules and "Edit(./names/*/thesis.md)" in rules
 
 
-def test_lens_log_never_invents_pasquet_quotes(pod):  # noqa: F811
+def test_lens_log_never_names_the_investor_or_invents_quotes(pod):  # noqa: F811
     ok_log = ("## Questions asked\n- P2: how big is the mistake?\n## Principles used\n- P2 downside\n"
               "## Open for you\n- the date the factory must be full\n"
-              "Per the rulebook, Pasquet put it as \"Great investors are going to be good maybe 54% of the time.\"\n")
+              "Per the rulebook: \"Great investors are going to be good maybe 54% of the time.\"\n")
     p = pod / "names" / "FAKECO" / "agents" / "lens_debate.md"
     p.write_text(ok_log)
     assert cao.check("A14", p, pod=POD) == []
-    p.write_text(ok_log + "Alix Pasquet says \"always buy the dip in chip stocks before earnings\"\n")
+    p.write_text(ok_log + "The rulebook says \"always buy the dip in chip stocks before earnings\"\n")
     probs = cao.check("A14", p, pod=POD)
-    assert any("isn't in the principles file" in x for x in probs)
+    assert any("isn't word for word in the rulebook" in x for x in probs)
+    p.write_text(ok_log + "As Alix Pasquet would say, size it up.\n")
+    assert any("names the investor" in x for x in cao.check("A14", p, pod=POD))
     p.write_text("## Questions asked\n- one\n")
     assert any("Principles used" in x for x in cao.check("A14", p, pod=POD))
 
 
 def test_principles_quotes_are_marked_and_skill_never_claims_to_be_him():
     skill = (POD / "skills" / "a14-investor-lens" / "SKILL.md").read_text()
-    assert "You are NOT Alix Pasquet" in skill and "never invents his words" in skill
-    page_btn = company_page.ask_html("FAKECO", True, "")
+    assert "You are NOT the investor behind the rulebook" in skill and "never invents his words" in skill
+    for f in ("SKILL.md", "principles.md"):
+        text = (POD / "skills" / "a14-investor-lens" / f).read_text()
+        assert "Pasquet" not in text and "Alix" not in text
+    page_btn = company_page.rail_html(POD, "FAKECO", POD / "examples" / "FAKECO", [], True)
     assert "openChat('A14','FAKECO')" in page_btn and "Debate my thesis" in page_btn

@@ -39,7 +39,7 @@ Use these to ask "how often does this actually happen?", never as a cited fact i
 
 Source PDF: https://josephnoko.com/wp-content/uploads/2024/04/The-Base-Rate-Book-Michael-Mauboussin.pdf
 How to use: if the reverse DCF says the price needs 30% a year for 5 years, the base rate says only
-about 3 in 100 companies have done that. That is not a reason to short; it is the bar the thesis must clear.
+about 3 in 100 companies have done that. That alone is no reason to short. It sets the bar the thesis must clear.
 
 ## 4. Which valuation tool fits
 

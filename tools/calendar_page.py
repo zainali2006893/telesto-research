@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sector_pack  # noqa: E402
 import supply_map  # noqa: E402
+import theme  # noqa: E402
 
 e = html.escape
 DAYS_AHEAD = 92
@@ -83,6 +84,11 @@ def events(pod: Path, g: dict, as_of: dt.date, days: int = DAYS_AHEAD) -> list[d
     return out
 
 
+def _tk(x: dict) -> str:
+    t = x.get("ticker") or ""
+    return f"<a href='#name-{e(t)}'><b>{e(t)}</b></a> " if t else ""
+
+
 def _tag(kind: str) -> str:
     return f"<span class='ctag {kind}'>{KINDS[kind]}</span>"
 
@@ -97,17 +103,18 @@ def render(pod: Path, g: dict, as_of: dt.date) -> str:
     for d in week:
         items = [x for x in evs if x["date"] == d]
         body = "".join(f"<div class='cev {x['kind']}' title='{e(x['why'] or x['source'])}'>"
-                       f"{('<b>' + e(x['ticker']) + '</b> ') if x['ticker'] else ''}{e(x['event'])}</div>" for x in items) \
+                       f"{_tk(x)}{e(x['event'])}</div>" for x in items) \
             or "<div class='small muted'>Nothing</div>"
         boxes.append(f"<div class='cday{' today' if d == as_of else ''}'><b>{d:%a} {d.day} {d:%b}</b>{body}</div>")
     rest = [x for x in evs if x["date"] > week[-1] + dt.timedelta(days=2)]
-    rows = "".join(f"<tr class='{x['kind']}'><td>{x['date'].day} {x['date']:%b}</td><td>{('<b>' + e(x['ticker']) + '</b> ') if x['ticker'] else ''}"
+    rows = "".join(f"<tr class='{x['kind']}'><td>{x['date'].day} {x['date']:%b}</td><td>{_tk(x)}"
                    f"{e(x['event'])}</td><td>{_tag(x['kind'])}</td><td class='small muted'>{e(x['why'])}</td></tr>"
                    for x in rest)
     legend = "".join(_tag(k) for k in ORDER[:4])
-    return (f"<div class='row' style='align-items:flex-end;flex-wrap:wrap'><div><div class='small muted'>CALENDAR · NEXT "
-            f"QUARTER</div><h1>{'This week' if monday <= as_of else 'Next week'}</h1></div><div>{legend}</div></div>"
-            f"<div class='cweek'>{''.join(boxes)}</div><h2>Rest of the quarter</h2>"
+    return (theme.page_head("Calendar · the next quarter", 'This week' if monday <= as_of else 'Next week',
+                            "Earnings, macro and company events for the names you hold and watch. Click a name to open "
+                            "its page.", right=legend)
+            + f"<div class='cweek'>{''.join(boxes)}</div><h2>Rest of the quarter</h2>"
             + (f"<div class='scroll'><table class='cal'><thead><tr><th>Date</th><th>Event</th><th>Type</th>"
                f"<th>Why it matters</th></tr></thead><tbody>{rows}</tbody></table></div>" if rows else
                "<p class='muted'>Nothing dated yet after this week.</p>")
@@ -118,12 +125,12 @@ def render(pod: Path, g: dict, as_of: dt.date) -> str:
 CSS = """
 .cweek{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:8px 0 18px}
 @media(max-width:900px){.cweek{grid-template-columns:1fr}}
-.cday{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-height:110px}
-.cday.today{border-color:var(--accent)}
-.cev{font-size:12px;border-radius:6px;padding:5px 7px;background:#24344A}
-.cev.held,tr.held td:first-child{box-shadow:inset 3px 0 0 #D2444F}.cev.held{background:#4A1F2A}
-.cev.rt{background:#1E3A3A}.cev.macro{background:#2E2A4A}
-.ctag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;margin-left:4px;background:#24344A;color:var(--ink2)}
-.ctag.held{background:#B53544;color:#fff}.ctag.rt{background:#1E3A3A}.ctag.macro{background:#2E2A4A}
-table.cal tr.held td{background:rgba(181,53,68,.12)}
+.cday{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px;min-height:110px}
+.cday.today{border-color:var(--accent);box-shadow:inset 0 3px 0 var(--brand-red)}
+.cev{font-size:12.5px;border-radius:6px;padding:6px 8px;background:#EEF1F7;color:var(--ink)}
+.cev.held,tr.held td:first-child{box-shadow:inset 3px 0 0 var(--brand-red)}.cev.held{background:#F8E9EB}
+.cev.rt{background:#E6F2EC}.cev.macro{background:#EFEAF6}
+.ctag{display:inline-block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;padding:3px 8px;border-radius:5px;margin-left:4px;background:#EEF1F7;color:var(--ink2)}
+.ctag.held{background:var(--brand-red);color:#fff}.ctag.rt{background:#E6F2EC}.ctag.macro{background:#EFEAF6}
+table.cal tr.held td{background:#FCF4F5}
 """

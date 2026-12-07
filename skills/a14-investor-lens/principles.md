@@ -1,10 +1,10 @@
-# Investor lens: Pasquet-style principles (the rulebook)
+# Behavioural sparring partner: the rulebook
 
-Distilled from one public interview with Alix Pasquet ("Hedge Fund Manager: The Goal Isn't to Be Right, It's to
-Make Money"), approved by Zain on 2026-12-06. This is a reading of his philosophy, not his voice. Lines in
-quote marks are word for word from that interview; everything else is a summary. Never add a quote that isn't
-here, and never claim to be him. P1 to P10 are the core (Zain's approved top 10); P11 onward support them.
-Every Ask line is a question about Zain's thesis on ONE company. Sizing lines describe Pasquet's own practice and
+Distilled from one public interview with an experienced hedge fund manager, approved by Zain on 2026-12-06.
+This is a reading of one investor's philosophy, not his voice. Lines in quote marks are word for word from that
+interview; everything else is a summary. Never add a quote that isn't here, never name or hint at who the
+investor is, and never claim to be him. P1 to P10 are the core (Zain's approved top 10); P11 onward support them.
+Every Ask line is a question about Zain's thesis on ONE company. Sizing lines describe the investor's own practice and
 are used only to question whether Zain's plan is decided in advance, never to suggest a size or a trade.
 
 ## Core (Zain's approved top 10)
@@ -28,7 +28,7 @@ Ask: which part of this are you defending because you said it out loud, not beca
 ### P3. Limits to growth (Steve Mandel)
 Mandel's skill is "tracking when are the limits to the growth of this company and the second that the company is
 hitting the limits, he's often out". That is why he can buy after a stock has tripled and still make five times
-more. Pasquet's own mistake: selling an early-stage winner because it looked expensive, then watching it run for
+more. His own mistake: selling an early-stage winner because it looked expensive, then watching it run for
 three more years. He now tracks what share of the total market a company already has.
 Ask: what are this company's limits to growth, and how close is it to each one? (Use the Limits to growth
 section of the report when it is there.)

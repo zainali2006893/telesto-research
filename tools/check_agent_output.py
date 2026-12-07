@@ -22,8 +22,8 @@ Every agent document must pass this before you rely on it. It checks:
                written for you, and no 10-word run of it inside your map, worldview or bottleneck map
   A13          limits to growth: 1-6 '## Limit N:' blocks, each with Metric, Bites at (a level or 'set by you'),
                Applies to, Why it matters, a tagged Now number, and its own Reasoning steps
-  A14          investor-lens log: Questions asked / Principles used / Open for you; no quote put in Alix
-               Pasquet's mouth unless it is word for word in the principles file
+  A14          behavioural sparring partner log: Questions asked / Principles used / Open for you; never
+               names the investor behind the rulebook; quotes only word for word from the principles file
 
 Usage:
     python tools/check_agent_output.py A2 names/CBRS/agents/fact_base.md
@@ -73,6 +73,47 @@ MIN_STEPS = 3
 
 def strip_comments(text: str) -> str:
     return re.sub(r"(?s)<!--.*?-->", " ", text)
+
+
+# Writing tics Zain dislikes (2026-12-07): stock AI phrasing that sounds clever and says little.
+# Checked on the agent's own words only: quoted text ("...", “...”, > quote lines) is skipped, so a quote from a
+# filing or a call can still say anything.
+AI_TICS = [
+    (r"\b(?:it|this|that|the [a-z]+)(?:'s|’s| is) not (?:just |only |merely |about )?[^.;:!?\n\d]{1,60}?[,;:—–-]+\s*(?:it|this|that)(?:'s|’s| is)\b",
+     "\"it's not X, it's Y\""),
+    (r"\b(?:isn't|isn’t) (?:just |only |merely |about )?[^.;:!?\n\d]{1,60}?[,;:—–-]+\s*(?:it|this|that)(?:'s|’s| is)\b",
+     "\"it isn't X, it's Y\""),
+    (r"\b(?:is|isn't|isn’t|is not|was not|wasn't) (?:not )?the (?:real |only |right )?question\b", "\"X isn't the question, Y is\""),
+    (r"\bthe (?:real )?question (?:isn't|isn’t|is not)\b", "\"the question isn't X\""),
+    (r"\bnot just\b[^.;:!?\n]{1,60}\bbut\b", "\"not just X but Y\""),
+    (r"\bhere(?:'s|’s) the (?:thing|kicker|catch)\b", "\"here's the thing\""),
+    (r"\blet(?:'s|’s) (?:dive|unpack|break (?:it|this) down)\b", "\"let's dive in\""),
+    (r"\bdelv(?:e|es|ing)\b", "\"delve\""),
+    (r"\bmake no mistake\b", "\"make no mistake\""),
+    (r"\bat the end of the day\b", "\"at the end of the day\""),
+    (r"\bgame[- ]changer\b", "\"game-changer\""),
+    (r"\bin today(?:'s|’s) [a-z -]*(?:world|landscape|market)\b", "\"in today's ... world\""),
+    (r"\b(?:it(?:'s|’s|\s+is) )?worth noting that\b", "\"it's worth noting that\""),
+    (r"\bthe real story\b", "\"the real story\""),
+    (r"\b(?:rich |complex )?tapestry\b", "\"tapestry\""),
+]
+_QUOTED = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”")
+
+
+def ai_tics(text: str) -> list[str]:
+    """Stock AI phrasing (house style): say the point straight instead."""
+    out = []
+    for i, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith(">"):
+            continue
+        own = _QUOTED.sub(" ", line)
+        for pat, name in AI_TICS:
+            m = re.search(pat, own, re.I)
+            if m:
+                out.append(f"line {i}: writing tic {name} ('{m.group(0)[:60]}'): say the point straight "
+                           "(house style, no stock AI phrasing)")
+                break
+    return out
 
 
 def trade_talk(text: str) -> list[str]:
@@ -354,13 +395,15 @@ def check_doc_draft(text: str) -> list[str]:
     return out
 
 
+NAMED_INVESTOR = re.compile(r"(?i)\bpasquet\b|\balix\b")
 LENS_HEADINGS = ["Questions asked", "Principles used", "Open for you"]
 PRINCIPLES = Path("skills") / "a14-investor-lens" / "principles.md"
 
 
 def check_lens(text: str, pod: Path = POD) -> list[str]:
-    """A14: the debate log has its three sections, and never puts words in Alix Pasquet's mouth: a quote next
-    to his name must appear word for word in the principles file (which only holds what he said in the interview)."""
+    """A14: the debate log has its three sections, never names the investor behind the rulebook (Zain, 2026-12-07),
+    and never puts words in anyone's mouth: a quote on a line that cites the rulebook or a speaker must appear word
+    for word in the principles file."""
     out = []
     heads = [t.lower() for t, _ in sections(text)]
     for h in LENS_HEADINGS:
@@ -374,11 +417,13 @@ def check_lens(text: str, pod: Path = POD) -> list[str]:
     norm = lambda s: re.sub(r"[^a-z0-9 ]+", "", re.sub(r"\s+", " ", s.lower())).strip()
     hay = norm(src)
     for i, line in enumerate(text.splitlines(), 1):
-        if not re.search(r"(?i)pasquet|alix", line):
+        if NAMED_INVESTOR.search(line):
+            out.append(f"line {i}: names the investor behind the rulebook (never name him)")
+        if not re.search(r"(?i)rulebook|pasquet|alix|\b(?:says|said|put it|puts it|in his words)\b", line):
             continue
         for q in re.findall(r"[\"“]([^\"”]{12,})[\"”]", line):
             if norm(q) not in hay:
-                out.append(f"line {i}: quote attributed to Pasquet that isn't in the principles file: '{q[:60]}'")
+                out.append(f"line {i}: quote that isn't word for word in the rulebook: '{q[:60]}'")
     return out
 
 
@@ -511,7 +556,7 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
           pod: Path = POD, partial: bool = False) -> list[str]:
     agent = agent.upper()
     text = strip_comments(path.read_text(encoding="utf-8"))
-    problems = trade_talk(text)
+    problems = trade_talk(text) + ai_tics(text)
     if agent == "A2":
         problems += check_fact_base(text)
     elif agent == "A6":

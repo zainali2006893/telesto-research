@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drafts  # noqa: E402
+import models  # noqa: E402
 import editor  # noqa: E402
 import reverse_dcf  # noqa: E402
 import rules_sheet as rs  # noqa: E402
@@ -102,6 +103,7 @@ def save_estimates(pod: Path, name_dir: Path, rows: list[dict]) -> dict:
     w.writeheader()
     w.writerows(clean)
     _safe_write(pod, name_dir / "estimates.csv", buf.getvalue())
+    models.snapshot_ours(name_dir)   # a dated copy, so your past numbers stay on record
     drafts.log_event(pod, name_dir, f"Updated estimates.csv ({len(clean)} row(s))")
     return {"ok": True, "message": f"Saved {len(clean)} estimate row(s) to estimates.csv."}
 
