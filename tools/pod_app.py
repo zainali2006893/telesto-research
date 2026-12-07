@@ -154,17 +154,19 @@ background:var(--card);color:var(--ink)}input.txt.w{width:100%}
 .drill .q{font:500 18px/1.4 var(--serif);margin:6px 0}.drill input.txt{width:80px}
 .purpose{color:var(--muted);margin:-2px 0 12px;max-width:860px}h3+.purpose,h2+.purpose{margin-top:-6px}
 .nextstep{border:1px solid var(--line);border-left:4px solid var(--brand-red);border-radius:10px;padding:10px 14px;margin:10px 0 14px;background:var(--card2)}
-.nextstep .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.nextstep .lbl{font-size:12px;color:var(--muted);letter-spacing:.01em;}
 .roles{columns:2;column-gap:28px}.roles div{break-inside:avoid;margin:0 0 6px}@media(max-width:800px){.roles{columns:1}}
 .hero a.stat{text-decoration:none;color:inherit}
 .dataline{margin-top:14px;color:var(--ink2)}.dataline .run{margin-left:8px;padding:3px 10px;font-size:12px}
 .tickers{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.tickers a{padding:4px 11px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-weight:600;background:var(--card)}
 .new{border-left:3px solid var(--accent);padding-left:10px}
-#drawer{position:fixed;top:0;right:0;bottom:0;width:min(760px,96vw);background:var(--card);border-left:1px solid var(--line);
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(680px,96vw);background:var(--card);border-left:1px solid var(--line);
 box-shadow:-12px 0 40px rgba(28,21,48,.14);z-index:8;display:none;flex-direction:column;padding:16px 18px}
 #drawer.on{display:flex}#drawer .head{display:flex;align-items:center;gap:8px}#drawer .head h2{margin:0;flex:1;font-size:20px}
-@media(min-width:1240px){body.drawer-open:not(.drawer-wide) #drawer{width:min(640px,45vw);box-shadow:none}
-body.drawer-open:not(.drawer-wide) main,body.drawer-open:not(.drawer-wide) footer{margin-right:min(640px,45vw)}}
+/* The drawer sits beside the page only when the screen is wide enough for the three-column company page to stay
+   whole (about 1280px left over); otherwise it floats over the page and nothing gets squashed. */
+@media(min-width:1880px){body.drawer-open:not(.drawer-wide) #drawer{width:600px;box-shadow:none}
+body.drawer-open:not(.drawer-wide) main,body.drawer-open:not(.drawer-wide) footer{margin-right:600px}}
 #drawer .help{font-size:12px;color:var(--ink2);margin:6px 0}
 #drawer textarea.ed{flex:1;width:100%;font:13px/1.55 'JetBrains Mono',ui-monospace,monospace;padding:10px;border-radius:10px;
 border:1px solid var(--line);background:var(--card2);color:var(--ink);resize:none}
@@ -172,6 +174,8 @@ border:1px solid var(--line);background:var(--card2);color:var(--ink);resize:non
 #drawer .msg{border-radius:12px;padding:9px 12px;margin:8px 0;white-space:pre-wrap;line-height:1.5}
 #drawer .msg.you{background:var(--card2);margin-left:60px;border:1px solid var(--line)}
 #drawer .msg.agent{background:var(--card);border:1px solid var(--line);margin-right:30px}
+#drawer .msg.md{white-space:normal}#drawer .msg.md p{margin:0 0 10px}#drawer .msg.md p:last-child{margin-bottom:0}
+#drawer .msg.md ol,#drawer .msg.md ul{margin:4px 0 10px;padding-left:20px}#drawer .msg.md h2,#drawer .msg.md h3{font-size:15px;margin:6px 0}
 #drawer .msg.err{border-color:var(--crit)}#drawer .msg .note{font-size:12px;color:var(--warn);margin-top:6px}
 #drawer textarea.say{width:100%;min-height:70px;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);
 background:var(--card2);color:var(--ink)}
@@ -284,7 +288,7 @@ function openChat(a,t,mode){ api('/api/chat/start',{agent:a,ticker:t||'',mode:mo
   if(!j.ok){toast(j.message);return;} showChat(j.chat); }); }
 function resumeChat(id){ api('/api/chat/get',{id:id}).then(function(j){ if(j.ok) showChat(j.chat); else toast(j.message); }); }
 function showChat(c){ var keep=document.getElementById('say'), draft=keep?keep.value:'';
-  CHAT=c; var m=c.messages.map(function(x){ return "<div class='msg "+x.who+(x.error?' err':'')+"'>"+esc(x.text)+
+  CHAT=c; var m=c.messages.map(function(x){ return "<div class='msg "+x.who+(x.error?' err':'')+(x.html?' md':'')+"'>"+(x.html||esc(x.text))+
     (x.notes||[]).map(function(n){return "<div class='note'>⚠ "+esc(n)+"</div>"}).join('')+"</div>"; }).join('');
   if(c.status==='thinking') m+="<div class='msg agent muted thinking'>thinking</div>";
   drawer("<div class='head'><h2>"+esc(c.label)+"</h2><button class='run ghost' onclick=\"openChat('"+c.agent+"','"+esc(c.ticker||'')+"','"+esc(c.mode||'')+"')\">New conversation</button>"+
@@ -1272,14 +1276,16 @@ CHAT_HELP = {"A0": "Bring a view, a headline or a half-formed idea. It asks what
                     "Answer in your own words, then write what you decide in your map yourself. Say 'fact: ...' to "
                     "have it look something up (with a link), 'who loses?' or 'show progress' any time. It never "
                     "writes your map or tells you the answer.",
-             "A14": "A debate on this company's thesis, through a rulebook of investing principles (make money rather than be "
-                    "right; how big is the mistake if wrong; limits to growth; who is on the other side). One question "
-                    "at a time. It quotes the rulebook word for word only, never writes your "
-                    "thesis and never talks trades. Say 'next', 'harder', 'which principle?' or 'log it' any time."}
+             "A14": "A conversation about this company's thesis, one question at a time. It never writes your "
+                    "thesis and never talks trades."}
 
 
 def chat_view(c: dict) -> dict:
-    return {**c, "label": agent_chat.label(c), "help": CHAT_HELP.get(c["agent"], "")}
+    """The chat for the drawer. Agent replies are rendered from markdown here (bold, lists, paragraphs), so the
+    panel never shows raw ** or - marks; your own messages stay exactly as typed."""
+    msgs = [{**m, "html": dashboard.md(m.get("text") or "", compact_tags=True)} if m.get("who") == "agent" else m
+            for m in c.get("messages", [])]
+    return {**c, "messages": msgs, "label": agent_chat.label(c), "help": CHAT_HELP.get(c["agent"], "")}
 
 
 def chat_api(pod: Path, action: str, args: dict) -> dict:

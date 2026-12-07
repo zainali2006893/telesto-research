@@ -162,7 +162,8 @@ def test_lens_log_never_names_the_investor_or_invents_quotes(pod):  # noqa: F811
 
 def test_principles_quotes_are_marked_and_skill_never_claims_to_be_him():
     skill = (POD / "skills" / "a14-investor-lens" / "SKILL.md").read_text()
-    assert "You are NOT the investor behind the rulebook" in skill and "never invents his words" in skill
+    assert "You are NOT the investor behind the principles" in skill and "never invents his words" in skill
+    assert "background, not a script" in skill and 'no principle numbers ("P1", "P6")' in skill
     for f in ("SKILL.md", "principles.md"):
         text = (POD / "skills" / "a14-investor-lens" / f).read_text()
         assert "Pasquet" not in text and "Alix" not in text

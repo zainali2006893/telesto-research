@@ -149,7 +149,7 @@ CSS = """
 .cev.ours{background:#E8F0FB;border-left-color:#2D6CA8}
 .cev.rt{background:#E4F3EA;border-left-color:#2F7D57}
 .cev.macro{background:#FCF1DE;border-left-color:#B7791F}
-.ctag{display:inline-block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;padding:3px 8px;border-radius:5px;margin-left:4px;background:#F1F2F5;color:#555B6B;white-space:nowrap}
+.ctag{display:inline-block;font-size:12px;letter-spacing:.01em;font-weight:600;padding:3px 8px;border-radius:5px;margin-left:4px;background:#F1F2F5;color:#555B6B;white-space:nowrap}
 .ctag.held{background:#C84B57;color:#fff}
 .ctag.ours{background:#DCE8F8;color:#1F4E8C}
 .ctag.rt{background:#DDF0E4;color:#23683F}
