@@ -86,6 +86,7 @@ import calendar_page  # noqa: E402
 import ideas  # noqa: E402
 import documents  # noqa: E402
 import drafts  # noqa: E402
+import structured_forms  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
 e = html.escape
@@ -161,6 +162,8 @@ background:var(--card2);color:var(--ink)}input.txt.w{width:100%}
 #drawer{position:fixed;top:0;right:0;bottom:0;width:min(760px,96vw);background:var(--bg,#120D22);border-left:1px solid var(--line);
 box-shadow:-12px 0 40px rgba(0,0,0,.45);z-index:8;display:none;flex-direction:column;padding:16px 18px}
 #drawer.on{display:flex}#drawer .head{display:flex;align-items:center;gap:8px}#drawer .head h2{margin:0;flex:1;font-size:20px}
+@media(min-width:1240px){body.drawer-open:not(.drawer-wide) #drawer{width:min(640px,45vw);box-shadow:none}
+body.drawer-open:not(.drawer-wide) main,body.drawer-open:not(.drawer-wide) footer{margin-right:min(640px,45vw)}}
 #drawer .help{font-size:12px;color:var(--ink2);margin:6px 0}
 #drawer textarea.ed{flex:1;width:100%;font:13px/1.55 'JetBrains Mono',ui-monospace,monospace;padding:10px;border-radius:10px;
 border:1px solid var(--line);background:var(--card2);color:var(--ink);resize:none}
@@ -173,26 +176,69 @@ border:1px solid var(--line);background:var(--card2);color:var(--ink);resize:non
 background:var(--card2);color:var(--ink)}
 #drawer .foot{margin-top:8px}#drawer .warns{font-size:12px;color:var(--warn)}#drawer .warns div{margin:2px 0}
 .thinking:after{content:'…';animation:blink 1.2s infinite}@keyframes blink{50%{opacity:.2}}
+#cmdk-btn{position:fixed;right:14px;top:14px;z-index:5;font:600 12px/1 Inter,system-ui,sans-serif;padding:6px 10px;
+border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--ink2);cursor:pointer}
+#cmdk-btn:hover{border-color:var(--accent);color:var(--ink)}
+#cmdk{position:fixed;inset:0;background:rgba(10,7,20,.72);backdrop-filter:blur(4px);z-index:20;display:none;
+align-items:flex-start;justify-content:center;padding-top:12vh}
+#cmdk.on{display:flex}
+.cmdbox{width:min(560px,92vw);background:var(--card);border:1px solid var(--accent);border-radius:14px;overflow:hidden;
+box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.cmdbox input{width:100%;padding:14px 16px;font:15px Inter,system-ui,sans-serif;background:var(--card2);color:var(--ink);
+border:0;border-bottom:1px solid var(--line);outline:none}
+.cmdlist{max-height:340px;overflow:auto;padding:6px}
+.cmditem{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:13px}
+.cmditem:hover,.cmditem.sel{background:var(--card2);color:var(--ink)}
+.cmditem .kind{font-size:11px;color:var(--muted)}
+#syncnote{margin-left:8px;color:var(--warn);cursor:pointer;display:none}
 """
 
 APP_JS = r"""
-var POD_STAMP=null, POD_BUSY=false;
+var POD_STAMP=null, POD_BUSY=false, POD_PENDING_SYNC=false;
 function api(path, body){return fetch(path,{method:'POST',headers:{'X-Pod':'1','Content-Type':'application/json'},
   body:JSON.stringify(body||{})}).then(function(r){return r.json()});}
 function toast(m){var b=document.getElementById('toast'); if(!b||!m) return; b.textContent=m; b.style.display='block';
   clearTimeout(window._tt); window._tt=setTimeout(function(){b.style.display='none'},9000);}
 function typing(){var a=document.activeElement; return a&&(a.tagName==='INPUT'||a.tagName==='SELECT'||a.tagName==='TEXTAREA');}
-function refresh(force){ if(POD_BUSY||(!force&&typing())) return;
+function drawerOpen(){ var d=document.getElementById('drawer'); return d&&d.classList.contains('on'); }
+function setSyncNote(on){ POD_PENDING_SYNC=!!on; var n=document.getElementById('syncnote'); if(n) n.style.display=on?'inline':'none'; }
+/* Live refresh without the flicker: only the parts of the page whose HTML changed are swapped,
+   scroll stays put and open sections stay open. The first load (or a change in page shape) swaps everything. */
+var POD_PREV=null;
+function _key(el,i){ return el.id||(el.tagName+':'+i); }
+function _shell(n){ var c=n.cloneNode(true); c.querySelectorAll('.namecard[id]').forEach(function(x){ x.replaceWith(document.createComment(x.id)); }); return c.outerHTML; }
+function _snap(tpl){ var m={}; [].forEach.call(tpl.children,function(n,i){ var k=_key(n,i);
+  if(n.querySelector('.namecard[id]')){ m['shell:'+k]=_shell(n); n.querySelectorAll('.namecard[id]').forEach(function(c){ m['card:'+c.id]=c.outerHTML; }); }
+  else m[k]=n.outerHTML; }); return m; }
+function _swap(o,n){ var ids=[], idx=[]; o.querySelectorAll('details').forEach(function(d,i){ if(d.open){ if(d.id) ids.push(d.id); else idx.push(i);} });
+  o.replaceWith(n); var all=n.querySelectorAll('details');
+  ids.forEach(function(id){ var d=document.getElementById(id); if(d) d.open=true; });
+  idx.forEach(function(i){ if(all[i]&&!all[i].id) all[i].open=true; }); }
+function patchMain(h){
+  var main=document.querySelector('main'), tpl=document.createElement('div'); tpl.innerHTML=h;
+  var snap=_snap(tpl), nk=[].slice.call(tpl.children), ok=[].slice.call(main.children);
+  var same=POD_PREV&&nk.length===ok.length&&nk.every(function(n,i){ return _key(n,i)===_key(ok[i],i); });
+  if(!same){ var open=[]; main.querySelectorAll('details[open][id]').forEach(function(d){open.push(d.id)});
+    main.innerHTML=h; open.forEach(function(id){var d=document.getElementById(id); if(d) d.open=true}); POD_PREV=snap; return; }
+  nk.forEach(function(n,i){ var k=_key(n,i), o=ok[i];
+    if(('shell:'+k) in snap){
+      if(snap['shell:'+k]!==POD_PREV['shell:'+k]){ _swap(o,n); return; }
+      n.querySelectorAll('.namecard[id]').forEach(function(c){ if(snap['card:'+c.id]!==POD_PREV['card:'+c.id]){
+        var oc=document.getElementById(c.id); if(oc) _swap(oc,c.cloneNode(true)); } });
+    } else if(snap[k]!==POD_PREV[k]) _swap(o,n);
+  });
+  POD_PREV=snap; }
+function refresh(force){ if(POD_BUSY||(!force&&(typing()||drawerOpen()))){ if(!force&&POD_STAMP!==null) setSyncNote(true); return; }
+  setSyncNote(false);
   fetch('/api/main').then(function(r){return r.text()}).then(function(h){
-    var y=window.scrollY, open=[].map.call(document.querySelectorAll('details[open]'),function(d){return d.id});
-    document.querySelector('main').innerHTML=h; show(true); if(window.vsInit) vsInit(); if(window.docShow) docShow();
-    open.forEach(function(id){var d=id&&document.getElementById(id); if(d) d.open=true}); window.scrollTo(0,y);
+    var y=window.scrollY; patchMain(h); show(true); if(window.vsInit) vsInit(); if(window.docShow) docShow();
+    window.scrollTo(0,y);
     var lv=document.getElementById('livelog'); if(lv) lv.scrollTop=lv.scrollHeight; });}
 function poll(){fetch('/api/stamp').then(function(r){return r.json()}).then(function(j){
-  if(POD_STAMP!==null && j.stamp!==POD_STAMP) refresh(); POD_STAMP=j.stamp;
+  if(POD_STAMP!==null && j.stamp!==POD_STAMP) refresh(false); POD_STAMP=j.stamp;
   var b=document.getElementById('livebadge'); b.className='live'; b.textContent='live · '+new Date().toLocaleTimeString();
 }).catch(function(){var b=document.getElementById('livebadge'); b.className='live off'; b.textContent='app stopped: run ./pod again';});}
-setInterval(poll, 2500); document.addEventListener('DOMContentLoaded', poll);
+setInterval(poll, 2500); document.addEventListener('DOMContentLoaded', function(){ poll(); fetch('/api/main').then(function(r){return r.text()}).then(function(h){ var t=document.createElement('div'); t.innerHTML=h; POD_PREV=_snap(t); }); });
 function after(j){ toast(j.message); refresh(true); }
 function runAgent(a,t,force){ api('/api/run',{agent:a,ticker:t,force:!!force}).then(function(j){
   if(j.skipped){ if(confirm(j.message+'\n\nRun it anyway? It uses your Pro plan.')) runAgent(a,t,true); return; } after(j); }); }
@@ -212,9 +258,11 @@ function answerDrill(id){ var v=document.getElementById('drill_pct').value;
     if(b){b.textContent=j.message;} if(j.ok){ document.activeElement.blur(); setTimeout(function(){refresh(true)},2500);} }); }
 var ED=null, CHAT=null, CHAT_T=null;
 function esc(x){var d=document.createElement('div'); d.textContent=x==null?'':String(x); return d.innerHTML;}
-function drawer(h){var d=document.getElementById('drawer'); d.innerHTML=h; d.classList.add('on');}
+function drawer(h){var d=document.getElementById('drawer'); d.innerHTML=h; d.classList.add('on'); document.body.classList.add('drawer-open');}
+function closeDrawerClean(){ document.getElementById('drawer').classList.remove('on'); document.body.classList.remove('drawer-open');
+  ED=null; CHAT=null; clearTimeout(CHAT_T); }
 function closeDrawer(){ if(ED&&ED.dirty&&!confirm('Close without saving?')) return;
-  document.getElementById('drawer').classList.remove('on'); ED=null; CHAT=null; clearTimeout(CHAT_T); refresh(true); }
+  closeDrawerClean(); refresh(true); }
 function editFile(p){ api('/api/file',{path:p}).then(function(j){ if(!j.ok){toast(j.message);return;}
   ED={path:p,version:j.version,dirty:false};
   drawer("<div class='head'><h2>"+esc(j.label)+"</h2><button class='run file' onclick=\"openFile('"+esc(p)+"')\">Open in my editor</button>"+
@@ -275,6 +323,53 @@ function alertAct(act,t,k){ api('/api/alert',{action:act,ticker:t,kind:k}).then(
 var OLD_TABS=__OLD_TABS__;
 function oldTab(){ var h=(location.hash||'').slice(1); if(OLD_TABS[h]) history.replaceState(null,'','#'+OLD_TABS[h]); }
 oldTab(); window.addEventListener('hashchange',oldTab,true);
+
+/* ---------- Command Palette (Cmd+K) & Keyboard Navigation ---------- */
+var CMD_ITEMS=[], CMD_SEL=0;
+var CMD_FN={refresh:function(){refreshMarket();}, ideas:function(){findIdeas();}, scorecard:function(){exportScorecard();},
+  edit:function(p){editFile(p);}, call:function(){openCallModal('');}};
+function loadCmdItems(){
+  var el=document.getElementById('pod-cmd-data');
+  try{ return el?JSON.parse(el.textContent):[]; }catch(e){ return []; }
+}
+function openCmdk(){
+  var ov=document.getElementById('cmdk'), inp=document.getElementById('cmdkinp');
+  if(!ov||!inp) return;
+  CMD_ITEMS=loadCmdItems(); CMD_SEL=0; ov.classList.add('on'); inp.value=''; renderCmdk(''); inp.focus();
+}
+function closeCmdk(){ var ov=document.getElementById('cmdk'); if(ov) ov.classList.remove('on'); }
+function renderCmdk(q){
+  var box=document.getElementById('cmdklist'); if(!box) return;
+  q=(q||'').toLowerCase().trim();
+  var hits=CMD_ITEMS.filter(function(x){ return !q || (x.title+' '+x.kind).toLowerCase().indexOf(q)>=0; }).slice(0,18);
+  CMD_SEL=Math.min(CMD_SEL, Math.max(0, hits.length-1));
+  box.innerHTML=hits.map(function(x,i){
+    return "<div class='cmditem"+(i===CMD_SEL?' sel':'')+"' data-idx='"+i+"' onclick='execCmdk("+i+")'><span>"+esc(x.title)+"</span><span class='kind'>"+esc(x.kind)+"</span></div>";
+  }).join('')||"<div class='small muted' style='padding:10px'>No matches.</div>";
+  box._hits=hits;
+}
+function execCmdk(i){
+  var box=document.getElementById('cmdklist'), hits=(box&&box._hits)||[];
+  var item=hits[i]; if(!item) return; closeCmdk();
+  if(item.hash) location.hash=item.hash;
+  else if(item.fn&&CMD_FN[item.fn]) CMD_FN[item.fn](item.arg);
+}
+document.addEventListener('keydown',function(ev){
+  if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='k'){ ev.preventDefault(); openCmdk(); return; }
+  var ov=document.getElementById('cmdk');
+  if(ov&&ov.classList.contains('on')){
+    var box=document.getElementById('cmdklist'), n=(box&&box._hits?box._hits.length:0);
+    if(ev.key==='Escape'){ ev.preventDefault(); closeCmdk(); return; }
+    if(ev.key==='ArrowDown'){ ev.preventDefault(); CMD_SEL=Math.min(n-1,CMD_SEL+1); renderCmdk(document.getElementById('cmdkinp').value); return; }
+    if(ev.key==='ArrowUp'){ ev.preventDefault(); CMD_SEL=Math.max(0,CMD_SEL-1); renderCmdk(document.getElementById('cmdkinp').value); return; }
+    if(ev.key==='Enter'){ ev.preventDefault(); execCmdk(CMD_SEL); return; }
+    return;
+  }
+  if(ev.key==='Escape'&&drawerOpen()){ closeDrawer(); return; }
+  if(!typing()&&!ev.metaKey&&!ev.ctrlKey&&!ev.altKey&&ev.key>='1'&&ev.key<='7'){
+    var tabs=document.querySelectorAll('nav.tabs a'); var t=tabs[Number(ev.key)-1]; if(t) location.hash=t.getAttribute('href');
+  }
+});
 """
 
 
@@ -803,7 +898,8 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
         out.append("<p class='small muted'>" + (f"Alerts on names you already hold ({e(', '.join(sorted(exempt)))}) are on "
                    f"<a href='#book'>Book</a>{f' ({len(held_alerts)})' if held_alerts else ''}. " if exempt else "")
                    + (f"{len(quiet)} alert(s) you've acknowledged or snoozed are hidden." if quiet else "") + "</p>")
-    out.append("</div><div class='b'>" + morning.asia_html(pod, as_of)
+    out.append("</div><div class='b'>" + morning.catalysts_week_html(pod, g, as_of)
+               + morning.asia_html(pod, as_of)
                + "<p class='small muted' style='margin-top:12px'>Catalysts are on <a href='#calendar'>Calendar</a>; "
                  "agent runs on <a href='#workshop'>Workshop</a>.</p></div></div>")
     return "".join(out)
@@ -902,9 +998,16 @@ def book_page(g: dict, pod: Path) -> str:
         out.append(f"<details class='card' id='gaps'><summary><b>Rules the pod couldn't check</b> <span class='small muted'>"
                    f"({len(g['gaps'])}: a number they need is missing)</span></summary><ul class='small'>" + "".join(f"<li>{e(x)}</li>" for x in g["gaps"])
                    + "</ul></details>")
+    open_calls = [r for r in (g.get("call_rows") or []) if not (r.get("outcome") or "").strip() and r.get("call_id")]
+    open_btns = "".join(
+        f"<button class='run ghost' onclick=\"closeCallModal('{e(r['call_id'])}','{e(r.get('ticker', ''))}')\">"
+        f"Close {e(r['call_id'])}</button>" for r in open_calls[:8]
+    )
     out.append("<h2>Your track record</h2>" + purpose("How often your calls were right, and whether your confidence "
                                                      "matches reality: if you say 70%, you should be right about 7 times "
-                                                     "in 10.") + dashboard.render_calls(g))
+                                                     "in 10.")
+               + f"<p><button class='run' onclick=\"openCallModal('')\">Log new call</button> {open_btns}</p>"
+               + dashboard.render_calls(g))
     out.append(drill_card(pod, as_of))
     out.append(weekly_card(g))
     return "".join(out)
@@ -1004,6 +1107,23 @@ def intake_page(g: dict, pod: Path) -> str:
             "<pre class='log' id='uplog'></pre>" + left + log)
 
 
+def cmd_items(g: dict) -> list[dict]:
+    items = [{"title": label, "kind": "Tab", "hash": f"#{key}"} for key, label in TABS]
+    for n in g["names"]:
+        tag = f"{n['status']}{' · held' if n.get('held') else ''}"
+        items.append({"title": n["ticker"], "kind": tag, "hash": f"#name-{n['ticker']}"})
+    items += [
+        {"title": "Refresh prices and positions (Alpaca, read-only)", "kind": "Action", "fn": "refresh"},
+        {"title": "Find today's ideas (screens + pitches)", "kind": "Action", "fn": "ideas"},
+        {"title": "Log a call", "kind": "Action", "fn": "call"},
+        {"title": "Export public scorecard", "kind": "Action", "fn": "scorecard"},
+        {"title": "Edit worldview", "kind": "Document", "fn": "edit", "arg": "desk/worldview.md"},
+        {"title": "Edit supply-chain map", "kind": "Document", "fn": "edit", "arg": "desk/supply_chain_map.md"},
+        {"title": "Edit bottleneck map", "kind": "Document", "fn": "edit", "arg": "desk/bottleneck_map.md"},
+    ]
+    return items
+
+
 def page(pod: Path, main_only: bool = False) -> str:
     g = dashboard.gather(pod, dt.date.today())
     g["x_links"] = True   # the app may link out to x.com; the static page never does
@@ -1018,7 +1138,15 @@ def page(pod: Path, main_only: bool = False) -> str:
                                         f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
-    full = full.replace("</body>", "<div class='live' id='livebadge'>live</div><div id='toast' role='status'></div>"
+    cmd_json = json.dumps(cmd_items(g)).replace("</", "<\\/")
+    full = full.replace("</main>", f"<script type='application/json' id='pod-cmd-data'>{cmd_json}</script></main>")
+    full = full.replace("</body>", "<button id='cmdk-btn' onclick='openCmdk()' title='Quick jump (Cmd+K)'>⌘K Jump</button>"
+                                   "<div class='live' id='livebadge'>live</div>"
+                                   "<span class='live' style='left:150px' id='syncnote' onclick='refresh(true)'>updated · sync</span>"
+                                   "<div id='toast' role='status'></div>"
+                                   "<div id='cmdk' onclick=\"if(event.target===this)closeCmdk()\"><div class='cmdbox'>"
+                                   "<input id='cmdkinp' placeholder='Jump to company, tab, document, or action…' oninput='renderCmdk(this.value)'>"
+                                   "<div class='cmdlist' id='cmdklist'></div></div></div>"
                                    "<aside id='drawer'></aside></body>")
     if main_only:
         return full[full.index("<main>") + 6:full.index("</main>")]
@@ -1508,6 +1636,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "message": "unknown action"})
             if url.path == "/api/new-name":
                 return self._json(create_name(self.pod, s("ticker"), s("sector"), s("company")))
+            if url.path == "/api/estimates/get":
+                d = name_dir_of(self.pod, s("ticker"))
+                return self._json(structured_forms.load_estimates(d) if d else {"ok": False, "message": "Unknown company."})
+            if url.path == "/api/estimates/save":
+                d = name_dir_of(self.pod, s("ticker"))
+                return self._json(structured_forms.save_estimates(self.pod, d, args.get("rows") or []) if d else {"ok": False, "message": "Unknown company."})
+            if url.path == "/api/rules/get":
+                d = name_dir_of(self.pod, s("ticker"))
+                return self._json(structured_forms.load_rules(self.pod, d) if d else {"ok": False, "message": "Unknown company."})
+            if url.path == "/api/rules/save":
+                d = name_dir_of(self.pod, s("ticker"))
+                return self._json(structured_forms.save_rules(self.pod, d, args.get("status") or {}, args.get("rules") or []) if d else {"ok": False, "message": "Unknown company."})
+            if url.path == "/api/bear/rebut":
+                d = name_dir_of(self.pod, s("ticker"))
+                return self._json(structured_forms.save_bear_rebuttal(self.pod, d, s("persona"), s("rebuttal")) if d else {"ok": False, "message": "Unknown company."})
+            if url.path == "/api/reverse-dcf":
+                d = name_dir_of(self.pod, s("ticker"))
+                return self._json(structured_forms.run_reverse_dcf(self.pod, d, args, save=(args.get("save") is True)) if d else {"ok": False, "message": "Unknown company."})
+            if url.path == "/api/calls/add":
+                return self._json(structured_forms.add_call(self.pod, args))
+            if url.path == "/api/calls/close":
+                return self._json(structured_forms.close_call(self.pod, s("call_id"), s("outcome"), s("close_date"), s("process"), s("lesson")))
+            if url.path == "/api/earnings-card/save":
+                d = name_dir_of(self.pod, s("ticker"))
+                return self._json(structured_forms.save_earnings_card(self.pod, d, s("quarter"), args.get("meta") or {}, args.get("lines") or []) if d else {"ok": False, "message": "Unknown company."})
         except Exception as ex:
             return self._json({"ok": False, "message": f"{ex.__class__.__name__}: {ex}"}, 500)
         return self._send(404, "not found")

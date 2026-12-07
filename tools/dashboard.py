@@ -128,53 +128,112 @@ def one_liner(thesis_text: str) -> str:
     return words(l for l in lines if not l.strip().startswith("#"))
 
 
-# ---------- tiny markdown to HTML (headings, tables, lists, paragraphs, bold, code) ----------
+# ---------- tiny markdown to HTML (headings, tables, lists, blockquotes, hr, links, bold/italic, code) ----------
 
-def inline(s: str) -> str:
+def _compact_src_label(ref: str) -> str:
+    """Shorten a verbose raw path like '2026-12-05/ANT_SEC_8K_2026-11-19__...htm' -> '8-K 2026-11-19'."""
+    parts = [p.strip() for p in (ref or "").split(";") if p.strip()]
+    labels = []
+    for p in parts[:2]:
+        prefix = ""
+        if ":" in p and not p.startswith("http"):
+            who, _, rest = p.partition(":")
+            if who.isupper() and len(who) <= 12:
+                prefix = f"{who} "
+                p = rest
+        name = p.rsplit("/", 1)[-1]
+        base = name.split("__", 1)[0]
+        m_sec = re.search(r"_(?:SEC_)?(10-?[KQ]|8-?K|20-?F|6-?K|424B\d*|S-?1(?:/A)?|S-?8|FORM\s?4|FORM\s?144|DEF\s?14A)_(\d{4}-\d{2}-\d{2}|20\d{2}Q[1-4])", base, re.I)
+        if m_sec:
+            form = m_sec.group(1).upper().replace("10K", "10-K").replace("10Q", "10-Q").replace("8K", "8-K").replace("20F", "20-F").replace("6K", "6-K")
+            labels.append(f"{prefix}{form} {m_sec.group(2)}")
+            continue
+        m_tr = re.search(r"(?:transcript|call).*?(\d{4}[-Q]\d{1,2}(?:-\d{2})?)", base, re.I)
+        if m_tr:
+            labels.append(f"{prefix}Call {m_tr.group(1)}")
+            continue
+        short = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", base)
+        labels.append(prefix + (short[:26] + "…" if len(short) > 26 else short))
+    if len(parts) > 2:
+        labels.append(f"+{len(parts) - 2}")
+    return "; ".join(labels) or ref
+
+
+def _tag_html(m: re.Match, compact_tags: bool) -> str:
+    kind = m.group(1)
+    detail = m.group(2) or ""
+    full = f"[{kind}{detail}]"
+    if not compact_tags:
+        return f'<span class="tag">{full}</span>'
+    k = kind.lower()
+    if k == "src":
+        raw_ref = detail.lstrip(":").strip()
+        label = _compact_src_label(html.unescape(raw_ref))
+        return f'<span class="tag tag-src" title="{full}">[{e(label)}]</span>'
+    if k in ("macro", "tracker", "mark"):
+        raw_ref = detail.lstrip(":").strip()
+        short = raw_ref[:28] + ("…" if len(raw_ref) > 28 else "")
+        return f'<span class="tag tag-{k}" title="{full}">[{k}: {short}]</span>'
+    return f'<span class="tag tag-{k}" title="{full}">{full}</span>'
+
+
+def inline(s: str, compact_tags: bool = False) -> str:
     s = e(s)
     s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2" target="_blank" rel="noopener noreferrer">\1</a>', s)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
-    s = re.sub(r"\[(src|mine|calc|skip|macro|tracker|mark)(:[^\]]*)?\]", r'<span class="tag">[\1\2]</span>', s)
+    s = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", s)
+    s = re.sub(r"\[(src|mine|calc|skip|macro|tracker|mark)(:[^\]]*)?\]",
+               lambda m: _tag_html(m, compact_tags), s, flags=re.I)
     return s
 
 
-def md(text: str) -> str:
+def md(text: str, compact_tags: bool = False) -> str:
     text = re.sub(r"(?s)<!--.*?-->", "", text)
-    out, para, table, lst = [], [], [], []
+    out, para, table, lst, quote = [], [], [], [], []
 
     def flush():
-        nonlocal para, table, lst
+        nonlocal para, table, lst, quote
         if para:
-            out.append("<p>" + " ".join(inline(x) for x in para) + "</p>")
+            out.append("<p>" + " ".join(inline(x, compact_tags) for x in para) + "</p>")
+        if quote:
+            out.append("<blockquote>" + "<br>".join(inline(x, compact_tags) for x in quote) + "</blockquote>")
         if table:
             body = [r for r in table if not re.fullmatch(r"\|?[\s:|-]+\|?", r)]
             cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in body]
             if cells:
-                h = "".join(f"<th>{inline(c)}</th>" for c in cells[0])
-                b = "".join("<tr>" + "".join(f"<td>{inline(c)}</td>" for c in r) + "</tr>" for r in cells[1:])
+                h = "".join(f"<th>{inline(c, compact_tags)}</th>" for c in cells[0])
+                b = "".join("<tr>" + "".join(f"<td>{inline(c, compact_tags)}</td>" for c in r) + "</tr>" for r in cells[1:])
                 out.append(f'<div class="scroll"><table><thead><tr>{h}</tr></thead><tbody>{b}</tbody></table></div>')
         if lst:
-            out.append("<ul>" + "".join(f"<li>{inline(x)}</li>" for x in lst) + "</ul>")
-        para, table, lst = [], [], []
+            out.append("<ul>" + "".join(f"<li>{inline(x, compact_tags)}</li>" for x in lst) + "</ul>")
+        para, table, lst, quote = [], [], [], []
 
     for line in text.splitlines():
         s = line.strip()
         if not s:
             flush()
+        elif re.fullmatch(r"[-*_]{3,}", s):
+            flush()
+            out.append("<hr>")
+        elif s.startswith(">"):
+            if para or table or lst:
+                flush()
+            quote.append(s.lstrip(">").strip())
         elif s.startswith("|"):
-            if para or lst:
+            if para or lst or quote:
                 flush()
             table.append(s)
         elif re.match(r"^#{1,6}\s", s):
             flush()
             level = min(len(s) - len(s.lstrip("#")) + 1, 5)
-            out.append(f"<h{level}>{inline(s.lstrip('#').strip())}</h{level}>")
+            out.append(f"<h{level}>{inline(s.lstrip('#').strip(), compact_tags)}</h{level}>")
         elif re.match(r"^([-*+]|\d+[.)])\s+", s):
-            if para or table:
+            if para or table or quote:
                 flush()
             lst.append(re.sub(r"^([-*+]|\d+[.)])\s+", "", s))
         else:
-            if table or lst:
+            if table or lst or quote:
                 flush()
             para.append(s)
     flush()
@@ -377,6 +436,10 @@ th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertic
 .pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
 .crit{color:var(--crit)}.warn{color:var(--warn)}.good{color:var(--good)}.info{color:var(--info)}
 .tag{color:var(--muted);font-size:11px}code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px}
+.tag-src,.tag-calc,.tag-mine,.tag-macro,.tag-tracker,.tag-mark,.tag-skip{display:inline-block;padding:0 5px;border-radius:4px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;border:1px solid var(--line);background:var(--card2);vertical-align:baseline;cursor:help}
+.tag-src{color:#AEB8D6;border-color:#354166}.tag-mine{color:var(--good);border-color:#265947}.tag-calc{color:var(--info)}.tag-tracker,.tag-macro{color:var(--warn);border-color:#5A4220}
+blockquote{margin:8px 0;padding:8px 12px;border-left:3px solid var(--accent);background:var(--card2);border-radius:0 8px 8px 0;color:var(--ink2)}
+hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px}
 .chart{width:100%;max-width:760px;height:auto}.chart.wide{max-width:1100px}.chart .grid{stroke:var(--line);stroke-width:1}
 .chart .axis{fill:var(--muted);font-size:11px}.chart .label{fill:var(--ink2);font-size:11px}

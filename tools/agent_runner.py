@@ -63,7 +63,8 @@ INTERACTIVE = {"A0", "A7", "A10", "A14"}          # conversations: talked to in 
 TIMEOUT_S = 45 * 60
 
 # Your files, per name and for the desk. Agents may never change them (house rule 4).
-YOURS_PER_NAME = ["notes/**", "thesis.md", "estimates.csv", "memo.md", "rules_sheet.md", "report/**"]   # report/ = what Zain approved
+YOURS_PER_NAME = ["notes/**", "thesis.md", "estimates.csv", "memo.md", "rules_sheet.md", "report/**",
+                  "earnings_cards/**", "reverse_dcf.json"]   # report/ = what Zain approved; the last two are his app forms
 YOURS_DESK = ["desk/worldview.md", "desk/bottleneck_map.md", "desk/supply_chain_map.md", "desk/private_marks.csv",
               "calls/call_log.csv", "watchlist.csv"]
 # What each agent may not even read (on top of "read the bundle only"). Paths relative to the name folder.

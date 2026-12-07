@@ -89,21 +89,33 @@ def index_tiles(moves: dict) -> str:
 
 def todo_html(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date, alerts_html: str = "") -> str:
     t_held = big_moves(pod, held, moves)
+    held_set = {t.upper() for t in held}
+    watch_tickers = [n["ticker"] for n in g.get("names", []) if n["ticker"] not in held_set and n.get("status") not in ("Avoid", "Closed")]
+    t_watch = big_moves(pod, watch_tickers, moves)
     rows = []
-    if t_held:
-        rows.append("<h3>Big moves in your book</h3>")
-        for t, pct in t_held:
+
+    def _move_rows(items: list[tuple[str, float]], tag_label: str) -> list[str]:
+        out = []
+        for t, pct in items:
             known = why_known(pod, t, as_of)
             facts = ("".join(f"<li>{e(k)}</li>" for k in known) if known else
                      "<li class='muted'>Nothing new in the pod for this name in the last 3 days.</li>")
             req = (f"Why did {t} move {pct:+.1f}% on {as_of:%d %b %Y}? Find the news or filing behind it and explain it "
                    "in plain English, with sources, and say whether it touches the thesis.")
-            rows.append(f"<details class='move'><summary><b>{e(t)}</b> <span class='small muted'>held</span> "
-                        f"<b class='{'good' if pct > 0 else 'crit'}' style='float:right'>{pct:+.1f}%</b></summary>"
-                        f"<div class='why'><b>What we know so far:</b><ul class='small'>{facts}</ul>"
-                        f"<a class='run' style='text-decoration:none;display:inline-block' href='#name-{e(t)}'>"
-                        f"Open company page</a><button class='run ghost' onclick=\"askAgent('{e(t)}','A9',"
-                        f"{e(json.dumps(req))})\">Find out why</button></div></details>")
+            out.append(f"<details class='move'><summary><b>{e(t)}</b> <span class='small muted'>{e(tag_label)}</span> "
+                       f"<b class='{'good' if pct > 0 else 'crit'}' style='float:right'>{pct:+.1f}%</b></summary>"
+                       f"<div class='why'><b>What we know so far:</b><ul class='small'>{facts}</ul>"
+                       f"<a class='run' style='text-decoration:none;display:inline-block' href='#name-{e(t)}'>"
+                       f"Open company page</a><button class='run ghost' onclick=\"askAgent('{e(t)}','A9',"
+                       f"{e(json.dumps(req))})\">Find out why</button></div></details>")
+        return out
+
+    if t_held:
+        rows.append("<h3>Big moves in your book</h3>")
+        rows.extend(_move_rows(t_held, "held"))
+    if t_watch:
+        rows.append("<h3>Big moves on your radar &amp; watchlist</h3>")
+        rows.extend(_move_rows(t_watch, "radar / watch"))
     fresh = [r for r in ideas.load_log(pod) if r.get("status") == "new"]
     if fresh:
         names = ", ".join(f"<b>{e(r['ticker'])}</b> ({e(r.get('side', '').lower() or '?')})" for r in fresh[:3])
@@ -141,6 +153,22 @@ def asia_html(pod: Path, as_of: dt.date) -> str:
             f"30-second read)</span></summary><ul class='small'>{body}</ul><p class='small muted'>Facts from Taiwan "
             "monthly sales and the Asian companies you linked on your map. Prices for Asian markets aren't in the free "
             "data yet.</p></details>")
+
+
+def catalysts_week_html(pod: Path, g: dict, as_of: dt.date) -> str:
+    """Compact 7-day catalyst strip for Morning."""
+    import calendar_page
+    evs = calendar_page.events(pod, g, as_of, days=7)
+    if not evs:
+        return ""
+    items = "".join(
+        f"<li><b>{x['date']:%a %d %b}</b> · "
+        + (f"<a href='#name-{e(x['ticker'])}'><b>{e(x['ticker'])}</b></a> " if x["ticker"] else "")
+        + f"{e(x['event'])}</li>" for x in evs[:6]
+    )
+    return (f"<div class='card' style='margin-bottom:12px'><div class='lbl small muted'>NEXT 7 DAYS</div>"
+            f"<ul class='small' style='margin:6px 0'>{items}</ul>"
+            f"<a class='small' href='#calendar'>Full quarter calendar →</a></div>")
 
 
 CSS = """
