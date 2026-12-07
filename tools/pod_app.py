@@ -884,7 +884,7 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     held = [r["ticker"].upper() for r in g["pos"][2]]
     ps = portfolio.summary(pod, as_of)
     items = morning.desk_items(pod, g, held, moves, as_of, serious)
-    out = [theme.page_head(as_of.strftime("%A · %-d %B"), f"{hello}, Zain.", e(morning.headline_count(len(items))),
+    out = [theme.page_head(as_of.strftime("%A · %-d %B"), f"{hello}, Zain.", e(morning.headline_count(len(items), dt.datetime.now().astimezone())),
                            right=data_line(pod))]
     q = queue_html(pod)
     if q:

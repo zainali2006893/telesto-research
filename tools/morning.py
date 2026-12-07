@@ -11,10 +11,12 @@ from __future__ import annotations
 import datetime as dt
 import html
 import json
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dashboard  # noqa: E402
 import drafts  # noqa: E402
 import ideas  # noqa: E402
 import limits  # noqa: E402
@@ -45,9 +47,38 @@ def big_moves(pod: Path, held: list[str], moves: dict) -> list[tuple[str, float]
     return sorted(out, key=lambda x: -abs(x[1]))
 
 
-def why_known(pod: Path, t: str, as_of: dt.date) -> list[str]:
-    """What the pod already knows that might explain a move: new raw files and read-throughs in the last 3 days."""
-    since = as_of - dt.timedelta(days=3)
+# Plain words for the raw file kinds the collector brings in (checked in this order).
+FILE_KINDS = [
+    (r"_(?:SEC_)?13D", "13D", "13D ownership filing", "13D ownership filings"),
+    (r"_(?:SEC_)?13G", "13G", "13G ownership filing", "13G ownership filings"),
+    (r"_(?:SEC_)?FORM\s?144", "Form 144", "Form 144 planned insider sale", "Form 144 planned insider sales"),
+    (r"_(?:SEC_)?FORM\s?4", "Form 4", "Form 4 insider trade", "Form 4 insider trades"),
+    (r"_(?:SEC_)?EX99", "Press release", "press release", "press releases"),
+    (r"_(?:SEC_)?8-?K", "8-K", "8-K company announcement", "8-K company announcements"),
+    (r"_(?:SEC_)?10-?Q", "10-Q", "quarterly report (10-Q)", "quarterly reports (10-Q)"),
+    (r"_(?:SEC_)?10-?K", "10-K", "annual report (10-K)", "annual reports (10-K)"),
+    (r"(?i)transcript|_CALL_", "Call", "call transcript", "call transcripts"),
+    (r"_SEC_", "SEC", "other SEC filing", "other SEC filings"),
+]
+NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine"}
+
+
+def file_kind(name: str) -> tuple[str, str, str]:
+    """(short form, one, many) for a raw file name."""
+    base = name.split("__", 1)[0].upper()
+    for pat, short, one, many in FILE_KINDS:
+        if re.search(pat, base, re.I):
+            return short, one, many
+    return "File", "other file", "other files"
+
+
+def _join(parts: list[str]) -> str:
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def new_files(pod: Path, t: str, as_of: dt.date, days: int = 3) -> list[tuple[dt.date, str]]:
+    """(day it arrived, file name) for raw files that came in during the last few days, newest first."""
+    since = as_of - dt.timedelta(days=days)
     out = []
     raw = pod / "names" / t / "raw"
     if raw.exists():
@@ -56,14 +87,51 @@ def why_known(pod: Path, t: str, as_of: dt.date) -> list[str]:
                 day = dt.date.fromisoformat(d.name[:10])
             except ValueError:
                 continue
-            if day < since:
-                break
-            files = [p.name for p in d.iterdir() if p.is_file()]
-            if files:
-                out.append(f"New file(s) on {day:%d %b}: {', '.join(files[:3])}{' …' if len(files) > 3 else ''}")
-    for r in read_throughs.for_name(pod, t, since)[:3]:
+            if day < since or day > as_of:
+                continue
+            out += [(day, p.name) for p in sorted(d.iterdir()) if p.is_file() and not p.name.startswith(".")]
+    return out
+
+
+def files_sentence(files: list[tuple[dt.date, str]]) -> str:
+    """'3 new files since Sat 5 Dec: two 13G/13D ownership filings and a Form 4 insider trade.' Never raw file names."""
+    if not files:
+        return ""
+    counts: dict = {}
+    for _, name in files:
+        _, one, many = file_kind(name)
+        counts.setdefault((one, many), 0)
+        counts[(one, many)] += 1
+    parts = [(("an " if one[0] in "aeiou8" else "a ") + one) if n == 1 else f"{NUM_WORDS.get(n, n)} {many}"
+             for (one, many), n in sorted(counts.items(), key=lambda kv: -kv[1])]
+    first = min(d for d, _ in files)
+    n = len(files)
+    return f"{n} new file{'s' if n != 1 else ''} in the pod since {first:%a} {first.day} {first:%b}: {_join(parts)}."
+
+
+def file_labels(files: list[tuple[dt.date, str]]) -> list[str]:
+    """Short labels for the click-through list: '8-K 2026-10-27 (arrived 5 Dec)'."""
+    out = []
+    for day, name in files:
+        short, one, _ = file_kind(name)
+        m = re.search(r"(\d{4}-\d{2}-\d{2}|20\d{2}Q[1-4])", name.split("__", 1)[0])
+        out.append(f"{one[0].upper() + one[1:]}{', dated ' + m.group(1) if m else ''} (in the pod since {day.day} {day:%b})")
+    return out
+
+
+def why_known(pod: Path, t: str, as_of: dt.date) -> list[str]:
+    """What the pod already knows that might explain a move, in plain sentences: new raw files and read-throughs
+    in the last 3 days."""
+    out = []
+    s = files_sentence(new_files(pod, t, as_of))
+    if s:
+        out.append(s)
+    for r in read_throughs.for_name(pod, t, as_of - dt.timedelta(days=3))[:3]:
         out.append(f"{r['source']}: {r['headline']}")
     return out
+
+
+_strip = dashboard.strip_tags
 
 
 def _time(s: str) -> str:
@@ -96,19 +164,20 @@ def markets_html(moves: dict, book_pct: float | None = None) -> str:
             cells.append(f"<div title='{e(sym)} last trade {e(_time(when))}, against the last close. Futures aren&#39;t "
                          f"in the free data, so this is the fund that tracks the index.'><div class='k'>{e(name)}</div>"
                          f"<div class='v {'good' if pct > 0 else 'crit' if pct < 0 else ''}'>{pct:+.2f}%</div>"
-                         f"<div class='s'>{e(sym)}{', ' + e(_time(when)) if _time(when) else ''}</div></div>")
+                         f"<div class='s'>{e(sym)}{', ' + e(_time(when)[4:]) if _time(when) else ''}</div></div>")
         else:
             cells.append(f"<div><div class='k'>{e(name)}</div><div class='v muted'>–</div><div class='s'>no price yet</div></div>")
     if book_pct is not None:
-        cells.append(f"<a href='#book' style='text-decoration:none;color:inherit'><div class='k'>Your book</div>"
+        cells.append(f"<div class='book' onclick=\"location.hash='#book'\" title='Open Book'><div class='k'>Your book</div>"
                      f"<div class='v {'good' if book_pct > 0 else 'crit' if book_pct < 0 else ''}'>{book_pct:+.2f}%</div>"
-                     f"<div class='s'>today</div></a>")
+                     f"<div class='s'>today</div></div>")
     else:
         cells.append("<div><div class='k'>Your book</div><div class='v muted'>–</div><div class='s'>link Alpaca</div></div>")
     return f"<div class='mkts'>{''.join(cells)}</div>"
 
 
 def _item(kind: str, cls: str, title: str, say: str, primary: str, quiet: list[str], extra: str = "") -> dict:
+    say = (say[:1].upper() + say[1:]) if say else say
     return {"kind": kind, "cls": cls, "title": title, "say": say, "primary": primary, "quiet": quiet, "extra": extra}
 
 
@@ -129,13 +198,17 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
                         (big_moves(pod, watch, moves), "Move on your watchlist")):
         for t, pct in group:
             known = why_known(pod, t, as_of)
-            say = ("What the pod knows so far: " + "; ".join(known[:2]) + ".") if known else \
+            say = (" ".join(k if k.endswith(".") else k + "." for k in known[:2])) if known else \
                 "Nothing new in the pod for this name in the last 3 days, so the reason is still unknown."
+            labels = file_labels(new_files(pod, t, as_of))
+            extra = (f"<details class='files'><summary>Show the {len(labels)} file{'s' if len(labels) != 1 else ''}"
+                     f"</summary><ul>{''.join(f'<li>{e(x)}</li>' for x in labels[:12])}"
+                     f"{'<li>…</li>' if len(labels) > 12 else ''}</ul></details>") if labels else ""
             req = (f"Why did {t} move {pct:+.1f}% on {as_of:%d %b %Y}? Find the news or filing behind it and explain it "
                    "in plain English, with sources, and say whether it touches the thesis.")
             items.append(_item(kind, "move", f"{t} {pct:+.1f}% today", say,
                                f"<button class='run' onclick=\"askAgent('{e(t)}','A9',{e(json.dumps(req))})\">Find out why</button>",
-                               [f"<a class='run ghost' href='#name-{e(t)}'>Open company page</a>"]))
+                               [f"<a class='run ghost' href='#name-{e(t)}'>Open company page</a>"], extra))
     for r in [r for r in ideas.load_log(pod) if r.get("status") == "new"][:3]:
         t = r.get("ticker", "")
         side = (r.get("side") or "").lower()
@@ -159,7 +232,7 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
         items.append(_item("Limits to growth", "limit", f"{t}: {x['title']} is {limits.STATUS_WORD[x['status']].lower()}",
                            f"{limits._fmt(x['value'])} {x['metric']}; it bites at {x['bites_at']}. "
                            f"{limits.STATUS_HELP[x['status']]}",
-                           f"<a class='run' href='#sec-{e(t)}-limits' onclick=\"location.hash='#name-{e(t)}'\">Open the limits</a>", []))
+                           f"<a class='run' href='#sec-{e(t)}-limits'>Open the limits</a>", []))
     return items
 
 
@@ -183,10 +256,32 @@ def todo_html(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date, 
     return head + desk_html(items) + (f"<div style='margin-top:14px'>{alerts_html}</div>" if alerts_html else "")
 
 
-def headline_count(n: int) -> str:
+def market_phase(now: dt.datetime | None = None) -> str:
+    """Where the US market day is, in New York time: 'before the open', 'today' (market open), 'before tomorrow's
+    open' (after the close) or 'before Monday's open' (Friday evening and weekends)."""
+    try:
+        from zoneinfo import ZoneInfo
+        ny = (now.astimezone(ZoneInfo("America/New_York")) if now and now.tzinfo else
+              dt.datetime.now(ZoneInfo("America/New_York")) if now is None else
+              now.replace(tzinfo=dt.datetime.now().astimezone().tzinfo).astimezone(ZoneInfo("America/New_York")))
+    except Exception:  # no time zone data: fall back to this Mac's clock
+        ny = now or dt.datetime.now()
+    mins = ny.hour * 60 + ny.minute
+    wd = ny.weekday()
+    if wd >= 5 or (wd == 4 and mins >= 16 * 60):
+        return "before Monday's open"
+    if mins < 9 * 60 + 30:
+        return "before the open"
+    if mins < 16 * 60:
+        return "today"
+    return "before tomorrow's open"
+
+
+def headline_count(n: int, now: dt.datetime | None = None) -> str:
     words = {0: "Nothing needs you", 1: "One thing deserves", 2: "Two things deserve", 3: "Three things deserve",
              4: "Four things deserve", 5: "Five things deserve"}
-    return (words.get(n, f"{n} things deserve") + (" your attention before the open." if n else " before the open."))
+    when = market_phase(now) if now is not None else "before the open"
+    return words.get(n, f"{n} things deserve") + (" your attention " if n else " ") + when + "."
 
 
 def asia_html(pod: Path, as_of: dt.date) -> str:
@@ -211,7 +306,7 @@ def catalysts_week_html(pod: Path, g: dict, as_of: dt.date) -> str:
     items = "".join(
         f"<li><span class='kick' style='display:inline-block;width:92px'>{x['date']:%a %-d %b}</span>"
         + (f"<a href='#name-{e(x['ticker'])}'><b>{e(x['ticker'])}</b></a> " if x["ticker"] else "")
-        + f"{e(x['event'])}</li>" for x in evs[:6]
+        + f"{e(_strip(x['event']))}</li>" for x in evs[:6]
     )
     return (f"<div class='plain'><div class='kick'>Next 7 days</div><ul>{items}</ul>"
             f"<a class='small' href='#calendar'>The full quarter →</a></div>")

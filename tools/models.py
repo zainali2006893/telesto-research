@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dashboard  # noqa: E402
 import rules_sheet as rs  # noqa: E402
 import variant_table as vt  # noqa: E402
 from rawtext import UnreadableFile, read_text  # noqa: E402
@@ -210,7 +211,7 @@ def render(name_dir: Path, as_of: dt.date | None = None, ticker: str = "") -> st
         moves = (f"<details style='margin-top:10px'><summary class='small'>How the numbers moved "
                  f"({c['consensus_count']} consensus file(s), {c['ours_count']} saved version(s) of yours)</summary>"
                  f"<ul class='small'>{items}</ul></details>")
-    note = (f"Consensus from {e(src[1].name)} ({when}). Licensed data: it stays on this Mac. "
+    note = (f"Consensus from <span title='{e(src[1].name)}'>{e(dashboard.export_name(src[1].name))}</span> ({when}). Licensed data: it stays on this Mac. "
             if src else "No consensus file yet. ") + ("Your column is your estimates.csv." if c["has_ours"] else
                                                        "Your column fills from your estimates.")
     return (f"<div class='subpanel'><div class='row' style='align-items:baseline'><div class='subhead'>Consensus model and "

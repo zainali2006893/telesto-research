@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sector_pack  # noqa: E402
 import supply_map  # noqa: E402
+import dashboard  # noqa: E402
 import theme  # noqa: E402
 
 e = html.escape
@@ -81,12 +82,24 @@ def events(pod: Path, g: dict, as_of: dt.date, days: int = DAYS_AHEAD) -> list[d
                     "First read on demand for the chips and servers your names depend on", "TWSE rule", kind="rt")
             d = dt.date(d.year + (d.month == 12), d.month % 12 + 1, 10)
     out.sort(key=lambda x: (x["date"], ORDER.index(x["kind"]), x["ticker"]))
+    seen: dict = {}
+    for x in out:   # the same wording on two dates is often a copy-paste slip: say so, never change the file
+        key = (x["ticker"], dashboard.strip_tags(x["event"]).lower())
+        if key in seen and x["event"]:
+            x["same_as"] = seen[key]
+        else:
+            seen.setdefault(key, x["date"])
     return out
 
 
 def _tk(x: dict) -> str:
     t = x.get("ticker") or ""
     return f"<a href='#name-{e(t)}'><b>{e(t)}</b></a> " if t else ""
+
+
+def _plain(text: str) -> str:
+    """Event text for the screen: source tags like [calc] or [src: ...] dropped (they stay in the CSV)."""
+    return dashboard.strip_tags(text or "")
 
 
 def _tag(kind: str) -> str:
@@ -102,13 +115,17 @@ def render(pod: Path, g: dict, as_of: dt.date) -> str:
     boxes = []
     for d in week:
         items = [x for x in evs if x["date"] == d]
-        body = "".join(f"<div class='cev {x['kind']}' title='{e(x['why'] or x['source'])}'>"
-                       f"{_tk(x)}{e(x['event'])}</div>" for x in items) \
+        body = "".join(f"<div class='cev {x['kind']}' title='{e(_plain(x['why'] or x['source']))}'>"
+                       f"{_tk(x)}{e(_plain(x['event']))}</div>" for x in items) \
             or "<div class='small muted'>Nothing</div>"
         boxes.append(f"<div class='cday{' today' if d == as_of else ''}'><b>{d:%a} {d.day} {d:%b}</b>{body}</div>")
     rest = [x for x in evs if x["date"] > week[-1] + dt.timedelta(days=2)]
-    rows = "".join(f"<tr class='{x['kind']}'><td>{x['date'].day} {x['date']:%b}</td><td>{_tk(x)}"
-                   f"{e(x['event'])}</td><td>{_tag(x['kind'])}</td><td class='small muted'>{e(x['why'])}</td></tr>"
+    rows = "".join(f"<tr class='{x['kind']}'><td class='cdate'>{x['date'].day} {x['date']:%b}</td><td>{_tk(x)}"
+                   f"{e(_plain(x['event']))}"
+                   + (f"<div class='cwhy'>{e(_plain(x['why']))}</div>" if _plain(x['why']) else "")
+                   + (f"<div class='cwhy warn'>Same wording as the {x['same_as'].day} {x['same_as']:%b} row. If these are "
+                      f"different releases, check the numbers in desk/calendar.csv.</div>" if x.get('same_as') else "")
+                   + f"</td><td class='ctype'>{_tag(x['kind'])}</td></tr>"
                    for x in rest)
     legend = "".join(_tag(k) for k in ORDER[:4])
     return (theme.page_head("Calendar · the next quarter", 'This week' if monday <= as_of else 'Next week',
@@ -116,7 +133,7 @@ def render(pod: Path, g: dict, as_of: dt.date) -> str:
                             "its page.", right=legend)
             + f"<div class='cweek'>{''.join(boxes)}</div><h2>Rest of the quarter</h2>"
             + (f"<div class='scroll'><table class='cal'><thead><tr><th>Date</th><th>Event</th><th>Type</th>"
-               f"<th>Why it matters</th></tr></thead><tbody>{rows}</tbody></table></div>" if rows else
+               f"</tr></thead><tbody>{rows}</tbody></table></div>" if rows else
                "<p class='muted'>Nothing dated yet after this week.</p>")
             + "<p class='small muted'>Add an event as a row in desk/calendar.csv (ticker MACRO for macro events), or a "
               "main catalyst date in a rules sheet. Earnings dates that companies haven't announced yet aren't shown.</p>")
@@ -127,10 +144,17 @@ CSS = """
 @media(max-width:900px){.cweek{grid-template-columns:1fr}}
 .cday{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px;min-height:110px}
 .cday.today{border-color:var(--accent);box-shadow:inset 0 3px 0 var(--brand-red)}
-.cev{font-size:12.5px;border-radius:6px;padding:6px 8px;background:#EEF1F7;color:var(--ink)}
-.cev.held,tr.held td:first-child{box-shadow:inset 3px 0 0 var(--brand-red)}.cev.held{background:#F8E9EB}
-.cev.rt{background:#E6F2EC}.cev.macro{background:#EFEAF6}
-.ctag{display:inline-block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;padding:3px 8px;border-radius:5px;margin-left:4px;background:#EEF1F7;color:var(--ink2)}
-.ctag.held{background:var(--brand-red);color:#fff}.ctag.rt{background:#E6F2EC}.ctag.macro{background:#EFEAF6}
-table.cal tr.held td{background:#FCF4F5}
+.cev{font-size:12.5px;border-radius:6px;padding:6px 8px 6px 10px;background:#F1F2F5;color:var(--ink);border-left:3px solid #9AA0AE}
+.cev.held{background:#FBEAEC;border-left-color:#C84B57}
+.cev.ours{background:#E8F0FB;border-left-color:#2D6CA8}
+.cev.rt{background:#E4F3EA;border-left-color:#2F7D57}
+.cev.macro{background:#FCF1DE;border-left-color:#B7791F}
+.ctag{display:inline-block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;padding:3px 8px;border-radius:5px;margin-left:4px;background:#F1F2F5;color:#555B6B;white-space:nowrap}
+.ctag.held{background:#C84B57;color:#fff}
+.ctag.ours{background:#DCE8F8;color:#1F4E8C}
+.ctag.rt{background:#DDF0E4;color:#23683F}
+.ctag.macro{background:#FBEBCD;color:#8A5A0B}
+table.cal td.cdate{white-space:nowrap;width:72px}table.cal td.ctype{white-space:nowrap;width:1%}
+table.cal .cwhy{font-size:12.5px;color:var(--muted);margin-top:3px}table.cal .cwhy.warn{color:var(--warn)}
+table.cal tr.held td{background:#FCF4F5}table.cal tr.held td:first-child{box-shadow:inset 3px 0 0 #C84B57}
 """
