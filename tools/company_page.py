@@ -31,6 +31,7 @@ import read_throughs  # noqa: E402
 import review  # noqa: E402
 import structured_forms as sf  # noqa: E402
 import theme  # noqa: E402
+import thesis_lights  # noqa: E402
 
 e = html.escape
 
@@ -550,6 +551,15 @@ def _context_banners(n: dict, pod: Path, as_of: dt.date) -> str:
     """Read-throughs since you last looked, new raw files and thesis drift, under the company's header."""
     t = n["ticker"]
     out = []
+    rep = n["dir"] / "report"
+    raw = n["dir"] / "raw"
+    if (not (rep.exists() and any(rep.glob("*.md"))) and not drafts.pending(pod, n["dir"]) and raw.exists()
+            and any(p.is_file() and p.name not in ("README.md", "raw_manifest.json") for p in raw.rglob("*"))):
+        out.append(f"<div class='card' style='margin-top:14px'><b>This page is still blank.</b> <span class='small muted'>"
+                   "The starter pack reads the newest filings and calls once and drafts What the street thinks, "
+                   "Valuation, Limits to growth and the Bear case, each with its reasoning. You approve each one."
+                   f"</span><div style='margin-top:8px'><button class='run' onclick=\"runAgent('A15','{e(t)}')\">"
+                   "Draft the starter pack</button></div></div>")
     dr = review.drift(n["dir"], as_of)
     if dr:
         out.append(f"<div class='banner'>Thesis drift: {e(dr)}</div>")
@@ -744,7 +754,7 @@ def _earnings_body(n: dict, as_of: dt.date) -> tuple[str, str]:
 
 
 def _sentiment_body(t: str, name_dir: Path, pod: Path) -> tuple[str, str]:
-    parts = []
+    parts = [x for x in [_insider_part(name_dir)] if x]
     sp = name_dir / "packet" / "short_panel.md"
     if sp.exists():
         parts.append(f"<details><summary>Short interest, borrow cost, insider sales <span class='by'>· {_mtime(sp)}"
@@ -766,6 +776,30 @@ def _limits_body(body_html: str, name_dir: Path) -> str:
         return body_html
     return (limits.cards_html(lims) + "<details class='why'><summary>The full text with the reasoning</summary>"
             + body_html + "</details>")
+
+
+def _changes_extra(name_dir: Path) -> str:
+    """The mechanical 'what changed' list (tools/changes.py) under Management: facts and counts, no judgement."""
+    ch = name_dir / "packet" / "changes.md"
+    if not ch.exists():
+        return ""
+    text = ch.read_text(encoding="utf-8", errors="replace").split("\n", 1)[-1]
+    return (f"<details class='subpanel'><summary class='subhead' style='cursor:pointer'>What changed: calls, reports, "
+            f"footnotes, insiders <span class='small muted' style='font-weight:400'>· facts, automatic · {_mtime(ch)}"
+            f"</span></summary>{dashboard.md(text, compact_tags=True)}</details>")
+
+
+def _insider_part(name_dir: Path) -> str:
+    """The insider-trade part of packet/changes.md, for the Sentiment section."""
+    ch = name_dir / "packet" / "changes.md"
+    if not ch.exists():
+        return ""
+    text = ch.read_text(encoding="utf-8", errors="replace")
+    m = re.search(r"^## Insider trades.*?(?=^## |\Z)", text, re.S | re.M)
+    if not m or "**" not in m.group(0):
+        return ""
+    return (f"<details open><summary>Insider flags <span class='by'>· {_mtime(ch)}</span></summary>"
+            f"{dashboard.md(m.group(0).split(chr(10), 1)[-1], compact_tags=True)}</details>")
 
 
 def _signals_extra(name_dir: Path) -> str:
@@ -883,6 +917,12 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
                 block = _append_inside(block, _rules_table(n))
             out.append(block)
             if k == "thesis":
+                try:
+                    card = thesis_lights.html_block(thesis_lights.score(name_dir, pod, as_of))
+                except Exception:   # an odd rules sheet must not break the page
+                    card = ""
+                if card:
+                    out[-1] = _append_inside(out[-1], card)
                 one = dashboard.one_liner(n.get("thesis_md") or "")
                 if one:
                     out[-1] = _append_inside(out[-1], f"<div class='oneline'>{theme.kicker('The view in one line')}"
@@ -909,6 +949,8 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
             extra = _bear_cards(n)
         elif k == "signals":
             extra = _signals_extra(name_dir)
+        elif k == "management":
+            extra = _changes_extra(name_dir)
         block = _ai_section(s, t, name_dir, waiting_in, num, extra)
         if k == "limits":
             block = re.sub(r"<div class='body'>(.*?)</div>(?=</div>)",

@@ -421,7 +421,14 @@ class Refresher:
 
         def work():
             try:
+                if any(d for _, d in filer.inbox_files(self.pod)):   # Bloomberg / Capital IQ drop folders
+                    filer.file_inbox(self.pod)
+                maybe_starters(self.pod)
                 market.refresh(self.pod)
+                try:
+                    ideas.refresh_universe(self.pod)   # once a day: the stocks the idea finder screens
+                except Exception:
+                    pass
             except Exception as ex:  # never let a network hiccup take the app down
                 market._save_status(self.pod, {"when": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
                                                "linked": True, "steps": [], "problems": [f"refresh failed: {ex}"]})
@@ -1108,7 +1115,7 @@ def workshop_page(g: dict, pod: Path, have: bool) -> str:
 
 def intake_page(g: dict, pod: Path) -> str:
     opts = "".join(f"<option value='{e(n['ticker'])}'>{e(n['ticker'])}</option>" for n in g["names"])
-    inbox = sorted(p.name for p in (pod / "inbox").glob("*") if p.is_file() and not p.name.startswith("."))
+    inbox = [p.relative_to(pod / "inbox").as_posix() for p, _ in filer.inbox_files(pod)]
     left = ("<h2>Still in inbox/</h2><div class='card'>" + "".join(f"<div><code>{e(x)}</code></div>" for x in inbox) +
             "<p class='small muted'>The pod couldn't tell which name these belong to. Pick the name above and drop them again, or rename them "
             "with the ticker and the type (e.g. <code>CBRS transcript Q3 2026.pdf</code>).</p></div>") if inbox else ""
@@ -1129,6 +1136,11 @@ def intake_page(g: dict, pod: Path) -> str:
             f"{opts}</select></p>"
             "<div id='drop'><div style='font:500 20px/1.3 var(--serif)'>Drop files here</div>"
             "<div class='small muted'>Bloomberg and Capital IQ files stay private (house rule 8).</div></div>"
+            "<p class='small'><b>Drop folders.</b> Save Bloomberg exports straight into <code>inbox/bloomberg/</code> and "
+            "Capital IQ exports into <code>inbox/capiq/</code> (in your pod folder). The app files them within 15 "
+            "minutes, whatever they are called, as long as the ticker or company name is in the file name or the "
+            "first lines. A file whose name or first lines say consensus or estimates is filed as a consensus model, "
+            "so the Valuation table and the estimate trend pick it up.</p>"
             "<pre class='log' id='uplog'></pre>" + left + log)
 
 
@@ -1219,6 +1231,9 @@ def do_upload(pod: Path, filename: str, data: bytes, ticker: str = "") -> dict:
         problems = raw_guard.verify(pod / "names" / t)
         bad = {k: v for k, v in problems.items() if v}
         lock = "locked by raw_guard" if not bad else f"raw_guard reports problems: {bad}"
+        started = maybe_starters(pod)
+        if t in started:
+            lock += ". The starter pack is drafting Street view, Valuation, Limits and Bear case for it"
         return {"ok": True, "message": f"{name} -> {mine[0][1]} ({lock})"}
     why = next((w for o, w in rejected if o == name), "not filed")
     return {"ok": False, "message": f"{name}: left in inbox/: {why}"}
@@ -1285,7 +1300,51 @@ def create_name(pod: Path, ticker: str, sector: str = "", company: str = "") -> 
             w = csv.DictWriter(f, fieldnames=fields)
             w.writeheader()
             w.writerows(rows)
-    return {"ok": True, "ticker": t, "message": f"Made names/{t}/. Next: your first read (step 2)."}
+    pend = _starter_pending(pod) | {t}
+    _set_starter_pending(pod, pend)
+    started = maybe_starters(pod)
+    then = ("The starter pack is drafting Street view, Valuation, Limits and Bear case now." if t in started else
+            "Once its first filings or a call transcript arrive (daily.sh fetches SEC filings, or drop files in), a "
+            "starter pack drafts Street view, Valuation, Limits and Bear case in one run, so the page never starts blank.")
+    return {"ok": True, "ticker": t, "message": f"Made names/{t}/. {then}"}
+
+
+STARTER_KEY = "starter_pending"
+STARTER_FILES = re.compile(r"(?i)_SEC_(10Q|10K|20F|S1|424B|EX99|8K|6K)|TRANSCRIPT|_CALL")
+
+
+def _starter_pending(pod: Path) -> set[str]:
+    return set(collector.load_config(pod).get(STARTER_KEY) or [])
+
+
+def _set_starter_pending(pod: Path, names: set[str]) -> None:
+    p = pod / "pod_config.json"
+    try:
+        cfg = json.loads(p.read_text()) if p.exists() else {}
+    except ValueError:
+        return
+    cfg[STARTER_KEY] = sorted(names)
+    p.write_text(json.dumps(cfg, indent=2) + "\n")
+
+
+def maybe_starters(pod: Path) -> list[str]:
+    """Names added in the app get one starter pack run, once their first filing or call has arrived."""
+    pend = _starter_pending(pod)
+    if not pend or not agent_runner.claude_bin():
+        return []
+    started, before = [], set(pend)
+    for t in sorted(before):
+        raw = pod / "names" / t / "raw"
+        if not (pod / "names" / t).is_dir():
+            pend.discard(t)
+            continue
+        if raw.exists() and any(STARTER_FILES.search(p.name) for p in raw.rglob("*") if p.is_file()):
+            if queue_for(pod).add({"kind": "agent", "agent": "A15", "ticker": t}) >= 0:
+                started.append(t)
+            pend.discard(t)
+    if pend != before:
+        _set_starter_pending(pod, pend)
+    return started
 
 
 CHAT_HELP = {"A0": "Bring a view, a headline or a half-formed idea. It asks what you'd need to believe and argues the "
@@ -1828,7 +1887,7 @@ def make_server(pod: Path, port: int) -> ThreadingHTTPServer:
 
 
 def serve(pod: Path = POD, port: int = 8765, open_browser: bool = True) -> int:
-    for sub in ("inbox", "runs"):
+    for sub in ("inbox", "runs", "inbox/bloomberg", "inbox/capiq"):   # the two drop folders for exports
         (pod / sub).mkdir(exist_ok=True)
     stale = pod / "runs" / ".running"
     if stale.exists():

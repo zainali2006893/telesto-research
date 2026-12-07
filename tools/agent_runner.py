@@ -58,7 +58,7 @@ SKILLS = {"A0": "a0-sparring-partner", "A1": "a1-radar-hedges", "A2": "a2-fact-b
           "A3": "a3-variant-analyst", "A4": "a4-credibility-analyst", "A5": "a5-expression-analyst",
           "A6": "a6-bear-panel", "A7": "a7-synthesis-coach", "A8": "a8-post-mortem", "A9": "a9-link-hunter",
           "A10": "a10-map-coach", "A11": "a11-idea-pitcher", "A12": "a12-doc-helper",
-          "A13": "a13-limits-to-growth", "A14": "a14-investor-lens"}
+          "A13": "a13-limits-to-growth", "A14": "a14-investor-lens", "A15": "a15-starter-pack"}
 INTERACTIVE = {"A0", "A7", "A10", "A14"}          # conversations: talked to in the app (tools/agent_chat.py), never one-shot runs
 TIMEOUT_S = 45 * 60
 
@@ -82,6 +82,7 @@ NO_READ = {
     "A11": ["notes/**", "memo.md", "estimates.csv"],
     "A12": ["notes/**", "memo.md", "estimates.csv"],
     "A13": ["notes/**", "thesis.md", "memo.md", "estimates.csv"],
+    "A15": ["notes/**", "thesis.md", "memo.md", "estimates.csv"],
     "A14": ["raw/**", "memo.md", "estimates.csv", "notes/journal.md", "notes/first_read*"],
 }
 # Agents whose bundle holds the read-through files: rebuilt (mechanically) before they start.
@@ -157,7 +158,7 @@ def disallowed(agent: str, ticker: str | None) -> list[str]:
 # Hard caps per one-shot run, so a run that goes round in circles can't eat the 5-hour limit.
 # turns = Claude Code's --max-turns; budget = --max-budget-usd, Claude Code's own API-price estimate
 # (on Pro you pay nothing extra: it is just a yardstick for how much of the limit a run uses).
-LIMITS = {"A2": {"turns": 30, "budget": 2.50}}
+LIMITS = {"A2": {"turns": 30, "budget": 2.50}, "A15": {"turns": 30, "budget": 3.00}}
 DEFAULT_LIMITS = {"turns": 25, "budget": 1.50}
 # Tools a one-shot run never needs. Sub-agents start cold and re-read everything (the old A6 cost); the to-do
 # list and notebooks are padding. Web tools only for the agents whose skill uses the web (A9 finds free sources).
@@ -383,6 +384,30 @@ def unchanged(agent: str, ticker: str | None, pod: Path = POD) -> dict | None:
     return None if probs else r
 
 
+STARTER_PARTS = (("street", "starter_street.md"), ("valuation", "starter_valuation.md"),
+                 ("limits", "starter_limits.md"), ("bear", "starter_risks.md"))
+
+
+def split_starter(path: Path) -> list[str]:
+    """Split the starter pack into one draft per report section ('# Part N: ...' headings). Returns the files written."""
+    text = path.read_text(encoding="utf-8")
+    parts = re.split(r"(?m)^# Part (\d)\s*:[^\n]*\n", text)
+    out = []
+    t = path.parent.parent.name
+    for i in range(1, len(parts) - 1, 2):
+        n = int(parts[i])
+        if not 1 <= n <= len(STARTER_PARTS):
+            continue
+        body = parts[i + 1].strip()
+        if not body:
+            continue
+        name = STARTER_PARTS[n - 1][1]
+        title = {1: "What the street thinks", 2: "Valuation", 3: "Limits to growth", 4: "Bear case"}[n]
+        (path.parent / name).write_text(f"# {t}: {title} (starter pack draft)\n\n{body}\n", encoding="utf-8")
+        out.append(name)
+    return out
+
+
 def runs_dir(pod: Path) -> Path:
     return pod / "runs"
 
@@ -605,6 +630,8 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
             probs = check_agent_output.check(agent, out_path, memo=memo if memo and memo.exists() else None, pod=pod)
             rec["check"] = "PASS" if not probs else "FAIL"
             rec["problems"] = probs
+            if agent == "A15" and not probs and name_dir is not None:   # four drafts, one per report section
+                rec["drafts"] = split_starter(out_path)
             if agent == "A2" and not probs and name_dir is not None:   # remember what this fact base covers
                 inp = name_dir / "agents" / "inputs"
                 if (inp / "A2_pending.txt").exists():

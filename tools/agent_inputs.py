@@ -83,7 +83,7 @@ SPECS: dict[str, Spec] = {
                 "raw/**/*_SEC_8K*", "raw/**/*_SEC_EX99*", "raw/**/*_SEC_6K*", "raw/**/*_SEC_20F*",
                 "raw/**/*_SEC_S1*", "raw/**/*_SEC_424B*", "raw/**/*_SEC_PROXY*", "guidance.csv",
                 "packet/guidance_check.md", "packet/guidance_draft.csv", "packet/actuals_xbrl.csv",
-                "packet/transcripts/*.csv"], [],
+                "packet/transcripts/*.csv", "packet/changes.md"], [],
                ["notes/", "thesis.md", "estimates.csv", "memo.md", "notes/credibility_mine.md (until you have written it)"],
                "agents/credibility_card.md"),
     "A5": Spec("Expression analyst", "variant",
@@ -132,6 +132,13 @@ SPECS: dict[str, Spec] = {
                 [], ["notes/", "thesis.md (it finds the limits from the company's facts, not from your view)",
                      "memo.md", "estimates.csv", "all but the newest call transcripts"],
                 "agents/limits.md"),
+    "A15": Spec("Starter pack", None,
+                ["raw/**/*_SEC_10Q*", "raw/**/*_SEC_10K*", "raw/**/*_SEC_20F*", "raw/**/*_SEC_S1*", "raw/**/*_SEC_424B*",
+                 "raw/**/*_SEC_EX99*", "raw/**/*_SEC_8K*", "raw/**/*TRANSCRIPT*", "raw/**/*CALL*", "raw/**/*BBG*",
+                 "raw/**/*CIQ*", "metrics.csv", "packet/packet.md", "packet/changes.md", "reverse_dcf.json"], [],
+                ["notes/", "thesis.md", "notes/why_we_differ.md (your view stays yours)", "memo.md", "estimates.csv",
+                 "older filings (only the newest of each kind)"],
+                "agents/starter_pack.md"),
     "A14": Spec("Behavioural sparring partner", None,
                 ["thesis.md", "notes/why_we_differ.md", "rules_sheet.md", "report/*.md", "agents/lens_debate.md"],
                 ["skills/a14-investor-lens/principles.md"],
@@ -310,7 +317,8 @@ def sources(agent: str, name_dir: Path | None, pod: Path = POD) -> list[Path]:
     ticker = name_dir.name if name_dir else ""
     files: list[Path] = []
     if name_dir is not None and not spec.desk:
-        files += collect(name_dir, spec.reads, None, ticker)
+        # packet/changes.md is rebuilt from raw/ just before the run, so raw/ already stands for it here
+        files += [p for p in collect(name_dir, spec.reads, None, ticker) if p.name != "changes.md"]
     files += collect(pod, spec.pod_reads, None, ticker)
     packs = ["core"] + ([sector_pack.sector_of(ticker, pod) or ""] if ticker else sector_pack.sectors_in_watchlist(pod))
     for x in packs:
@@ -406,6 +414,9 @@ def a2_plan(name_dir: Path, files: list[tuple[str, Path]], full: bool = False) -
 # (the XBRL actuals in packet/). Old 10-Qs and 10-Ks repeat the actuals, so only the newest of each goes in.
 A4_KEEP = {"TRANSCRIPT": 8, "CALL": 8, "EX99": 8, "8K": 2, "6K": 8, "10Q": 1, "10K": 1, "20F": 1, "40F": 1,
            "S1": 1, "F1": 1, "424B": 1, "PROXY": 0, "DEF14A": 0}
+A15_KEEP = {"TRANSCRIPT": 2, "CALL": 2, "EX99": 2, "8K": 1, "6K": 2, "10Q": 1, "10K": 1, "20F": 1, "40F": 1,
+            "S1": 1, "F1": 1, "424B": 1, "BBG": 2, "CIQ": 2}
+A15_MAX_CHARS = 320_000  # about 80k tokens: the starter pack is one lean pass
 A13_CALLS = 2         # newest call transcripts the limits analyst reads
 A4_MAX_CHARS = 400_000   # about 100k tokens (it was over 450k on a name with 8 calls and 2 years of filings)
 
@@ -445,6 +456,12 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
         return False, f"BLOCKED: {agent} {spec.name} may not start: {why}", None
 
     ticker = name_dir.name if name_dir else ""
+    if agent in ("A4", "A15") and name_dir is not None and as_of is None:
+        try:   # the mechanical "what changed" list (calls, reports, footnotes, insiders) they explain
+            import changes
+            changes.build(name_dir, pod)
+        except Exception:   # never block a run on it
+            pass
     files: list[tuple[str, Path]] = []
     if name_dir is not None and not spec.desk:
         files += [(f"{ticker}/" + p.relative_to(name_dir).as_posix(), p)
@@ -469,6 +486,13 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
     if agent == "A4" and name_dir is not None:
         plan = a4_plan(files)
         files = plan["keep"]
+
+    if agent == "A15" and name_dir is not None:   # one lean pass: newest filing of each kind, 2 newest calls
+        raw = [x for x in files if "/raw/" in "/" + x[0]]
+        rest = [x for x in files if "/raw/" not in "/" + x[0]]
+        keep, left = _select(raw, A2_SKIP, A15_KEEP, "A15")
+        keep.sort(key=lambda x: -(_dated(x[0]) or dt.date.min).toordinal())
+        files = _size_cap(keep, A15_MAX_CHARS, left) + rest
 
     if agent == "A13" and name_dir is not None:   # lean: only the newest calls (what management says limits growth)
         calls = sorted([x for x in files if "/raw/" in "/" + x[0]], key=lambda x: _dated(x[0]) or dt.date.min, reverse=True)

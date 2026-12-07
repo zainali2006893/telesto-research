@@ -86,6 +86,9 @@ h2.serif,.serif{font-family:var(--serif);font-weight:400}
 /* ---------- the dark one-line callout (once per page) ---------- */
 .oneline{background:var(--grad);color:#fff;border-radius:12px;padding:24px 30px;margin:22px 0 8px}
 .oneline .kick{color:#B6AECB}.oneline p{font:400 23px/1.45 var(--serif);margin:10px 0 0;color:#fff}
+.scorecard{margin:18px 0 6px}.scorecard .light{padding:8px 0;border-top:1px solid var(--line,#e6e3ec)}
+.scorecard .light .tag{display:inline-block;min-width:104px;font-size:12px}.scorecard .light.ok .tag{color:#1f7a4d}
+.scorecard .light.warn .tag{color:#a86400}.scorecard .light.bad .tag{color:#b3261e}.scorecard .why{margin:4px 0 0 108px}
 /* ---------- Companies: three columns ---------- */
 .namecard.on{display:grid;grid-template-columns:230px minmax(0,1fr) 340px;gap:0;margin:-44px -48px 0}
 @media(max-width:1200px){.namecard.on{grid-template-columns:200px minmax(0,1fr) 300px}}

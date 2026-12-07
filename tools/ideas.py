@@ -8,6 +8,14 @@ Step 1, screens (free, mechanical, same answer every time) -> desk/ideas/candida
                     (latest screen export; P/B columns: pb, p_b, price_to_book, p/b)
     read-through    two or more read-throughs reached a name in the last 7 days (supply-chain map)
     radar card      the cards in the latest weekly radar (normal ideas)
+    split from semis  a stock that moved 15+ points away from SMH over about a month (with "no new file in the pod"
+                    when it is one of your names and nothing arrived in raw/ in that time)
+    squeeze set-up  one of your names with high short interest (5+ days to cover) that rose 10%+ in a week
+    Taiwan sales    a Taiwan company in a sector pack's tw_revenue list whose sales growth sped up 10+ points
+                    against its own 6-month average (monthly sales, free from TWSE)
+The screens read your own price files (data/prices/) and a wider universe of stocks you are NOT following
+(each sector pack's "universe" list, daily closes from Alpaca, read-only, into data/universe/prices/, refreshed
+once a day by the app). Names already on your board are ranked lower, so new names come first.
 Step 2, pitches: the pitch writer reads the candidates and writes desk/ideas/YYYY-MM-DD.md (1 to 3 pitches).
 Step 3, the log: desk/ideas/log.csv, one row per pitch, with the price on the pitch date (from data/prices) and
     Zain's choice: Look closer (a company page is set up), Pass, Later. Passes are tracked: how they did since.
@@ -15,6 +23,7 @@ Step 3, the log: desk/ideas/log.csv, one row per pitch, with the price on the pi
 Usage:
     python3 tools/ideas.py screen           # write today's candidates
     python3 tools/ideas.py log              # add new pitches to the log, show it
+    python3 tools/ideas.py fetch            # daily closes for the universe (Alpaca, read-only)
 """
 from __future__ import annotations
 
@@ -78,6 +87,102 @@ def latest_export(pod: Path) -> Path | None:
     return files[-1] if files else None
 
 
+def universe(pod: Path) -> list[str]:
+    """Every sector pack's universe list, minus names already on your board and the benchmarks."""
+    import sector_pack
+    out: list[str] = []
+    try:
+        for name in sector_pack.available(pod):
+            for t in sector_pack.read_pack(name, pod).get("universe", []):
+                if t.upper() not in out:
+                    out.append(t.upper())
+    except (Exception, SystemExit):
+        return []
+    ours = {p.name.upper() for p in (pod / "names").glob("*") if p.is_dir()} if (pod / "names").exists() else set()
+    return [t for t in out if t not in ours and t not in SKIP]
+
+
+def universe_dir(pod: Path) -> Path:
+    return pod / "data" / "universe" / "prices"
+
+
+def refresh_universe(pod: Path, keys: dict | None = None, get=None, now: dt.datetime | None = None,
+                     force: bool = False) -> str:
+    """Daily closes for the universe (Alpaca market data, read-only, the same GET as your own prices). Once a day."""
+    import alpaca_keys
+    import market
+    now = now or dt.datetime.now().astimezone()
+    mark = pod / "data" / "universe" / "last_fetch.txt"
+    if not force and mark.exists() and mark.read_text().strip() == now.date().isoformat():
+        return "already fetched today"
+    keys = alpaca_keys.load(pod) if keys is None else keys
+    if not alpaca_keys.have(keys):
+        return "Alpaca isn't linked, so only your own names are screened"
+    syms = universe(pod)
+    n = 0
+    for i in range(0, len(syms), 50):
+        n += sum(market.fetch_bars(pod, syms[i:i + 50], keys, get or market.http_get, now, universe_dir(pod)).values())
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(now.date().isoformat())
+    return f"{n} new bars for {len(syms)} universe stocks"
+
+
+def _price_files(pod: Path) -> list[tuple[Path, str]]:
+    """(price file, where it came from): your own names first, then the universe (skipping duplicates)."""
+    out, seen = [], set()
+    for folder, tag in ((pod / "data" / "prices", "data/prices"), (universe_dir(pod), "data/universe/prices")):
+        for p in sorted(folder.glob("*.csv")) if folder.exists() else []:
+            if p.stem.upper() not in seen:
+                seen.add(p.stem.upper())
+                out.append((p, tag))
+    return out
+
+
+def _quiet(pod: Path, t: str, since: dt.date) -> bool | None:
+    """True when one of your names got no new raw file since `since`; None when it isn't one of yours."""
+    raw = pod / "names" / t / "raw"
+    if not (pod / "names" / t).exists():
+        return None
+    for d in raw.glob("20*") if raw.exists() else []:
+        try:
+            if dt.date.fromisoformat(d.name[:10]) >= since:
+                return False
+        except ValueError:
+            continue
+    return True
+
+
+def _tw_screen(pod: Path, as_of: dt.date) -> list[tuple[str, str, float]]:
+    """(label, why, score) for Taiwan companies whose year-on-year sales growth sped up 10+ points."""
+    import sector_pack
+    import trackers
+    try:
+        companies = sector_pack.tw_revenue_companies(pod)
+        series = trackers.load_all(pod, as_of)
+    except (Exception, SystemExit):
+        return []
+    out = []
+    for c in companies:
+        pts = series.get(f"twrev:{c.get('code')}") or []
+        by_month = {(d.year, d.month): v for d, v, *_ in pts}
+        yoy = []
+        for (y, m), v in sorted(by_month.items()):
+            prev = by_month.get((y - 1, m))
+            if prev:
+                yoy.append(((y, m), (v / prev - 1) * 100))
+        if len(yoy) < 7:
+            continue
+        last = yoy[-1][1]
+        avg = sum(x for _, x in yoy[-7:-1]) / 6
+        if last - avg >= 10:
+            us = ", ".join(c.get("tickers") or [])
+            lab = (c.get("tickers") or [c.get("name") or c.get("code")])[0]
+            out.append((lab, f"{c.get('name')} ({c.get('code')}.TW) sales up {last:.0f}% on a year ago in "
+                        f"{yoy[-1][0][0]}-{yoy[-1][0][1]:02d}, against {avg:.0f}% on average over the 6 months before "
+                        f"[tracker: twrev:{c.get('code')}] [calc]" + (f"; US-listed: {us}" if us else ""), (last - avg) / 10))
+    return out
+
+
 def screen(pod: Path, as_of: dt.date) -> list[dict]:
     """Every candidate with the screen that found it and the number behind it."""
     out: dict[str, dict] = {}
@@ -92,13 +197,38 @@ def screen(pod: Path, as_of: dt.date) -> list[dict]:
             c["screens"].append(screen_)
         c["why"].append(why)
         c["score"] += score
-    for p in sorted((pod / "data" / "prices").glob("*.csv")) if (pod / "data" / "prices").exists() else []:
+    bench = {}
+    for folder in (pod / "data" / "prices", universe_dir(pod)):
+        if (folder / "SMH.csv").exists():
+            bench = dict(_prices(folder / "SMH.csv", as_of))
+            break
+    smh = sorted(bench.items())
+    s20 = _ret(smh, 28)
+    short = {}
+    try:
+        import trackers
+        short = {k: v for k, v in trackers.load_all(pod, as_of).items() if k.startswith("short:")}
+    except Exception:
+        pass
+    for p, tag in _price_files(pod):
         px = _prices(p, as_of)
         r5, r20 = _ret(px, 7), _ret(px, 28)
         if r20 is not None and r20 <= -20:
-            add(p.stem, "sell-off", f"down {r20:.1f}% in about 20 trading days [calc: data/prices/{p.name}]", -r20 / 10)
+            add(p.stem, "sell-off", f"down {r20:.1f}% in about 20 trading days [calc: {tag}/{p.name}]", -r20 / 10)
         elif r5 is not None and r5 <= -10:
-            add(p.stem, "sell-off", f"down {r5:.1f}% in about 5 trading days [calc: data/prices/{p.name}]", -r5 / 5)
+            add(p.stem, "sell-off", f"down {r5:.1f}% in about 5 trading days [calc: {tag}/{p.name}]", -r5 / 5)
+        if r20 is not None and s20 is not None and p.stem.upper() not in SKIP and abs(r20 - s20) >= 15:
+            quiet = _quiet(pod, p.stem.upper(), as_of - dt.timedelta(days=28))
+            add(p.stem, "split from semis", f"{r20:+.1f}% in about a month against {s20:+.1f}% for SMH, a gap of "
+                f"{r20 - s20:+.1f} points [calc: {tag}/{p.name}]"
+                + ("; no new file in the pod in that time" if quiet else ""), abs(r20 - s20) / 15)
+        si = short.get(f"short:{p.stem.lower()}:days_to_cover") or []
+        if si and si[-1][1] >= 5 and r5 is not None and r5 >= 10 and (as_of - si[-1][0]).days <= 30:
+            add(p.stem, "squeeze set-up", f"{si[-1][1]:.1f} days to cover short interest "
+                f"[tracker: short:{p.stem.lower()}:days_to_cover {si[-1][0].isoformat()}] and up {r5:.1f}% in a week "
+                f"[calc: {tag}/{p.name}]", r5 / 10)
+    for lab, why, sc in _tw_screen(pod, as_of):
+        add(lab, "Taiwan sales", why, sc)
     ex = latest_export(pod)
     if ex:
         with open(ex, newline="", encoding="utf-8-sig") as f:
@@ -264,6 +394,38 @@ CSS = """
 """
 
 
+def run_state(pod: Path) -> str:
+    """One line on the pitch writer's latest run: working, failed (with why), or what it said when it found nothing."""
+    try:
+        import agent_runner
+        runs = [r for r in agent_runner.list_runs(pod, 60) if r.get("agent") == "A11"]
+    except Exception:
+        runs = []
+    if not runs:
+        return ""
+    r = runs[0]
+    when = (r.get("ended") or r.get("started") or "")[:16].replace("T", " ")
+    st = r.get("status")
+    if st == "running":
+        return (f"<div class='card'><b>The pitch writer is working</b> <span class='small muted'>(started "
+                f"{e((r.get('started') or '')[11:16])}). Pitches appear here when it is done; the page refreshes "
+                "itself.</span></div>")
+    if st not in ("finished", "skipped") or r.get("check") not in ("PASS", ""):
+        why = r.get("message") or "; ".join(r.get("problems") or [])[:300] or "no reason recorded"
+        return (f"<div class='card'><b class='crit'>The last pitch run did not finish</b> <span class='small muted'>"
+                f"({e(when)})</span><p class='small'>{e(why)}</p><p class='small muted'>Press Find today’s ideas to try "
+                "again. The details are in Workshop, under runs.</p></div>")
+    f = ideas_dir(pod) / f"{(r.get('started') or '')[:10]}.md"
+    if f.exists():
+        text = f.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"(?ms)^## No pitch today.*?(?=^## |\Z)", text)
+        if m:
+            return (f"<div class='card'><b>Last run: no pitch</b> <span class='small muted'>({e(when)})</span>"
+                    f"<details><summary>Why the pitch writer passed on every candidate</summary>"
+                    f"{dashboard.md(m.group(0).split(chr(10), 1)[-1], compact_tags=True)}</details></div>")
+    return ""
+
+
 def render(pod: Path, as_of: dt.date, have: bool) -> str:
     rows = sync_log(pod)
     texts: dict[tuple[str, str], str] = {}
@@ -273,17 +435,20 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
     cand = sorted(ideas_dir(pod).glob("candidates_*.md")) if ideas_dir(pod).exists() else []
     today_done = any(p.stem == as_of.isoformat() for p in pitch_files(pod))
     out = [theme.page_head("Ideas · 1 to 3 pitches a day", "Idea log", "Every pitch, including the ones you passed on."),
-           "<p class='purpose'>Free Python screens look for sell-offs, cheap multiples (including price-to-book) and "
-           "read-through clusters, plus the weekly radar's cards. The pitch writer turns the best 1 to 3 into short "
+           "<p class='purpose'>Free Python screens look for sell-offs, cheap multiples (including price-to-book), "
+           "stocks splitting away from semis, squeeze set-ups, Taiwan sales speeding up and read-through clusters, "
+           "plus the weekly radar's cards. The pitch writer turns the best 1 to 3 into short "
            "analyst-to-PM pitches. You decide: Look closer (sets up a company page), Pass, or Later. Not a buy or "
            "sell list.</p>",
            f"<div class='card'><button class='run' onclick='findIdeas()'{'' if have else ' disabled'}>"
            f"{'Find more ideas now' if today_done else 'Find today’s ideas'}</button> "
            "<button class='run ghost' onclick='runScreens()'>Run the free screens only</button>"
-           + (f" <button class='run ghost' onclick=\"openFile('desk/ideas/{cand[-1].name}')\">Latest screen results</button>"
-              if cand else "")
            + "<div class='small muted' style='margin-top:6px'>The screens cost nothing. The pitch writer uses your "
-             "Claude plan once per click.</div></div>"]
+             f"Claude plan once per click. Screened: your names plus {len(universe(pod))} stocks you don't follow yet "
+             "(the sector packs' universe lists).</div>"
+           + (f"<details style='margin-top:8px'><summary>Latest screen results ({e(cand[-1].stem.split('_')[-1])})"
+              f"</summary>{dashboard.md(cand[-1].read_text(encoding='utf-8', errors='replace').split(chr(10), 1)[-1], compact_tags=True)}"
+              "</details>" if cand else "") + "</div>", run_state(pod)]
     new = [r for r in rows if r["status"] in ("new", "later")]
     if not rows:
         out.append("<p class='muted'>No pitches yet. Press the button above.</p>")
@@ -327,10 +492,13 @@ function runScreens(){ api('/api/ideas/screen',{}).then(after); }
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=["screen", "log"])
+    ap.add_argument("what", choices=["screen", "log", "fetch"])
     ap.add_argument("--as-of", default="")
     a = ap.parse_args(argv)
     as_of = dt.date.fromisoformat(a.as_of) if a.as_of else dt.date.today()
+    if a.what == "fetch":
+        print(refresh_universe(POD, force=True))
+        return 0
     if a.what == "screen":
         p, n = save_candidates(POD, as_of)
         print(f"{n} candidate(s) -> {p.relative_to(POD)}")

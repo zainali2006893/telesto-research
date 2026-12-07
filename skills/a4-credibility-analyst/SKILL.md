@@ -108,6 +108,21 @@ or vanished). Paste their tables; do not recompute them by hand.
 - Separate the three scores. A great capital allocator who dodges questions gets two different scores.
 - No view on the stock. The card is evidence for Zain's judgement.
 
+## What changed since the last call (packet/changes.md)
+
+The bundle carries `packet/changes.md`, a mechanical list built by `tools/changes.py`: your KPI words and
+phrases that appeared or vanished between the two newest calls, table lines that disappeared from (or
+appeared in) the newest 10-Q/10-K, definitions and useful-life sentences that changed, footnote numbers
+(inventory days, stock pay as a share of revenue, diluted share growth, purchase commitments) and insider
+flags (planned 10b5-1 sales are only counted, never flagged).
+
+Put a section `## What changed since the last call` near the top of the card. For each item that
+matters (skip noise such as a renamed table line), say in plain English what changed, why management
+might have done it, and what would tell the innocent reading apart from the worrying one. Each gets
+`Reasoning:` with 3+ numbered steps ending with the weakest link, and the quote or number with its tag.
+A metric that vanished is the most important kind: say when it was last reported and what it showed.
+If the list is empty or says there is nothing to compare, write one line saying so.
+
 ## Earnings night (mode "earnings")
 
 Compare this quarter's Q&A with the last one only. Output a short section at the top of the card:
@@ -118,6 +133,7 @@ new topics, dropped topics (from `transcript.py compare`), and each dodged quest
 - [ ] Plain English, technical terms explained; every judgement has a `Reasoning:` block with 3+ numbered steps
 - [ ] Gatekeeper allowed; helpers run and pasted
 - [ ] Every call's Q&A marked; every partial/dodged quoted with [src]
+- [ ] "What changed since the last call" written from packet/changes.md (or one line saying nothing to compare)
 - [ ] Three sub-scores out of 10, each with one line of reason
 - [ ] `python3 tools/check_agent_output.py A4 names/<TICKER>/agents/credibility_card.md` prints PASS
 
