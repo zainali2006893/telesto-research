@@ -162,7 +162,67 @@ def analyse(pod: Path = POD, as_of: dt.date | None = None) -> dict:
                 res["flags"].append(f"{a['ticker']} and {b['ticker']} move together (correlation {c:.2f}) on the same side: "
                                     "probably the same bet twice")
     res["pairs"].sort(key=lambda p: -abs(p["corr"]))
+    matrix: dict[str, dict[str, float]] = {a["ticker"]: {a["ticker"]: 1.0} for a in names}
+    for p in res["pairs"]:
+        matrix[p["a"]][p["b"]] = p["corr"]
+        matrix[p["b"]][p["a"]] = p["corr"]
+    res["matrix"] = matrix
+    res["matrix_tickers"] = [a["ticker"] for a in names]
     return res
+
+
+def perf_stats(hist: list[tuple[dt.date, float, float]]) -> dict:
+    """Risk/quality stats from time-weighted daily history: max drawdown, win-day %, slugging, ann vol."""
+    if len(hist) < 2:
+        return {}
+    rets = []
+    level, peak, max_dd = 1.0, 1.0, 0.0
+    for i in range(1, len(hist)):
+        prev_eq, pl = hist[i - 1][1], hist[i][2]
+        if prev_eq <= 0:
+            continue
+        r = pl / prev_eq
+        rets.append(r)
+        level *= 1 + r
+        peak = max(peak, level)
+        max_dd = min(max_dd, level / peak - 1)
+    nz = [r for r in rets if abs(r) > 1e-12]
+    ups = [r for r in nz if r > 0]
+    downs = [r for r in nz if r < 0]
+    win_pct = (len(ups) / len(nz) * 100) if nz else None
+    slug = (sum(ups) / len(ups)) / abs(sum(downs) / len(downs)) if ups and downs else None
+    vol = None
+    if len(rets) >= 10:
+        mu = sum(rets) / len(rets)
+        var = sum((r - mu) ** 2 for r in rets) / (len(rets) - 1)
+        vol = math.sqrt(var * 252) * 100
+    return {"max_dd_pct": max_dd * 100, "win_day_pct": win_pct, "slugging": slug, "ann_vol_pct": vol, "days": len(rets)}
+
+
+def event_risk(pod: Path, hs: list[dict], as_of: dt.date, days: int = 14) -> list[dict]:
+    """Held positions with an options-implied event in the next `days` days -> weight * implied move in bps."""
+    p = pod / "data" / "options" / "implied_moves.csv"
+    if not p.exists() or not hs:
+        return []
+    weights = {h["ticker"].upper(): abs(h["weight"]) for h in hs}
+    end = as_of + dt.timedelta(days=days)
+    latest: dict[tuple[str, str], dict] = {}
+    with open(p, newline="", encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            t = (r.get("ticker") or "").upper()
+            if t not in weights:
+                continue
+            ev_s = (r.get("print_date") or r.get("event_date") or "")[:10]
+            try:
+                ev_d = dt.date.fromisoformat(ev_s)
+                imp = float(str(r.get("implied_move_pct", "")).replace("±", "").strip())
+            except ValueError:
+                continue
+            if as_of <= ev_d <= end:
+                latest[(t, ev_s)] = {"ticker": t, "date": ev_s, "event": r.get("event") or "Earnings",
+                                     "weight_pct": weights[t], "implied_pct": imp,
+                                     "book_bps": weights[t] * imp}
+    return sorted(latest.values(), key=lambda x: x["date"])
 
 
 def render(r: dict) -> str:
