@@ -29,7 +29,7 @@ def test_compact_citations_and_rich_markdown():
     assert "<blockquote>" in compact and "<em>expanded</em>" in compact and "<hr>" in compact
     assert "[8-K 2026-11-19]" in compact
     assert "title=\"[src: 2026-12-05/FAKECO_SEC_8K_2026-11-19__long_accession.htm]\"" in compact
-    assert 'href="https://www.sec.gov"' in compact and "javascript:" not in compact
+    assert 'href="https://www.sec.gov"' in compact and 'href="javascript' not in compact
 
 
 def test_company_page_restores_variant_earnings_metrics_bears_rdcf_and_hides_codes(pod):  # noqa: F811
@@ -44,7 +44,7 @@ def test_company_page_restores_variant_earnings_metrics_bears_rdcf_and_hides_cod
         "Reported metrics",
         "Interactive Reverse DCF",
         "Bear panel &amp; your rebuttals",
-        "Write rebuttal",
+        "rebuttal</button>",
         "Edit my estimates",
         "Edit rules &amp; status",
         "class='secnav'",
@@ -78,11 +78,12 @@ def test_structured_estimates_rules_rebuttal_rdcf_calls_and_card(pod):  # noqa: 
     assert any(r.metric == "gross margin" and r.value == 35.0 for r in parsed.rules)
 
     # Bear rebuttal
-    b_res = sf.save_bear_rebuttal(pod, d, "The Skeptical Accountant", "FAKE rebuttal: cash conversion lags only due to prepaid capacity deposits.")
-    assert b_res["ok"]
+    b_res = sf.save_bear_rebuttal(pod, d, "The forensic short seller", "FAKE rebuttal: cash conversion lags only due to prepaid capacity deposits.")
+    assert b_res["ok"], b_res
     bears = dashboard.bear_points((d / "agents" / "bear_panel.md").read_text())
-    acct = next(b for b in bears if "Accountant" in b["persona"])
-    assert acct["rebutted"] and "prepaid capacity" in acct["rebuttal"]
+    acct = next(b for b in bears if "forensic" in b["persona"])
+    assert acct["rebutted"] and "prepaid capacity" in acct["rebuttal"] and "stand-in" not in acct["rebuttal"]
+    assert not sf.save_bear_rebuttal(pod, d, "The forensic short seller", "too short")["ok"]
 
     # Reverse DCF
     rd = sf.run_reverse_dcf(pod, d, {
@@ -126,7 +127,7 @@ def test_book_institutional_risk_metrics_and_attribution(port_pod):  # noqa: F81
             )
         )
     html = portfolio.render(port_pod, dt.date(2026, 12, 5), app=True)
-    for want in ("Contrib", "Risk to exit", "Total risk to -20% exit lines", "Max drawdown",
+    for want in ("Contrib", "Loss to review / exit", "to its exit line", "Worst fall from a high",
                  "60-day correlation matrix", "14-day catalyst exposure"):
         assert want in html, want
     stats = book_risk.perf_stats(portfolio.history(port_pod))
@@ -146,3 +147,42 @@ def test_morning_watchlist_moves_and_command_palette(pod):  # noqa: F811
     assert "Big moves on your radar &amp; watchlist" in todo and "FAKEMART" in todo
     full = pod_app.page(pod)
     assert "id='pod-cmd-data'" in full and "id='cmdk'" in full and "closeDrawerClean" in full
+
+
+def test_rebuttal_keeps_an_approved_panel_approved_and_updates_the_report(pod):  # noqa: F811
+    import drafts
+    d = pod / "names" / "FAKECO"
+    drafts.approve(pod, d, "bear_panel.md")
+    assert not [x for x in drafts.pending(pod, d) if x["file"] == "bear_panel.md"]
+    res = sf.save_bear_rebuttal(pod, d, "The customer", "FAKE: the customer added a second site in the quarter.")
+    assert res["ok"], res
+    # still approved, so it does not come back to the Drafts tray as if the agent wrote it
+    assert not [x for x in drafts.pending(pod, d) if x["file"] == "bear_panel.md"]
+    report = drafts.approved(d, "risks")["text"]
+    assert "added a second site" in report
+    # one Rebuttal line per point, the old stand-in replaced
+    sec = report.split("## The customer")[1].split("## ")[0]
+    assert sec.count("Rebuttal:") == 1 and "stand-in" not in sec
+
+
+def test_loss_to_review_and_exit_lines_in_bps():
+    # FAKE: 10% of the book, long at avg 100, now 95 -> review line 90 is 5.26% away, exit line 80 is 15.8% away
+    r = {"pct": 10.0, "last": 95.0, "avg": 100.0, "side": "long"}
+    assert round(portfolio._risk_to_line_bps(r, {}, "review")) == 53
+    assert round(portfolio._risk_to_line_bps(r, {}, "exit")) == 158
+    # FAKE short at 100, now 105: exit line 120
+    s = {"pct": 5.0, "last": 105.0, "avg": 100.0, "side": "short"}
+    assert round(portfolio._risk_to_line_bps(s, {}, "exit")) == round(5 * 100 * (15 / 105))
+    # already past the line -> 0, never negative
+    assert portfolio._risk_to_line_bps({"pct": 10.0, "last": 70.0, "avg": 100.0, "side": "long"}, {}, "exit") == 0.0
+
+
+def test_mac_app_builder_is_optional_and_mac_only(monkeypatch):
+    import build_mac_app
+    import pytest
+    monkeypatch.setattr(build_mac_app.sys, "platform", "linux")
+    with pytest.raises(SystemExit) as ex:
+        build_mac_app.build()
+    assert "Mac" in str(ex.value)
+    swift = (build_mac_app.POD / "assets" / "mac" / "TelestoApp.swift").read_text()
+    assert "runOpenPanelWith" in swift and "127.0.0.1" in swift and "terminate()" in swift

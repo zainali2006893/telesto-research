@@ -7,7 +7,7 @@ House rules (these always win):
 1. Zain's view is his: there is no first-read gate any more (he often needs your starter work on an unknown company first), but you never write his view, and your work comes back to him as a draft he approves. The fact builder (A2) never reads notes/ and never adds a view.
 2. Cite or drop: every fact carries its exact quote and source. A fact without one is deleted, not softened.
 3. Numbers are checked against the original files in raw/, never a summary.
-4. Never write Zain's words: notes, thesis, estimates, memo, rules sheet, journal, worldview and his maps are his alone. Never draft memo sentences for him.
+4. Never write Zain's words: notes, thesis, estimates, memo, rules sheet, earnings cards, reverse-DCF inputs, the call log, bear-panel rebuttals, journal, worldview and his maps are his alone. Never draft memo sentences for him.
 5. Rules are precise: metric, comparison, value, deadline.
 7. Point in time: use only what was known on the date in your bundle.
 8. Bloomberg and Capital IQ data never goes anywhere public.

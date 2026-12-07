@@ -236,16 +236,16 @@ function runRdcf(t,save){
     if(!j.ok){ out.innerHTML="<span class='warn small'>"+esc(j.message)+"</span>"; return; }
     var your=j.your?(" · At "+esc((j.your.growth*100).toFixed(1))+"% growth: <b>$"+esc(j.your.per_share.toFixed(2))+"</b> ("+
       (j.your.upside_pct>=0?'+':'')+esc(j.your.upside_pct.toFixed(1))+"% vs price)"):"";
-    var hdr="<th>WACC \\ Margin</th>"+j.margins.map(function(m){return "<th>"+m+"%</th>";}).join('');
+    var hdr="<th>Discount rate \\ end margin</th>"+j.margins.map(function(m){return "<th>"+m+"%</th>";}).join('');
     var rows=j.rates.map(function(r,ri){
       return "<tr><th>"+r+"%</th>"+j.grid[ri].map(function(c,ci){
         var mid=(ri===2&&ci===2)?" class='sens-hit'":"";
         return "<td"+mid+" class='mono'>"+esc(c)+"</td>";
       }).join('')+"</tr>";
     }).join('');
-    out.innerHTML="<div style='margin-top:8px'><div>EV <b>$"+esc(Math.round(j.ev).toLocaleString())+"m</b> · Market implies <b>"+
+    out.innerHTML="<div style='margin-top:8px'><div>Enterprise value <b>$"+esc(Math.round(j.ev).toLocaleString())+"m</b> · Market implies <b>"+
       esc(j.implied_growth_pct.toFixed(1))+"%/yr</b> revenue growth"+your+"</div>"+
-      "<details style='margin-top:6px'><summary class='small muted'>Implied growth sensitivity (discount rate × target FCF margin)</summary>"+
+      "<details style='margin-top:6px'><summary class='small muted'>The same answer if the discount rate or the end margin is different</summary>"+
       "<div class='scroll'><table><thead><tr>"+hdr+"</tr></thead><tbody>"+rows+"</tbody></table></div></details></div>";
     if(save) toast(j.message);
   });
@@ -253,10 +253,14 @@ function runRdcf(t,save){
 
 /* ---------- Call Logger & Closer ---------- */
 function openCallModal(t){
-  drawer("<div class='head'><h2>Log thesis call · "+esc(t)+"</h2><button class='run' onclick='submitCall(\""+esc(t)+"\")'>Save call</button>"+
+  var pick='';
+  if(!t){ var opts=(loadCmdItems()||[]).filter(function(x){return x.hash&&x.hash.indexOf('#name-')===0;})
+      .map(function(x){return "<option>"+esc(x.title)+"</option>";}).join('');
+    pick="<div><label>Company</label><select id='cl_t'>"+opts+"</select></div>"; }
+  drawer("<div class='head'><h2>Log a call"+(t?" · "+esc(t):"")+"</h2><button class='run' onclick='submitCall(\""+esc(t||'')+"\")'>Save call</button>"+
     "<button class='run ghost' onclick='closeDrawer()'>Close</button></div>"+
-    "<div class='help'>Logged into <code>calls/call_log.csv</code> for calibration and Brier scoring. Information only.</div>"+
-    "<div class='form'><div class='rdcf-grid'>"+
+    "<div class='help'>Your call, in your words, saved to <code>calls/call_log.csv</code>. When you close it, the pod scores how well your confidence matched what happened. Information only.</div>"+
+    "<div class='form'><div class='rdcf-grid'>"+pick+
     "<div><label>Direction</label><select id='cl_dir'><option value='long'>long</option><option value='short'>short</option></select></div>"+
     "<div><label>Style</label><select id='cl_style'><option value='directional'>directional</option><option value='pair'>pair</option></select></div>"+
     "<div><label>Confidence %</label><input id='cl_conf' value='65' placeholder='0-100'></div>"+
@@ -267,6 +271,7 @@ function openCallModal(t){
 }
 function submitCall(t){
   var g=function(id){return document.getElementById(id).value;};
+  if(!t){ var sel=document.getElementById('cl_t'); t=sel?sel.value:''; }
   api('/api/calls/add',{ticker:t,direction:g('cl_dir'),style:g('cl_style'),confidence_pct:g('cl_conf'),
     horizon_months:g('cl_hor'),catalyst_date:g('cl_cat'),thesis:g('cl_th'),notes:g('cl_notes')}).then(function(j){
     toast(j.message); if(j.ok){ closeDrawerClean(); refresh(true); }
@@ -275,7 +280,7 @@ function submitCall(t){
 function closeCallModal(cid,t){
   drawer("<div class='head'><h2>Close call · "+esc(cid)+" ("+esc(t)+")</h2><button class='run' onclick='submitCloseCall(\""+esc(cid)+"\")'>Close &amp; score</button>"+
     "<button class='run ghost' onclick='closeDrawer()'>Close</button></div>"+
-    "<div class='help'>Scores Brier accuracy and logs Process vs. Outcome to build real pod-shop calibration.</div>"+
+    "<div class='help'>Says whether the call was right, scores your confidence (Brier score: 0 is perfect, 0.25 is a coin flip) and records whether the process was good or you got lucky. The tag and lesson go in the call's notes.</div>"+
     "<div class='form'><div class='rdcf-grid'>"+
     "<div><label>Outcome</label><select id='cc_out'><option value='right'>right</option><option value='wrong'>wrong</option></select></div>"+
     "<div><label>Close date</label><input id='cc_dt' value='"+new Date().toISOString().slice(0,10)+"'></div>"+
@@ -492,17 +497,17 @@ def _rdcf_widget(n: dict, pod: Path) -> str:
     d = sf.load_reverse_dcf(pod, n["dir"], last)
     return (
         f"<div class='rdcf' id='rdcf_{e(t)}'><div class='row' style='align-items:center'>"
-        f"<b>Interactive Reverse DCF</b><span class='small muted'>What revenue growth does today's price assume? ($m, shares m)</span></div>"
+        f"<b>Interactive Reverse DCF</b><span class='small muted'>What yearly revenue growth does today's price already assume? Money in $m, shares in millions, rates as decimals (0.15 = 15%).</span></div>"
         f"<div class='rdcf-grid'>"
         f"<div><label>Price ($)</label><input data-k='price' value='{e(str(d.get('price', '')))}'></div>"
         f"<div><label>Diluted shares (m)</label><input data-k='shares' value='{e(str(d.get('shares', '')))}' placeholder='e.g. 300'></div>"
-        f"<div><label>Net debt ($m, -cash)</label><input data-k='net_debt' value='{e(str(d.get('net_debt', 0)))}'></div>"
+        f"<div><label>Net debt ($m; net cash is negative)</label><input data-k='net_debt' value='{e(str(d.get('net_debt', 0)))}'></div>"
         f"<div><label>LTM revenue ($m)</label><input data-k='revenue' value='{e(str(d.get('revenue', '')))}' placeholder='e.g. 1500'></div>"
-        f"<div><label>FCF margin now</label><input data-k='margin_now' value='{e(str(d.get('margin_now', 0.15)))}'></div>"
-        f"<div><label>Target FCF margin</label><input data-k='margin_target' value='{e(str(d.get('margin_target', 0.25)))}'></div>"
+        f"<div><label>Free cash flow margin now</label><input data-k='margin_now' value='{e(str(d.get('margin_now', 0.15)))}'></div>"
+        f"<div><label>Margin it reaches</label><input data-k='margin_target' value='{e(str(d.get('margin_target', 0.25)))}'></div>"
         f"<div><label>Years</label><input data-k='years' value='{e(str(d.get('years', 5)))}'></div>"
         f"<div><label>Discount rate</label><input data-k='discount' value='{e(str(d.get('discount', 0.10)))}'></div>"
-        f"<div><label>Your growth (opt)</label><input data-k='your_growth' value='{e(str(d.get('your_growth', '')))}' placeholder='0.25'></div>"
+        f"<div><label>Your growth (optional)</label><input data-k='your_growth' value='{e(str(d.get('your_growth', '')))}' placeholder='0.25'></div>"
         f"</div><div><button class='run' onclick=\"runRdcf('{e(t)}',false)\">Calculate implied growth</button>"
         f"<button class='run ghost' onclick=\"runRdcf('{e(t)}',true)\">Save assumptions</button></div>"
         f"<div id='rdcf_out_{e(t)}'></div></div>"

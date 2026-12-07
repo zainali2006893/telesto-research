@@ -202,22 +202,43 @@ function toast(m){var b=document.getElementById('toast'); if(!b||!m) return; b.t
 function typing(){var a=document.activeElement; return a&&(a.tagName==='INPUT'||a.tagName==='SELECT'||a.tagName==='TEXTAREA');}
 function drawerOpen(){ var d=document.getElementById('drawer'); return d&&d.classList.contains('on'); }
 function setSyncNote(on){ POD_PENDING_SYNC=!!on; var n=document.getElementById('syncnote'); if(n) n.style.display=on?'inline':'none'; }
+/* Live refresh without the flicker: only the parts of the page whose HTML changed are swapped,
+   scroll stays put and open sections stay open. The first load (or a change in page shape) swaps everything. */
+var POD_PREV=null;
+function _key(el,i){ return el.id||(el.tagName+':'+i); }
+function _shell(n){ var c=n.cloneNode(true); c.querySelectorAll('.namecard[id]').forEach(function(x){ x.replaceWith(document.createComment(x.id)); }); return c.outerHTML; }
+function _snap(tpl){ var m={}; [].forEach.call(tpl.children,function(n,i){ var k=_key(n,i);
+  if(n.querySelector('.namecard[id]')){ m['shell:'+k]=_shell(n); n.querySelectorAll('.namecard[id]').forEach(function(c){ m['card:'+c.id]=c.outerHTML; }); }
+  else m[k]=n.outerHTML; }); return m; }
+function _swap(o,n){ var ids=[], idx=[]; o.querySelectorAll('details').forEach(function(d,i){ if(d.open){ if(d.id) ids.push(d.id); else idx.push(i);} });
+  o.replaceWith(n); var all=n.querySelectorAll('details');
+  ids.forEach(function(id){ var d=document.getElementById(id); if(d) d.open=true; });
+  idx.forEach(function(i){ if(all[i]&&!all[i].id) all[i].open=true; }); }
+function patchMain(h){
+  var main=document.querySelector('main'), tpl=document.createElement('div'); tpl.innerHTML=h;
+  var snap=_snap(tpl), nk=[].slice.call(tpl.children), ok=[].slice.call(main.children);
+  var same=POD_PREV&&nk.length===ok.length&&nk.every(function(n,i){ return _key(n,i)===_key(ok[i],i); });
+  if(!same){ var open=[]; main.querySelectorAll('details[open][id]').forEach(function(d){open.push(d.id)});
+    main.innerHTML=h; open.forEach(function(id){var d=document.getElementById(id); if(d) d.open=true}); POD_PREV=snap; return; }
+  nk.forEach(function(n,i){ var k=_key(n,i), o=ok[i];
+    if(('shell:'+k) in snap){
+      if(snap['shell:'+k]!==POD_PREV['shell:'+k]){ _swap(o,n); return; }
+      n.querySelectorAll('.namecard[id]').forEach(function(c){ if(snap['card:'+c.id]!==POD_PREV['card:'+c.id]){
+        var oc=document.getElementById(c.id); if(oc) _swap(oc,c.cloneNode(true)); } });
+    } else if(snap[k]!==POD_PREV[k]) _swap(o,n);
+  });
+  POD_PREV=snap; }
 function refresh(force){ if(POD_BUSY||(!force&&(typing()||drawerOpen()))){ if(!force&&POD_STAMP!==null) setSyncNote(true); return; }
   setSyncNote(false);
   fetch('/api/main').then(function(r){return r.text()}).then(function(h){
-    var y=window.scrollY, open=[], idxOpen=[];
-    [].forEach.call(document.querySelectorAll('main details'),function(d,i){ if(d.open){ if(d.id) open.push(d.id); else idxOpen.push(i); } });
-    document.querySelector('main').innerHTML=h; show(true); if(window.vsInit) vsInit(); if(window.docShow) docShow();
-    var allD=document.querySelectorAll('main details');
-    open.forEach(function(id){var d=document.getElementById(id); if(d) d.open=true});
-    idxOpen.forEach(function(i){if(allD[i]&&!allD[i].id) allD[i].open=true});
+    var y=window.scrollY; patchMain(h); show(true); if(window.vsInit) vsInit(); if(window.docShow) docShow();
     window.scrollTo(0,y);
     var lv=document.getElementById('livelog'); if(lv) lv.scrollTop=lv.scrollHeight; });}
 function poll(){fetch('/api/stamp').then(function(r){return r.json()}).then(function(j){
   if(POD_STAMP!==null && j.stamp!==POD_STAMP) refresh(false); POD_STAMP=j.stamp;
   var b=document.getElementById('livebadge'); b.className='live'; b.textContent='live · '+new Date().toLocaleTimeString();
 }).catch(function(){var b=document.getElementById('livebadge'); b.className='live off'; b.textContent='app stopped: run ./pod again';});}
-setInterval(poll, 2500); document.addEventListener('DOMContentLoaded', poll);
+setInterval(poll, 2500); document.addEventListener('DOMContentLoaded', function(){ poll(); fetch('/api/main').then(function(r){return r.text()}).then(function(h){ var t=document.createElement('div'); t.innerHTML=h; POD_PREV=_snap(t); }); });
 function after(j){ toast(j.message); refresh(true); }
 function runAgent(a,t,force){ api('/api/run',{agent:a,ticker:t,force:!!force}).then(function(j){
   if(j.skipped){ if(confirm(j.message+'\n\nRun it anyway? It uses your Pro plan.')) runAgent(a,t,true); return; } after(j); }); }
@@ -305,6 +326,8 @@ oldTab(); window.addEventListener('hashchange',oldTab,true);
 
 /* ---------- Command Palette (Cmd+K) & Keyboard Navigation ---------- */
 var CMD_ITEMS=[], CMD_SEL=0;
+var CMD_FN={refresh:function(){refreshMarket();}, ideas:function(){findIdeas();}, scorecard:function(){exportScorecard();},
+  edit:function(p){editFile(p);}, call:function(){openCallModal('');}};
 function loadCmdItems(){
   var el=document.getElementById('pod-cmd-data');
   try{ return el?JSON.parse(el.textContent):[]; }catch(e){ return []; }
@@ -329,7 +352,7 @@ function execCmdk(i){
   var box=document.getElementById('cmdklist'), hits=(box&&box._hits)||[];
   var item=hits[i]; if(!item) return; closeCmdk();
   if(item.hash) location.hash=item.hash;
-  else if(item.fn) eval(item.fn);
+  else if(item.fn&&CMD_FN[item.fn]) CMD_FN[item.fn](item.arg);
 }
 document.addEventListener('keydown',function(ev){
   if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='k'){ ev.preventDefault(); openCmdk(); return; }
@@ -983,7 +1006,7 @@ def book_page(g: dict, pod: Path) -> str:
     out.append("<h2>Your track record</h2>" + purpose("How often your calls were right, and whether your confidence "
                                                      "matches reality: if you say 70%, you should be right about 7 times "
                                                      "in 10.")
-               + f"<p><button class='run' onclick=\"openCallModal('{e(g['names'][0]['ticker']) if g['names'] else ''}')\">Log new call</button> {open_btns}</p>"
+               + f"<p><button class='run' onclick=\"openCallModal('')\">Log new call</button> {open_btns}</p>"
                + dashboard.render_calls(g))
     out.append(drill_card(pod, as_of))
     out.append(weekly_card(g))
@@ -1090,12 +1113,13 @@ def cmd_items(g: dict) -> list[dict]:
         tag = f"{n['status']}{' · held' if n.get('held') else ''}"
         items.append({"title": n["ticker"], "kind": tag, "hash": f"#name-{n['ticker']}"})
     items += [
-        {"title": "Refresh market prices & positions (Alpaca)", "kind": "Action", "fn": "refreshMarket()"},
-        {"title": "Find today's ideas (screens + pitches)", "kind": "Action", "fn": "findIdeas()"},
-        {"title": "Export public scorecard", "kind": "Action", "fn": "exportScorecard()"},
-        {"title": "Edit worldview", "kind": "Document", "fn": "editFile('desk/worldview.md')"},
-        {"title": "Edit supply-chain map", "kind": "Document", "fn": "editFile('desk/supply_chain_map.md')"},
-        {"title": "Edit bottleneck map", "kind": "Document", "fn": "editFile('desk/bottleneck_map.md')"},
+        {"title": "Refresh prices and positions (Alpaca, read-only)", "kind": "Action", "fn": "refresh"},
+        {"title": "Find today's ideas (screens + pitches)", "kind": "Action", "fn": "ideas"},
+        {"title": "Log a call", "kind": "Action", "fn": "call"},
+        {"title": "Export public scorecard", "kind": "Action", "fn": "scorecard"},
+        {"title": "Edit worldview", "kind": "Document", "fn": "edit", "arg": "desk/worldview.md"},
+        {"title": "Edit supply-chain map", "kind": "Document", "fn": "edit", "arg": "desk/supply_chain_map.md"},
+        {"title": "Edit bottleneck map", "kind": "Document", "fn": "edit", "arg": "desk/bottleneck_map.md"},
     ]
     return items
 

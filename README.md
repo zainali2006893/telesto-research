@@ -505,6 +505,26 @@ in `-p`); the "Open in Terminal" buttons may ask once for permission to control 
 Privacy & Security > Automation).
 
 
+### Forms, quick jump and the optional Mac app (2026-12-07)
+
+**Forms that save into your own files.** On each company page: *Edit my estimates* (a table that writes
+estimates.csv), *Edit rules & status* (dropdowns for type and comparison, so every rule has a metric,
+comparison, value and deadline; your risk line is kept), *Write rebuttal* on each bear card, an
+*Interactive Reverse DCF* in Valuation (what growth today's price assumes; *Save assumptions* keeps your
+inputs in reverse_dcf.json), *New earnings card* (earnings_cards/QUARTER.md) and *Log call / Close call*
+(calls/call_log.csv; closing scores the call and records "good process or lucky" plus a one-line lesson in
+the notes). Every form saves exactly what you typed, keeps a backup in runs/edits/, and agents can't touch
+these files.
+
+**Moving around.** Press Cmd+K (or the "Jump" button) and type a company, tab or action. Number keys 1 to 7
+switch tabs. The page refreshes only the parts that changed, keeps your scroll position, and waits while
+you're typing or have a panel open ("updated · sync" at the bottom left shows a refresh is waiting).
+
+**Optional: Telesto Research as a Mac app.** `python3 tools/build_mac_app.py` builds `Telesto Research.app`
+in the pod folder (needs Apple's free Command Line Tools: `xcode-select --install`). It opens the same app
+in its own window, starts the server for you and stops it when you quit. Nothing else changes, and you
+never need it: `./pod` does the same in your browser.
+
 ### Saving tokens
 
 An agent only re-runs when something it reads has changed: a new filing, an edited thesis, a new fact

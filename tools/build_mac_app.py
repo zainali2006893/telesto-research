@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
-"""Build standalone macOS 'Telesto Research.app' wrapper around tools/pod_app.py.
+"""OPTIONAL: build 'Telesto Research.app', a small Mac window around the same local app (tools/pod_app.py).
 
-Uses only macOS built-in tools (swiftc, sips, iconutil). No Xcode project or Node required.
+What it is: a Dock app that starts the pod's app server in the background, shows it in its own window
+(not a browser tab), and stops the server when you quit. Same pages, same files, same rules: nothing new
+can trade, and the server still only listens on 127.0.0.1.
+Needs: Apple's free Command Line Tools (for `swiftc`). If `swiftc` is missing: run `xcode-select --install`.
+Output: "Telesto Research.app" in the pod folder (gitignored). Drag it to the Dock. Re-run after moving the pod.
+You never need it: `./pod` (or double-clicking Pod.command) does the same in your browser.
+
 Usage:
     python3 tools/build_mac_app.py
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -39,10 +46,10 @@ def build_icns(png: Path, out_icns: Path) -> bool:
 
 def build(pod: Path = POD) -> Path:
     if sys.platform != "darwin":
-        raise SystemExit("macOS only")
+        raise SystemExit("This builds a Mac app, so it only runs on a Mac. Use ./pod instead.")
     swiftc = shutil.which("swiftc")
     if not swiftc:
-        raise SystemExit("swiftc not found")
+        raise SystemExit("swiftc (Apple's Swift compiler) is missing. Run: xcode-select --install  then try again.")
     src = pod / "assets" / "mac" / "TelestoApp.swift"
     app = pod / "Telesto Research.app"
     contents = app / "Contents"
@@ -70,7 +77,6 @@ def build(pod: Path = POD) -> Path:
         '</dict></plist>\n'
     )
     (contents / "Info.plist").write_text(plist, encoding="utf-8")
-    import os
     env = {**os.environ, "CLANG_MODULE_CACHE_PATH": "/tmp/telesto_clang_cache"}
     subprocess.run(
         [swiftc, str(src), "-O", "-module-cache-path", "/tmp/telesto_swift_cache",

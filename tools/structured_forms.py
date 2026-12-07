@@ -191,30 +191,60 @@ def save_rules(pod: Path, name_dir: Path, status: dict, rules: list[dict]) -> di
 
 # ---------- Bear Panel rebuttals ----------
 
-def save_bear_rebuttal(pod: Path, name_dir: Path, persona: str, rebuttal: str) -> dict:
-    p = name_dir / "agents" / "bear_panel.md"
-    if not p.exists():
-        return {"ok": False, "message": "No bear panel draft yet."}
-    persona = (persona or "").strip()
-    reb = " ".join((rebuttal or "").splitlines()).strip()
-    if not persona:
-        return {"ok": False, "message": "Pick a bear persona."}
-    if len(reb.split()) < 5:
-        return {"ok": False, "message": "Write at least 5 words for your rebuttal (a real counter-argument, not a placeholder)."}
-    text = p.read_text(encoding="utf-8", errors="replace")
+def _set_rebuttal(text: str, persona: str, reb: str) -> str | None:
+    """Put Zain's rebuttal on the persona's `Rebuttal:` line (replacing any old one, continuation lines too)."""
     pat = re.compile(rf"(?ms)(^##\s+{re.escape(persona)}\s*\n)(.*?)(?=^##\s|\Z)")
     m = pat.search(text)
     if not m:
-        return {"ok": False, "message": f"Could not find bear section '{persona}'."}
+        return None
     body = m.group(2)
-    if re.search(r"(?im)^\**\s*Rebuttal\s*\**\s*:", body):
-        new_body = re.sub(r"(?im)^(\**\s*Rebuttal\s*\**\s*:).*$", rf"\1 {reb}", body, count=1)
+    line = re.compile(r"(?im)^(\s*\**\s*Rebuttal\s*\**\s*:\**).*(?:\n(?!\s*\**[A-Za-z ]+\**\s*:|\s*$|##).*)*")
+    if line.search(body):
+        new_body = line.sub(lambda x: f"{x.group(1)} {reb}", body, count=1)
     else:
-        new_body = body.rstrip() + f"\n- **Rebuttal:** {reb}\n\n"
-    updated = text[:m.start()] + m.group(1) + new_body + text[m.end():]
+        new_body = body.rstrip("\n") + f"\nRebuttal: {reb}\n\n"
+    return text[:m.start()] + m.group(1) + new_body + text[m.end():]
+
+
+def save_bear_rebuttal(pod: Path, name_dir: Path, persona: str, rebuttal: str) -> dict:
+    """Zain's own rebuttal under one bear point. The words are his, saved as typed (on one line).
+
+    The bear panel is an agent draft, so writing into it would make it look like a new draft from the agent.
+    To avoid that, an approved (or set-aside) panel stays approved, and the approved copy in the report gets
+    the same rebuttal, so the report and the Gatekeeper agree."""
+    p = name_dir / "agents" / "bear_panel.md"
+    if not p.exists():
+        return {"ok": False, "message": "No bear panel yet. Ask for one first."}
+    persona = (persona or "").strip()
+    reb = " ".join((rebuttal or "").split())
+    if not persona:
+        return {"ok": False, "message": "Pick a bear point."}
+    if len(reb.split()) < 5:
+        return {"ok": False, "message": "Write at least 5 words: a real counter-argument, not a placeholder."}
+    old = p.read_text(encoding="utf-8", errors="replace")
+    updated = _set_rebuttal(old, persona, reb)
+    if updated is None:
+        return {"ok": False, "message": f"Could not find the bear point '{persona}'."}
+    st = drafts.load_state(name_dir)
+    seen = st["files"].get(p.name, {})
+    old_h, new_h = drafts.sha(old), drafts.sha(updated)
     _safe_write(pod, p, updated)
-    drafts.log_event(pod, name_dir, f"Wrote rebuttal for bear '{persona}'")
-    return {"ok": True, "message": f"Saved rebuttal for {persona}."}
+    changed = False
+    for k in ("approved", "dismissed"):
+        if seen.get(k) == old_h:
+            seen[k] = new_h
+            changed = True
+    if changed:
+        st["files"][p.name] = seen
+        drafts.save_state(pod, name_dir, st)
+    rp = drafts.report_dir(name_dir) / "risks.md"
+    if rp.exists():
+        rtext = rp.read_text(encoding="utf-8", errors="replace")
+        r_new = _set_rebuttal(rtext, persona, reb)
+        if r_new is not None and r_new != rtext:
+            _safe_write(pod, rp, r_new)
+    drafts.log_event(pod, name_dir, f"Wrote your rebuttal to the bear point '{persona}'")
+    return {"ok": True, "message": f"Saved your rebuttal to '{persona}'."}
 
 
 # ---------- Reverse DCF ----------

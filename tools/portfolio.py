@@ -382,17 +382,21 @@ def risk_html(pod: Path, as_of: dt.date) -> str:
     return "".join(out)
 
 
-def _risk_to_exit_bps(r: dict, ln: dict) -> float | None:
+def _risk_to_line_bps(r: dict, ln: dict, which: str = "exit") -> float | None:
+    """Book loss, in basis points (1 bp = 0.01% of the book), if this position fell from today's price to your
+    review (-10%) or exit (-20%) line. Lines are from entry (sheet entry, else Alpaca's average cost).
+    Information only: a size of the damage, never a suggestion to do anything."""
     pct, last, avg = r.get("pct"), r.get("last"), r.get("avg")
     if pct is None or not last or last <= 0:
         return None
     short = (r.get("side") or "").lower() == "short"
-    ex = ln.get("exit_price")
-    if not ex and avg:
-        ex = avg * (1.20 if short else 0.80)
-    if not ex or ex <= 0:
+    line = ln.get(f"{which}_price")
+    if not line and avg:
+        cut = 0.10 if which == "review" else 0.20
+        line = avg * ((1 + cut) if short else (1 - cut))
+    if not line or line <= 0:
         return None
-    dist = ((ex - last) / last) if short else ((last - ex) / last)
+    dist = ((line - last) / last) if short else ((last - line) / last)
     return max(0.0, abs(pct) * 100.0 * dist)
 
 
@@ -421,12 +425,12 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
            tile("Cash", money(s["cash"])),
            tile("Invested (of the book)", f"{s['invested_pct']:.0f}%" if s["invested_pct"] is not None else "-")]
     if pstats:
-        out.append(tile("Max drawdown", f"{pstats['max_dd_pct']:.1f}%", "crit" if pstats["max_dd_pct"] < -5 else ""))
+        out.append(tile("Worst fall from a high", f"{pstats['max_dd_pct']:.1f}%", "crit" if pstats["max_dd_pct"] < -5 else ""))
         if pstats.get("win_day_pct") is not None:
-            slug = f" · slug {pstats['slugging']:.2f}x" if pstats.get("slugging") is not None else ""
-            out.append(tile("Win days", f"{pstats['win_day_pct']:.0f}%<span class='small muted'>{slug}</span>"))
+            slug = (f" · avg up day {pstats['slugging']:.2f}x avg down day" if pstats.get("slugging") is not None else "")
+            out.append(tile("Up days", f"{pstats['win_day_pct']:.0f}%<span class='small muted'>{slug}</span>"))
         if pstats.get("ann_vol_pct") is not None:
-            out.append(tile("Ann. vol", f"{pstats['ann_vol_pct']:.1f}%"))
+            out.append(tile("Volatility (a year)", f"{pstats['ann_vol_pct']:.1f}%"))
     out.append("</div>")
     if s["growth"]:
         start, end = s["growth"][0][0], s["growth"][-1][0]
@@ -448,17 +452,21 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
         eq = s.get("equity") or 0
         out.append("<h2>Positions</h2><div class='scroll'><table><thead><tr><th>Ticker</th><th>Side</th><th>Qty</th>"
                    "<th>Avg cost</th><th>Last</th><th>Value</th><th>% of book</th><th>P/L</th><th>P/L %</th>"
-                   "<th>Contrib</th><th>Risk to exit</th><th>Review at</th><th>Exit at</th><th>Sheet</th>"
+                   "<th title='Profit or loss as a share of the whole book, in basis points (100 bps = 1%)'>Contrib</th>"
+                   "<th title='Book loss if it fell to your review line / exit line from here, in bps of the book'>Loss to review / exit</th><th>Review at</th><th>Exit at</th><th>Sheet</th>"
                    + ("<th>Pre-system?</th>" if app else "") + "</tr></thead><tbody>")
         old_book = pos.legacy(pod)
-        tot_risk_bps = 0.0
+        tot_risk_bps = tot_review_bps = 0.0
         for r in s["rows"]:
             ln = lines.get(r["ticker"], {})
             t = r["ticker"]
             contrib = (r["pl"] / eq * 10_000) if eq and r.get("pl") is not None else None
-            rbps = _risk_to_exit_bps(r, ln)
+            rbps = _risk_to_line_bps(r, ln, "exit")
+            vbps = _risk_to_line_bps(r, ln, "review")
             if rbps is not None:
                 tot_risk_bps += rbps
+            if vbps is not None:
+                tot_review_bps += vbps
             tag = " <span class='pill warn'>pre-system</span>" if t in old_book else ""
             toggle = (f"<td><button class='run ghost' onclick=\"setLegacy('{e(t)}',{'false' if t in old_book else 'true'})\">"
                       f"{'Unmark' if t in old_book else 'Mark'}</button></td>") if app else ""
@@ -468,13 +476,15 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
                        f"<td class='mono {tone(r['pl'])}'>{money(r['pl'], True)}</td>"
                        f"<td class='mono {tone(r['pl_pct'])}'>{(format(r['pl_pct'], '+.1f') + '%') if r['pl_pct'] is not None else '-'}</td>"
                        f"<td class='mono {tone(contrib)}'>{(f'{contrib:+.0f} bps') if contrib is not None else '-'}</td>"
-                       f"<td class='mono muted'>{(f'{rbps:.0f} bps') if rbps is not None else '-'}</td>"
+                       f"<td class='mono muted'>{(f'{vbps:.0f} / {rbps:.0f} bps') if rbps is not None and vbps is not None else '-'}</td>"
                        f"<td class='mono warn'>{f2(ln.get('review_price'))}</td><td class='mono crit'>{f2(ln.get('exit_price'))}</td>"
                        f"<td>{e(status.get(r['ticker']) or 'none')}</td>{toggle}</tr>")
         long_pl = sum(r["pl"] for r in s["rows"] if r.get("pl") is not None and (r.get("side") or "").lower() != "short")
         short_pl = sum(r["pl"] for r in s["rows"] if r.get("pl") is not None and (r.get("side") or "").lower() == "short")
         out.append("</tbody></table></div><p class='small muted'>"
-                   f"Total risk to -20% exit lines: <b>{tot_risk_bps:.0f} bps</b> ({tot_risk_bps / 100:.2f}% of book) · "
+                   f"If every position fell to its review line the book would lose <b>{tot_review_bps:.0f} bps</b> "
+                   f"({tot_review_bps / 100:.2f}%); to its exit line, <b>{tot_risk_bps:.0f} bps</b> ({tot_risk_bps / 100:.2f}%). "
+                   "A position already past a line counts as 0. "
                    f"Long P/L {money(long_pl, True)} · Short P/L {money(short_pl, True)}. "
                    "Review and exit prices are your loser lines from entry "
                    "(the sheet's entry, or Alpaca's average cost until you write one: Alpaca is the source of truth for "
