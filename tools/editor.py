@@ -36,7 +36,8 @@ import rules_sheet as rs  # noqa: E402
 POD = Path(__file__).resolve().parent.parent
 TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}$")
 PER_NAME = {"notes/first_read.md": "First read", "thesis.md": "Thesis", "memo.md": "Memo",
-            "rules_sheet.md": "Rules sheet", "estimates.csv": "Estimates"}
+            "rules_sheet.md": "Rules sheet", "estimates.csv": "Estimates",
+            "valuation.md": "Valuation"}
 DESK = {"desk/worldview.md": "Worldview", "desk/bottleneck_map.md": "Bottleneck map",
         "desk/supply_chain_map.md": "Supply-chain map"}
 OTHER_NOTE = re.compile(r"^notes/[A-Za-z0-9][\w\-]{0,60}\.md$")
@@ -51,6 +52,8 @@ HELP = {
     "memo.md": "Your memo, in the 12-part order. The coach (A7) asks questions; it never writes a line of this.",
     "rules_sheet.md": "Every rule needs metric, comparison, value and deadline. Rules too vague to check are flagged on save.",
     "estimates.csv": "One row per estimate: metric,period,value,reasoning.",
+    "valuation.md": "Your valuation assumptions, each with your reason. Write numbers like 35%, 8x or auto. "
+                    "Python works out the value; every change is logged with its reason.",
     "desk/worldview.md": "Your worldview. A0 argues with it; only you change it.",
     "desk/bottleneck_map.md": "Your bottleneck map, word for word yours. Agents only read it.",
     "desk/supply_chain_map.md": "Who sells to whom, shared bottlenecks and unit-economics hooks, in your words. "
@@ -107,6 +110,9 @@ def template_text(pod: Path, rel: str, part: str) -> str:
         tp = pod / "templates" / "desk" / Path(rel).name
         return tp.read_text(encoding="utf-8") if tp.exists() else ""
     t = rel.split("/")[1]
+    if part == "valuation.md":
+        import valuation
+        return valuation.STARTER.format(t=t)
     tp = pod / "templates" / "name_folder" / part
     if tp.exists():
         return tp.read_text(encoding="utf-8").replace("TICKER", t)
@@ -241,6 +247,12 @@ def save(pod: Path, rel: str, text: str, base_version: str, now: dt.datetime | N
     if part == "estimates.csv":   # your model: keep a dated copy so past numbers stay on record
         import models
         models.snapshot_ours(p.parent, now.date())
+    if part == "valuation.md":    # log what changed and how the value moved
+        import valuation
+        try:
+            valuation.record(pod, p.parent, "your edit", now=now)
+        except Exception:
+            pass
     warns = checks(pod, rel, part, p)
     msg = f"Saved {label}." + (f" Dated {now.date().isoformat()}." if dated else "")
     gl = gate_line(pod, rel)
