@@ -305,8 +305,9 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
         links = "".join(f"<a class='run ghost' href='#drafts-{e(t)}'>{e(t)} · {k}</a>" for t, k in ready[1:])
         items.append(_item("AI work ready", "ai", f"{total} draft{'s' if total > 1 else ''} to review: "
                            + ", ".join(f"{t} ({k})" for t, k in ready),
-                           "Nothing enters a report until you approve it.",
-                           f"<a class='run' href='#drafts-{e(t0)}'>Review {e(t0)}</a>", [links] if links else []))
+                           "Nothing enters a report until you approve it. Press R to open the queue; J and K move, A approves.",
+                           "<button class='run' onclick='openReview()'>Review all drafts</button>",
+                           [f"<a class='run ghost' href='#drafts-{e(t0)}'>{e(t0)} · {ready[0][1]}</a>" + links]))
     for t, x in limits.alerts(g.get("names", [])):
         items.append(_item("Limits to growth", "limit", f"{t}: {x['title']} is {limits.STATUS_WORD[x['status']].lower()}",
                            f"{limits._fmt(x['value'])} {x['metric']}; it bites at {x['bites_at']}. "

@@ -2,6 +2,10 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## One review queue for every draft (2026-12-08)
+- **All drafts from every company now wait in one queue.** On Morning, "AI work ready" has a **Review all drafts** button, or press **R** anywhere. Answers to things you asked come first, then names you hold, then the rest, newest first.
+- **Each draft opens side by side with what the report says now**, with its one-line answer on top. Keys: **J** next, **K** previous, **A** approve, **E** edit it yourself, **C** comment (the helper revises it), **S** set aside, **Esc** close. Approving works exactly as before: nothing enters a report until you approve it. The Drafts tray on each company page still works too.
+
 ## Connections: links between your themes, companies and ideas (2026-12-08)
 - **A connections engine** (`tools/connections.py`, plain Python, no AI, no tokens) joins what the pod already knows into one map: your supply-chain map and theme files (labelled "your belief") and the words companies use in their filings and calls, such as HBM, CoWoS or power (labelled "reported", with the exact sentence and date). Nothing is guessed: it only joins links that already exist.
 - **It looks for five things worth a look:**

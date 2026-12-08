@@ -83,6 +83,7 @@ import usage  # noqa: E402
 import themes  # noqa: E402
 import first_run  # noqa: E402
 import chart_finder  # noqa: E402
+import review_queue  # noqa: E402
 import overnight  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
@@ -1234,8 +1235,8 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}</script>"),
+                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     for k, label in TABS:
@@ -1945,6 +1946,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "message": str(ex)})
             if url.path == "/api/setup/contact":
                 return self._json(first_run.save_contact(self.pod, s("name"), s("email")))
+            if url.path == "/api/review/list":
+                return self._json(review_queue.api_list(self.pod))
             if url.path == "/api/chart":
                 return self._json(chart_finder.record(self.pod, s("kind"), s("key"), s("action")))
             if url.path == "/api/setup/hide-first-run":
