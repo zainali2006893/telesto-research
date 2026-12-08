@@ -224,8 +224,28 @@ def _same_thing(f: dict) -> tuple:
     return (f["ticker"], norm(f["topic"]), norm(f["unit"]), norm(f["period"]))
 
 
+STOP = set("a an the of in on at to for and or by as with its it is was were be from that this than per each "
+           "all any more less total year quarter month months three six nine twelve ended end".split())
+SAME_MEASURE = 0.5   # share of meaningful words two claims must share to count as the same measure
+
+
+def _words(s: str) -> set:
+    return {w for w in re.findall(r"[a-z][a-z0-9\-]+", (s or "").lower()) if w not in STOP and len(w) > 2}
+
+
+def same_measure(a: dict, b: dict) -> bool:
+    """Do two facts measure the same thing? Their claims must share at least half their meaningful words.
+    Topic alone is too broad: 'capital spending' holds capex, leases and commitments side by side."""
+    wa, wb = _words(a.get("claim", "")), _words(b.get("claim", ""))
+    if not wa or not wb:
+        return False
+    return len(wa & wb) / len(wa | wb) >= SAME_MEASURE
+
+
 def _mark_conflicts(rows: list[dict]) -> None:
-    """Two checked facts about the same thing (company, topic, unit, period) whose single numbers differ by >1%."""
+    """Two checked facts that measure the same thing (company, topic, unit, period and most of the claim's words) from
+    DIFFERENT files, whose single numbers differ by more than 1%. Two different numbers found word for word in one
+    filing are two different measures, never a conflict (2026-12-08: all 37 first-build conflicts were that)."""
     groups: dict[tuple, list[dict]] = {}
     for r in rows:
         if r["status"] == "checked" and r["topic"] and r["period"]:
@@ -241,6 +261,8 @@ def _mark_conflicts(rows: list[dict]) -> None:
                     pass
         for i, (a, ra) in enumerate(vals):
             for b, rb in vals[i + 1:]:
+                if ra["source"] == rb["source"] or not same_measure(ra, rb):
+                    continue
                 if max(abs(a), abs(b)) and abs(a - b) / max(abs(a), abs(b)) > 0.01:
                     for r, other in ((ra, rb), (rb, ra)):
                         r["status"] = "conflict"

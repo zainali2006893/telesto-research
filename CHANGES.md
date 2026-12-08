@@ -2,6 +2,9 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Fewer false "conflict" flags in the evidence ledger (2026-12-08)
+- The first real build flagged 37 facts as conflicts. All 37 were false alarms: two different numbers from the same filing under the same broad topic (for example Alphabet's third-quarter capital spending, $51.4bn, and its operating cash flow, $42.3bn, both filed under "capital spending"). Now two facts only count as a conflict when they come from **different files** and their descriptions share most of their words, so they measure the same thing. On your current facts that leaves 0 conflicts, and all 37 go back to "checked".
+
 ## One review queue for every draft (2026-12-08)
 - **All drafts from every company now wait in one queue.** On Morning, "AI work ready" has a **Review all drafts** button, or press **R** anywhere. Answers to things you asked come first, then names you hold, then the rest, newest first.
 - **Each draft opens side by side with what the report says now**, with its one-line answer on top. Keys: **J** next, **K** previous, **A** approve, **E** edit it yourself, **C** comment (the helper revises it), **S** set aside, **Esc** close. Approving works exactly as before: nothing enters a report until you approve it. The Drafts tray on each company page still works too.
