@@ -189,3 +189,15 @@ def test_mac_app_builder_is_optional_and_mac_only(monkeypatch):
     assert "Mac" in str(ex.value)
     swift = (build_mac_app.POD / "assets" / "mac" / "TelestoApp.swift").read_text()
     assert "runOpenPanelWith" in swift and "127.0.0.1" in swift and "terminate()" in swift
+
+
+def test_mac_app_is_thin_and_runs_from_the_pod_folder(tmp_path):
+    import plistlib
+    import build_mac_app
+    pl = plistlib.loads(build_mac_app.info_plist(tmp_path, True).encode())
+    assert pl["PodRoot"] == str(tmp_path.resolve()) and pl["CFBundleExecutable"] == "TelestoResearch"
+    assert pl["NSAppTransportSecurity"] == {"NSAllowsLocalNetworking": True}
+    sh = build_mac_app.launcher_script(tmp_path)
+    assert f"cd '{tmp_path.resolve()}'" in sh and "tools/pod_cli.py app" in sh and "api/stamp" in sh
+    swift = (build_mac_app.POD / "assets" / "mac" / "TelestoApp.swift").read_text()
+    assert "serverAnswers(port: 8765)" in swift and "mac_app.log" in swift and "showStartError" in swift
