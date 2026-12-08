@@ -56,3 +56,15 @@ def test_new_call_writes_only_an_empty_template(tmp_path):
 def test_tab_in_app(pod):  # noqa: F811
     html = pod_app.page(pod)
     assert 'href="#views"' in html and "No calls yet" in html
+
+
+def test_moved_shows_only_calls_with_news(tmp_path):
+    theme(tmp_path, "a.md", "# FAKE moved call\nCall: FAKE view\nProbability: 60%\nBy: 2027-06-30\n"
+                            "Wrong if: price:FAKEX < 10 by 2027-03-31\nTickers: FAKEX\n")
+    theme(tmp_path, "b.md", "# FAKE quiet call\nCall: FAKE other\nProbability: 60%\nBy: 2027-06-30\nTickers: FAKEQ\n")
+    prices(tmp_path, "FAKEX", [100] * 10 + [110])          # a 10% day yesterday-ish
+    ms = calls_page.moved(tmp_path, AS_OF)
+    assert [m["call"]["title"] for m in ms] == ["FAKE moved call"]
+    h = calls_page.moved_html(tmp_path, AS_OF)
+    assert "What moved your calls" in h and "goTheme" in h and "FAKE quiet call" not in h
+    assert calls_page.moved_html(tmp_path / "empty", AS_OF) == ""

@@ -2,6 +2,9 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## What moved your calls, on Morning (2026-12-08)
+- **Morning now opens with one short list: what moved your calls in the last 3 days.** For each open call with news, it shows a line with how many readings went your way or against you, the first few items (an indicator print, a new filing, a big move on one of its companies, a read-through), and a red flag if its "wrong if" line has fired. Calls with no news stay off the list. Click a call to open its theme.
+
 ## Calls: your judgement calls in one place (2026-12-08)
 - **A new Calls tab, second in the sidebar.** A call is a theme file with a few extra lines, all written by you: `Call:` (your view), `Probability:` (how sure), `By:` (when it settles), `Wrong if:` (what proves it wrong, written as `series < value by YYYY-MM-DD` so the pod can check it) and, once it settles, `Outcome: right` or `wrong`.
 - **The table shows each call** with how sure you are, days left, how its leading indicators are reading, whether the "wrong if" line has fired, how many links it has to other themes and companies, and the outcome. Settled calls get a Brier score. Click a call to open its theme.

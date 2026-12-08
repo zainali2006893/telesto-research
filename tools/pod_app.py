@@ -969,6 +969,10 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     if q:
         out.append(q)
     try:
+        out.append(calls_page.moved_html(pod))   # what moved your calls: the news that touches each of your views
+    except Exception:
+        pass
+    try:
         out.append(overnight.morning_html(pod))   # overnight charts and drafts: patterns worth a look, never proof
     except Exception:
         pass

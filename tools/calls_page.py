@@ -238,3 +238,61 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# ---------- Morning: what moved your calls ----------
+
+MOVED_DAYS = 3     # covers a weekend: Monday shows Friday onwards
+
+
+def moved(pod: Path = POD, as_of: dt.date | None = None, days: int = MOVED_DAYS) -> list[dict]:
+    """For each open call, what is new in the last few days: indicator prints (your way or against you), new filings
+    and big moves on its companies, linked read-throughs, and whether its 'wrong if' line has fired. Calls with
+    nothing new are left out."""
+    as_of = as_of or dt.date.today()
+    import evidence_log
+    import themes
+    by_stem = {p.stem: th for p, th in themes.load(pod)}
+    out = []
+    for c in calls(pod, as_of):
+        if c["outcome"] in ("right", "wrong"):
+            continue
+        th = by_stem.get(c["stem"], {})
+        try:
+            items = evidence_log.stream(pod, c["tickers"], as_of, days=days, indicators=th.get("indicators", []))
+        except Exception:
+            items = []
+        items = [x for x in items if x["date"] >= as_of - dt.timedelta(days=days)]
+        if not items and c["wrong"]["state"] != "fired":
+            continue
+        way = sum(1 for x in items if x["tone"] == "your way")
+        against = sum(1 for x in items if x["tone"] == "against you")
+        out.append({"call": c, "items": items, "way": way, "against": against})
+    out.sort(key=lambda m: (m["call"]["wrong"]["state"] != "fired", -m["against"], -len(m["items"])))
+    return out
+
+
+def moved_html(pod: Path = POD, as_of: dt.date | None = None, show: int = 4) -> str:
+    """One quiet block on Morning: a line per call that had news, each item a click away. Empty when nothing moved."""
+    ms = moved(pod, as_of)
+    if not ms:
+        return ""
+    rows = []
+    for m in ms[:show]:
+        c = m["call"]
+        tag = ("<span class='pill crit'>Wrong-if fired</span> " if c["wrong"]["state"] == "fired" else "")
+        tone = (f"<span class='pill good'>{m['way']} your way</span> " if m["way"] else "") + (
+            f"<span class='pill crit'>{m['against']} against you</span> " if m["against"] else "")
+        bits = " · ".join(e(f"{x['kind']}: {x['text']}")[:140] for x in m["items"][:3])
+        more = f" <span class='muted'>+{len(m['items']) - 3} more</span>" if len(m["items"]) > 3 else ""
+        rows.append(f"<li><a class='mvcall' onclick='goTheme({e(json.dumps(c['stem']), quote=True)})'>{e(c['title'])}</a> "
+                    f"{tag}{tone}<div class='small muted'>{bits}{more}</div></li>")
+    extra = (f"<div class='small muted'>{len(ms) - show} more calls had news: see the Calls tab.</div>"
+             if len(ms) > show else "")
+    return (f"<section class='moved'><div class='kick'>What moved your calls · last {MOVED_DAYS} days</div>"
+            f"<ul class='mvlist'>{''.join(rows)}</ul>{extra}</section>")
+
+
+CSS += (".moved{margin:0 0 22px}.mvlist{list-style:none;padding:0;margin:8px 0 0}.mvlist li{padding:8px 0;"
+        "border-bottom:1px solid var(--line)}.mvcall{font-weight:600;cursor:pointer;color:var(--ink)}"
+        ".mvcall:hover{color:var(--accent)}")
