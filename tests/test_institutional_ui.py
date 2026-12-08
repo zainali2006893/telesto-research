@@ -43,8 +43,8 @@ def test_company_page_restores_variant_earnings_metrics_bears_rdcf_and_hides_cod
         "Earnings playbook",
         "Reported numbers",
         "Reverse DCF inputs",
-        "IMPLIED BY TODAY’S PRICE",
-        "YOUR ESTIMATE",
+        "What today's price assumes",      # price-implied expectations replaced the old implied/estimate tiles
+        "Your valuation",
         "Consensus model and your model",
         "The bear panel and your rebuttals",
         "rebuttal</button>",
