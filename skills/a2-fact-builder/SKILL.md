@@ -100,13 +100,27 @@ notes, thesis, estimates or memo, and you must not open them: they would bias wh
 - Footnotes and exhibits before headlines: the headline numbers are already in the packet. Your value
   is in what the packet does not show.
 
+## Cover these first, and answer the question
+
+- The bundle starts with `## Cover these first`: the metrics in Zain's rules sheet, his KPI terms and the words
+  of his request. Look for the filing numbers on each before the general topics (a fact base that misses the
+  income statement when his rules are about operating income has missed the point). A term with nothing in the
+  filings goes under Not found.
+- Long filings are shortened by the pod: the opening pages, the financial statements and tables and the parts
+  with his focus terms are kept; skipped parts are marked. If what you need may sit in a skipped part, say so.
+- If `Zain asks:` carries a question, the first line of your file is `**Answer:** ...` in one sentence, with
+  the fact that settles it (or "Not in the filings I was given"). Then the usual sections.
+
 ## Evaluation rules: be strict
 
 - **Cite or drop.** A row the checker fails is fixed by re-quoting the file, or deleted. Never
   paraphrase inside quote marks, never round, never "approximately".
 - Units are on you: the checker cannot tell $m from $bn. Copy the unit the file uses.
 - Do not combine two facts into one row. One quote, one fact.
-- Worked-out numbers (growth rates, ratios) do not belong in the fact base. They belong in A3's note.
+- Worked-out numbers never go in the Facts table. But when Zain asks for simple arithmetic on facts you found
+  ("1.8% of 8.0bn shares", a growth rate between two quoted numbers), do it: put it under
+  `## Worked numbers`, show each input with its `[src: ...]` tag, then the sum, tagged `[calc]`. Don't send
+  him to another helper for a multiplication.
 - A gap is a finding. If the debt amount or a contract term is not disclosed, write it under
   "Not found" with where it might be (exhibit, 8-K, customer's 10-K).
 - Point in time: if Zain passes `--as-of`, only files in the bundle exist. Never use what you know
@@ -120,7 +134,7 @@ notes, thesis, estimates or memo, and you must not open them: they would bias wh
 - [ ] Risk-factor diff done; every ADDED/EDITED line either a fact row or explained
 - [ ] Sections present: Facts, What changed since the last filing, Not found, Dropped
 - [ ] `python3 tools/check_agent_output.py A2 names/<TICKER>/agents/fact_base.md` prints PASS
-- [ ] No opinions, no worked-out numbers, nothing about the trade
+- [ ] No opinions; worked numbers only under Worked numbers, tagged [calc]; nothing about the trade
 
 ## Commands Zain can use any time
 

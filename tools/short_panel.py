@@ -216,6 +216,23 @@ def implied_borrow(spot: float, pairs: list[tuple[float, float, float]], years: 
     return round(statistics.median(vals), 2) if vals else None
 
 
+def borrow_meaning(b: float) -> str:
+    """Plain reading of an implied borrow rate, sign included (the test drive found -15% read as 'costly')."""
+    if abs(b) > 50:
+        return (f"{b:g}% a year is outside any sensible range, so treat it as noise: option quotes on this name are "
+                "probably too wide or too few to read a borrow cost from. Do not use it either way.")
+    if b < 0:
+        return (f"Negative ({b:g}%) means the options show NO cost to borrow: calls are priced a little richer than puts. "
+                "Read it as easy to borrow, not costly. You would not earn this as a rebate; small negative values are "
+                "usually noise from quotes and the interest rate used.")
+    if b < 3:
+        return f"{b:g}% a year is a normal, cheap borrow (most large stocks cost under about 1%)."
+    if b < 10:
+        return f"{b:g}% a year is a noticeable borrow cost: some demand to short, but not a squeeze sign on its own."
+    return (f"{b:g}% a year is expensive to borrow: shorts pay a lot to hold, which often means a crowded short and "
+            "a squeeze risk if good news lands.")
+
+
 def risk_free(pod: Path) -> tuple[float, str]:
     for series in ("DGS3MO", "DGS2"):
         p = pod / "data" / "macro" / f"{series}.csv"
@@ -419,6 +436,8 @@ def render(name_dir: Path, pod: Path = POD, as_of: dt.date | None = None) -> str
         d, v = pts[-1][0], pts[-1][1]
         prev = f" (before: {pts[-2][1]:g} on {pts[-2][0]})" if len(pts) > 1 else ""
         L.append(f"- {label}: {v:g} {unit} [tracker: {s} {d.isoformat()}]{prev}. Source: {pts[-1][4]}")
+        if key == "borrow_implied_pct":
+            L.append(f"  - What this number means: {borrow_meaning(v)}")
     if not any_pos:
         L.append("- No short data yet: run `python3 tools/collector.py short` (needs the internet; FINRA publishes twice a month).")
 
@@ -462,7 +481,8 @@ def render(name_dir: Path, pod: Path = POD, as_of: dt.date | None = None) -> str
     L += ["", "## Filing red flags", ""]
     L += [f"- {f}" for f in flags] or ["- None found in raw/ (late-filing notices, auditor changes, restatements)."]
     L += ["", "Reading notes: high days to cover plus a coming catalyst means a squeeze can hurt a short; Form 144s "
-          "show insider supply before it hits; an implied borrow above ~10% a year makes a short expensive to hold."]
+          "show insider supply before it hits; an implied borrow above ~10% a year makes a short expensive to hold, and a NEGATIVE implied borrow means easy to "
+          "borrow (no cost showing), never costly."]
     return "\n".join(L) + "\n"
 
 

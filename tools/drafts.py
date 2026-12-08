@@ -149,9 +149,25 @@ def section_for(file: str) -> str:
     return OUTPUT_SECTION.get(file, "facts")
 
 
+FILING_WORDS = [r"\b10-?k\b", r"\b10-?q\b", r"\b8-?k\b", r"\bs-?1(?:/a)?\b", r"\b424b\d?\b", r"\bf-?1\b",
+                r"\b20-?f\b", r"\b6-?k\b", r"prospectus", r"\bproxy\b", r"\bdef 14a\b", r"footnote", r"\bexhibit\b",
+                r"annual report", r"quarterly report", r"the filing", r"in the filings?\b", r"transcript"]
+
+
 def route(text: str, name_dir: Path | None = None) -> tuple[str, str]:
     """(agent, why) for a request typed in the prompt box."""
     low = " " + (text or "").lower() + " "
+    if re.search(r"\bwhy (?:did|is|has)\b.*\b(?:move|moved|fall|fell|drop|dropped|rise|rose|jump|jumped|rall|sink|sank|"
+                 r"down|up)\b", low):
+        return "A9", "you asked why the price moved, so the signal hunter looks for the news (it can search the web)"
+    hit = next((w for w in FILING_WORDS if re.search(w, low)), None)
+    if hit:
+        return "A2", ("you named a filing, so the fact builder reads it and quotes it (it can do simple sums on what it "
+                      "finds)")
+    if re.search(r"\b(?:still on|still work|still valid|still hold|break(?:s)? the thesis|thesis (?:still|intact|broken)|"
+                 r"change my view|am i wrong|is the (?:short|long|pair) (?:still|a lock|safe))", low):
+        return "A6", ("a yes/no on the thesis, so the bear panel tests it; it reads what every other helper has said "
+                      "and starts with a one-line verdict")
     for agent, words in ROUTES:
         hit = next((w for w in words if w in low), None)
         if hit:
@@ -257,18 +273,35 @@ def deplumb(text: str) -> str:
 _VERDICT = re.compile(r"(?im)^\s*(?:[-*]\s*)?\**(?:verdict|answer|bottom line)\**\s*:\s*\**\s*(.+?)\s*$")
 
 
-def verdict_line(text: str) -> str:
-    """The one-line answer at the top of a draft ('Verdict: No. ...'). Falls back to the first plain sentence."""
+def verdict_line(text: str, fallback: bool = False) -> str:
+    """The one-line answer at the top of a draft ('Verdict: No. ...'). With fallback, the first plain sentence
+    when there is no verdict line."""
     t = re.sub(r"(?s)<!--.*?-->", "", text or "")
     m = _VERDICT.search(t)
     if m:
         return deplumb(m.group(1).strip("* ")).strip()
+    if not fallback:
+        return ""
     for ln in t.splitlines():
         s = ln.strip()
         if s and not s.startswith(("#", "|", ">", "-", "*")) and not s.lower().startswith(("reasoning", "date", "as of")):
-            first = re.split(r"(?<=[.!?])\s", s, 1)[0]
+            first = re.split(r"(?<=[.!?])\s", s, maxsplit=1)[0]
             return deplumb(first)[:220]
     return ""
+
+
+def history(name_dir: Path, file: str) -> list[Path]:
+    """Earlier versions of one draft, newest first (saved by the runner each time a rerun replaced it)."""
+    h = name_dir / "agents" / "history"
+    return sorted(h.glob(f"{Path(file).stem}__*.md"), reverse=True) if h.exists() else []
+
+
+def history_when(p: Path) -> str:
+    m = re.search(r"__(\d{8})-(\d{6})_", p.name)
+    if not m:
+        return ""
+    d = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
+    return f"{d:%a} {d.day} {d:%b} {d:%H:%M}"
 
 
 def agent_files(name_dir: Path) -> list[Path]:
@@ -303,7 +336,7 @@ def pending(pod: Path, name_dir: Path) -> list[dict]:
             continue
         agent = OUTPUT_AGENT[p.name]
         run = last_run_for(pod, name_dir.name, agent) or {}
-        out.append({"file": p.name, "agent": agent, "who": AGENT_NAME[agent], "section": section_for(p.name),
+        out.append({"file": p.name, "agent": agent, "who": AGENT_NAME[agent], "section": section_for(p.name), "dir": name_dir,
                     "when": dt.datetime.fromtimestamp(p.stat().st_mtime), "hash": h, "text": text,
                     "request": run.get("request", ""), "check": run.get("check", ""),
                     "problems": run.get("problems", []), "revision": bool(seen)})

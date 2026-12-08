@@ -253,7 +253,143 @@ def _recent_rows(text: str, days: int) -> str:
                              f"{start} to {max(dates)})\n" if dropped else "")
 
 
-def _read(p: Path, as_of: dt.date | None, window_days: int | None = None) -> str:
+# Big filings (prospectus, 10-K, 10-Q) are far longer than one file's share of a bundle. Cutting them at the
+# start kept only the summary (the test drive: the 424B4 lost its income statement). Instead the pod keeps the
+# opening pages, then the parts that carry the numbers and the parts about Zain's focus terms, in filing order.
+BIG_KINDS = {"10K", "10Q", "20F", "40F", "S1", "F1", "424B"}
+BIG_FILE_CHARS = 150_000
+HEAD_CHARS = 15_000
+MUST = ["statements of operations", "statement of operations", "income statement", "statements of income",
+        "results of operations", "summary consolidated financial", "selected consolidated financial",
+        "consolidated balance sheet", "statements of cash flows", "liquidity and capital resources",
+        "gross margin", "gross profit", "operating income", "operating loss", "loss from operations",
+        "income from operations", "cost of revenue", "total revenue", "net loss", "net income",
+        "adjusted operating", "non-gaap", "remaining performance obligation", "backlog",
+        "lock-up", "lock up", "shares eligible for future sale", "underwriting", "use of proceeds",
+        "capitalization", "dilution", "principal stockholders", "commitments", "purchase obligations",
+        "segment", "customer concentration", "significant customers"]
+
+
+def smart_cut(text: str, limit: int, focus: list[str] | None = None) -> tuple[str, int]:
+    """Keep the opening, then the highest-scoring blocks (numbers + key headings + focus terms) up to limit,
+    in their original order, with a marker where text was skipped. Returns (text, characters skipped).
+    Mechanical: the same file and terms always give the same cut."""
+    if len(text) <= limit:
+        return text, 0
+    head = text[:HEAD_CHARS]
+    rest = text[HEAD_CHARS:]
+    blocks, cur = [], []
+    size = 0
+    for ln in rest.splitlines(keepends=True):
+        cur.append(ln)
+        size += len(ln)
+        if (not ln.strip() and size > 1200) or size > 4000:
+            blocks.append("".join(cur))
+            cur, size = [], 0
+    if cur:
+        blocks.append("".join(cur))
+    terms = [t.lower() for t in (focus or []) if len(t) >= 3]
+    scored = []
+    for i, b in enumerate(blocks):
+        low = b.lower()
+        sc = sum(3 for m in MUST if m in low) + sum(4 for t in terms if t in low)
+        nums = len(re.findall(r"\$?\(?\d[\d,]*(?:\.\d+)?\)?\s*(?:%|million|billion)?", b))
+        sc += min(nums / 25.0, 4.0)
+        scored.append((sc, i))
+    budget = limit - HEAD_CHARS
+    keep = set()
+    for sc, i in sorted(scored, key=lambda x: (-x[0], x[1])):
+        if sc <= 0.5:
+            break
+        if len(blocks[i]) <= budget:
+            keep.add(i)
+            budget -= len(blocks[i])
+    out, skipped, gap = [head], 0, 0
+    for i, b in enumerate(blocks):
+        if i in keep:
+            if gap:
+                out.append(f"\n(... {gap:,} characters skipped here: no financial tables or focus terms ...)\n")
+                skipped += gap
+                gap = 0
+            out.append(b)
+        else:
+            gap += len(b)
+    if gap:
+        out.append(f"\n(... {gap:,} characters skipped to the end ...)\n")
+        skipped += gap
+    return "".join(out), skipped
+
+
+def focus_terms(name_dir: Path | None, request: str = "") -> list[str]:
+    """What the fact builder should cover first: the metric names in Zain's rules sheet (precise rules, not his
+    view), his KPI terms and the words of his request. Used to choose which parts of a long filing to keep."""
+    terms: list[str] = []
+    if name_dir is not None:
+        sp = name_dir / "rules_sheet.md"
+        if sp.exists():
+            for r in rs.parse(sp).rules:
+                if r.metric not in ("drawdown from entry", "gain from entry", "days held", "price"):
+                    terms.append(rs.norm_metric(r.metric_text))
+        for kp in ("kpi_terms.txt",):
+            f = name_dir / kp
+            if f.exists():
+                terms += [x.strip() for x in f.read_text(encoding="utf-8", errors="replace").replace(",", "\n").splitlines()
+                          if x.strip() and not x.startswith("#")]
+    if request:
+        stop = {"what", "does", "with", "that", "this", "from", "have", "about", "their", "there", "check", "please",
+                "which", "would", "could", "should", "into", "than", "then", "they", "them", "were", "your"}
+        terms += [w for w in re.findall(r"[a-z][a-z\-]{3,}", request.lower()) if w not in stop]
+    seen, out = set(), []
+    for t in terms:
+        t = re.sub(r"\b(q[1-4]|fy)[\s-]*\d{2,4}\b", "", t).strip()   # 'q4 26 revenue' -> 'revenue'
+        t = " ".join(t.split())
+        if t and t not in seen:
+            seen.add(t)
+            out.append(t)
+    return out[:40]
+
+
+def price_block(pod: Path, name_dir: Path, as_of: dt.date | None, days: int = 15) -> str:
+    """Last few daily closes and % moves for the name, its pair leg, semis (SMH) and the market (SPY, QQQ), so an
+    agent asked 'why did it move' knows what else moved that day (the test drive's answer missed GOOG's rise)."""
+    t = name_dir.name.upper()
+    others = []
+    sp = name_dir / "rules_sheet.md"
+    if sp.exists():
+        leg = (rs.parse(sp).get("pair other leg") or "").strip().upper().split()
+        if leg and leg[0] not in ("-", "NONE"):
+            others.append(leg[0])
+    tickers = [t] + others + ["SMH", "SPY", "QQQ"]
+    out = []
+    for x in tickers:
+        f = pod / "data" / "prices" / f"{x}.csv"
+        if not f.exists():
+            continue
+        rows = []
+        with open(f, newline="", encoding="utf-8-sig") as fh:
+            for r in csv.DictReader(fh):
+                try:
+                    d = dt.date.fromisoformat((r.get("date") or "")[:10])
+                    c = float(r.get("close") or "")
+                except ValueError:
+                    continue
+                if as_of is None or d <= as_of:
+                    rows.append((d, c))
+        rows.sort()
+        rows = rows[-(days + 1):]
+        if len(rows) < 2:
+            continue
+        cells = [f"{d.isoformat()} {c:g} ({(c / rows[i][1] - 1) * 100:+.1f}%)" for i, (d, c) in enumerate(rows[1:])]
+        out.append(f"- {x}: " + "; ".join(cells))
+    if not out:
+        return ""
+    return ("Daily closes, oldest first, with the % change on the day before. A day's move in the name means more "
+            "when you know what semis and the market did that day.\n\n" + "\n".join(out) + "\n")
+
+
+def _read(p: Path, as_of: dt.date | None, window_days: int | None = None, limit: int = 0,
+          focus: list[str] | None = None) -> str:
+    limit = limit or MAX_FILE_CHARS
     if p.suffix.lower() == ".csv":
         text = p.read_text(encoding="utf-8-sig", errors="replace")
         if as_of:
@@ -265,8 +401,16 @@ def _read(p: Path, as_of: dt.date | None, window_days: int | None = None) -> str
             text = slim(read_text(p))
         except UnreadableFile as e:
             return f"(could not read: {e})"
-    if len(text) > MAX_FILE_CHARS:
-        text = (text[:MAX_FILE_CHARS] + f"\n\n(CUT: file is {len(text):,} characters; the rest is left out on "
+    if len(text) > limit and raw_kind(p) in BIG_KINDS and p.suffix.lower() != ".csv":
+        full = len(text)
+        text, gone = smart_cut(text, max(limit, BIG_FILE_CHARS), focus)
+        if gone:
+            text += (f"\n\n(SHORTENED: this filing is {full:,} characters. The pod kept the opening pages, the financial "
+                     "statements and tables, and the parts that mention your focus terms; the skipped parts are marked. "
+                     "Do not open the file: say in Gaps if something you need may be in a skipped part)")
+        return text
+    if len(text) > limit:
+        text = (text[:limit] + f"\n\n(CUT: file is {len(text):,} characters; the rest is left out on "
                 "purpose. Do not open the file: work with what is here and say in Gaps what may be missing)")
     return text
 
@@ -382,7 +526,7 @@ def _size_cap(files: list[tuple[str, Path]], max_chars: int, left: list) -> list
     total, final = 0, []
     for lbl, p in files:
         size = p.stat().st_size if p.suffix.lower() not in (".pdf", ".xlsx", ".xlsm") else 60_000
-        size = min(size, MAX_FILE_CHARS)
+        size = min(size, BIG_FILE_CHARS if raw_kind(p) in BIG_KINDS else MAX_FILE_CHARS)
         if final and total + size > max_chars:
             left.append((lbl, "over the bundle size cap (newest files went first)"))
             continue
@@ -445,7 +589,7 @@ def a4_plan(files: list[tuple[str, Path]]) -> dict:
 
 
 def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.date | None = None,
-          also: list[Path] | None = None, full: bool = False) -> tuple[bool, str, Path | None]:
+          also: list[Path] | None = None, full: bool = False, request: str = "") -> tuple[bool, str, Path | None]:
     """Returns (ok, message, bundle path)."""
     agent = agent.upper()
     if agent not in SPECS:
@@ -474,7 +618,9 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
 
     plan = None
     if agent == "A2" and name_dir is not None:
-        plan = a2_plan(name_dir, files, full=full or as_of is not None)   # point in time: never today's fact base
+        # A question for the fact builder ("check the lock-up in the 424B4") may be about a file it read before:
+        # then it rereads everything it keeps, not only new files.
+        plan = a2_plan(name_dir, files, full=full or as_of is not None or bool(request.strip()))
         files = plan["keep"]
         pending = name_dir / "agents" / "inputs" / "A2_pending.txt"   # becomes A2_read.txt once the run passes
         pending.parent.mkdir(parents=True, exist_ok=True)
@@ -542,14 +688,36 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
         lines += [f"- {lbl}: {why}" for lbl, why in plan["left_out"][:80]] or ["- nothing"]
         if len(plan["left_out"]) > 80:
             lines.append(f"- ... and {len(plan['left_out']) - 80} more")
+    focus = focus_terms(name_dir, request) if (name_dir is not None and not spec.desk) else []
+    if focus and agent in ("A2", "A4", "A15", "A3", "A13"):
+        lines += ["", "## Cover these first", "",
+                  "The metrics in Zain's rules sheet, his KPI terms and the words of his request. Find the filing "
+                  "numbers that bear on each (with the exact quote); if a filing has none, list it under Gaps. "
+                  "This is a reading order, not a view:", ""]
+        lines += [f"- {t}" for t in focus]
+    memo_text = ""
+    if name_dir is not None and not spec.desk and as_of is None and agent not in ("A2",):
+        try:
+            import desk_memory
+            memo_text = desk_memory.render(name_dir, pod, exclude_agent=agent)
+        except Exception:
+            memo_text = ""
     lines += ["", "## Files included", ""]
     lines += [f"- {label}" for label, _ in files] or ["- (none found: say so and stop)"]
+    if name_dir is not None and agent in ("A9", "A6", "A5", "A3"):
+        px = price_block(pod, name_dir, as_of)
+        if px:
+            lines += [f"- {ticker}/recent prices (daily closes from data/prices/; cite as [src: data/prices/TICKER.csv])"]
+            lines += ["", f"===== FILE: {ticker}/recent prices =====", px.rstrip(), f"===== END: {ticker}/recent prices ====="]
+    if memo_text:
+        lines += [f"- {ticker}/desk memory (what the other helpers have said: leads to check, NEVER a source)"]
+        lines += ["", f"===== FILE: {ticker}/desk memory =====", memo_text.rstrip(), f"===== END: {ticker}/desk memory ====="]
     if pack_text:
         lines += [f"- {pack_label} (sector briefing: background for your questions, never a cited fact)"]
         lines += ["", f"===== FILE: {pack_label} =====", pack_text.rstrip(), f"===== END: {pack_label} ====="]
     seen_text: dict[str, str] = {}
     for label, p in files:
-        text = _read(p, as_of, CSV_WINDOW_DAYS.get(agent)).rstrip()
+        text = _read(p, as_of, CSV_WINDOW_DAYS.get(agent), focus=focus).rstrip()
         key = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
         if key in seen_text and len(text) > 40 and not text.startswith("(could not read"):   # the same filing filed twice: include it once
             text = f"(same text as {seen_text[key]}: not repeated)"

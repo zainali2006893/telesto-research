@@ -587,11 +587,37 @@ def check_starter(text: str) -> list[str]:
     return out
 
 
+_AGENT_SRC = re.compile(r"\[(?:src|mark)\s*:[^\]]*(?:agents/(?!read_throughs)|desk memory|desk_memory|"
+                        r"radar/|sparring/|doc_drafts/|ideas/\d|links\.md|bear_panel\.md|variant_note\.md|"
+                        r"fact_base\.md|limits\.md|starter_|credibility_card\.md|expression_note\.md)[^\]]*\]", re.I)
+
+
+def agent_as_source(text: str) -> list[str]:
+    """Another helper's draft is a lead, never evidence (the test drive: the radar cited the signal hunter's
+    hypotheses file). Read-throughs are fine: they are mechanical facts from linked companies' filings."""
+    out = []
+    for i, line in enumerate(text.splitlines(), 1):
+        m = _AGENT_SRC.search(line)
+        if m:
+            out.append(f"line {i}: {m.group(0)} cites another helper's draft as a source. Drafts are leads to check: "
+                       "cite the filing or data they came from, or drop the claim")
+    return out
+
+
+def verdict_problem(text: str) -> list[str]:
+    """When Zain asked a question, the answer starts with a one-line verdict (Yes / No / Unclear + why)."""
+    head = "\n".join(strip_comments(text).splitlines()[:15])
+    if re.search(r"(?im)^\s*(?:[-*]\s*)?\**(?:verdict|answer)\**\s*:", head):
+        return []
+    return ["no one-line verdict at the top: when Zain asks something, start with 'Verdict: Yes / No / Unclear, "
+            "because ...' in the first lines, then the reasoning"]
+
+
 def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None = None,
           pod: Path = POD, partial: bool = False) -> list[str]:
     agent = agent.upper()
     text = strip_comments(path.read_text(encoding="utf-8"))
-    problems = trade_talk(text) + ai_tics(text)
+    problems = trade_talk(text) + ai_tics(text) + agent_as_source(text)
     if agent == "A2":
         problems += check_fact_base(text)
     elif agent == "A6":
