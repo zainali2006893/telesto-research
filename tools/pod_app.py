@@ -105,6 +105,7 @@ import baskets  # noqa: E402
 import pairs  # noqa: E402
 import risk_flags  # noqa: E402
 import unit_econ  # noqa: E402
+import valuation_proposals  # noqa: E402
 import evidence  # noqa: E402
 import capex_ledger  # noqa: E402
 
@@ -1566,7 +1567,7 @@ def ask(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
             "lands": f"answer lands in {lands}"}
 
 
-RESEARCH_ORDER = ("A2", "A15", "A4", "A9", "A6")
+RESEARCH_ORDER = ("A2", "A15", "A4", "A9", "A6", "A16")   # A16 only once you have a valuation file
 
 
 def update_research(pod: Path, ticker: str) -> dict:
@@ -1581,6 +1582,8 @@ def update_research(pod: Path, ticker: str) -> dict:
         return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
     queued, skipped, waits = [], [], []
     for a in RESEARCH_ORDER:
+        if a == "A16" and not (d / "valuation.md").exists():
+            continue        # nothing to check until you have written your assumptions
         who = drafts.AGENT_NAME.get(a, a).lower()
         ok, why = agent_runner.gate(a, d.name, pod)
         if not ok:
@@ -1607,6 +1610,8 @@ def update_research(pod: Path, ticker: str) -> dict:
 
 def landing(agent: str, ticker: str) -> str:
     """Where an agent's answer shows up, in words: '{T}'s Drafts tray (Risks and bear case)'."""
+    if agent == "A16":
+        return "the review queue (valuation proposals) and {}'s Valuation section".format(ticker)
     files = [f for f, a in drafts.OUTPUT_AGENT.items() if a == agent]
     sec = drafts.SECTION[drafts.section_for(files[0])]["title"] if files else ""
     return f"{ticker}'s Drafts tray" + (f" ({sec})" if sec else "")
@@ -1980,6 +1985,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(first_run.hide(self.pod))
             if url.path == "/api/theme/starter":
                 return self._json(themes.add_starter(self.pod))
+            if url.path == "/api/proposal":
+                return self._json(valuation_proposals.api(self.pod, {k: s(k) for k in ("ticker", "id", "action", "value")}))
             if url.path == "/api/model/starter":
                 return self._json(unit_econ.add_starter(self.pod))
             if url.path == "/api/evidence/starter":

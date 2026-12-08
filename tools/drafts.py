@@ -44,7 +44,8 @@ LABEL_HELP = {"Variant": "you see something the street doesn't",
 # Plain names for the agents. The app never shows the A-codes.
 AGENT_NAME = {"A2": "Fact builder", "A3": "Street-vs-us analyst", "A4": "Management check", "A5": "Ways-to-express-it analyst",
               "A6": "Bear panel", "A8": "Post-mortem", "A9": "Signal hunter",
-              "A13": "Limits-to-growth analyst", "A15": "Starter pack"}
+              "A13": "Limits-to-growth analyst", "A15": "Starter pack",
+              "A16": "Valuation checker"}
 ASKABLE = ["A2", "A3", "A4", "A13", "A9", "A6", "A5", "A8"]
 
 # key, title, who writes it, Zain's file (if his), what fills it when empty, button label, agent for the button,
@@ -241,8 +242,8 @@ def sha(text: str) -> str:
 _PLUMB_LINE = re.compile(r"(?i)check_agent_output|agent_inputs\.py|agent_runner|\bcheck (?:prints |printed |says |)PASS\b|"
                          r"^\s*(?:check|pod check)\s*:\s*PASS\s*$|headless")
 _PLUMB_PATH = re.compile(r"`?(?:names/[A-Z0-9.\-]+/)?(?:agents|desk)/inputs/[A-Za-z0-9_.\-]*[A-Za-z0-9]`?")
-_CODE = re.compile(r"(?<!Series )(?<!Class )(?<!class )(?<!series )(?<!Round )\b(?:agent\s+)?A(1[0-5]|[0-9])\b(?!\.\d)")
-_CODE_PAREN = re.compile(r"\s*\((?:agent\s+)?A(?:1[0-5]|[0-9])\)")
+_CODE = re.compile(r"(?<!Series )(?<!Class )(?<!class )(?<!series )(?<!Round )\b(?:agent\s+)?A(1[0-6]|[0-9])\b(?!\.\d)")
+_CODE_PAREN = re.compile(r"\s*\((?:agent\s+)?A(?:1[0-6]|[0-9])\)")
 CHAT_NAME = {"A0": "Sparring partner", "A1": "Radar", "A7": "Coach", "A10": "Map coach", "A11": "Idea pitcher",
              "A12": "Document helper", "A14": "Behavioural sparring partner"}
 

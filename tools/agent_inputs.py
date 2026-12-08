@@ -132,6 +132,11 @@ SPECS: dict[str, Spec] = {
                 [], ["notes/", "thesis.md (it finds the limits from the company's facts, not from your view)",
                      "memo.md", "estimates.csv", "all but the newest call transcripts"],
                 "agents/limits.md"),
+    "A16": Spec("Valuation checker", None,
+                ["valuation.md", "metrics.csv", "raw/**/*TRANSCRIPT*", "raw/**/*CALL*"], [],
+                ["notes/", "thesis.md (it checks assumptions against facts, not against your view)", "memo.md",
+                 "estimates.csv", "all but the newest call transcripts"],
+                "agents/valuation_proposals.md"),
     "A15": Spec("Starter pack", None,
                 ["raw/**/*_SEC_10Q*", "raw/**/*_SEC_10K*", "raw/**/*_SEC_20F*", "raw/**/*_SEC_S1*", "raw/**/*_SEC_424B*",
                  "raw/**/*_SEC_EX99*", "raw/**/*_SEC_8K*", "raw/**/*TRANSCRIPT*", "raw/**/*CALL*", "raw/**/*BBG*",
@@ -444,6 +449,8 @@ def allowed(agent: str, name_dir: Path | None, pod: Path) -> tuple[bool, str]:
         return closed_call(name_dir, pod)
     if agent == "A5" and not (name_dir / "agents" / "variant_note.md").exists():
         return False, "A5 needs agents/variant_note.md (run A3 first)"
+    if agent == "A16" and not (name_dir / "valuation.md").exists():
+        return False, "write your valuation assumptions first (Valuation section: Start my valuation)"
     if agent == "A7":
         # Before drafting: needs the bear panel answered. After drafting: memo must exist.
         ok, why = res["memo"]
@@ -567,7 +574,7 @@ A4_MAX_CHARS = 400_000   # about 100k tokens (it was over 450k on a name with 8 
 # Dated tables (macro series, alternative data, Bloomberg/Capital IQ exports) are cut to their most recent rows
 # for the agents that only need the recent trend. A2 and A4 keep whole files: they check numbers against raw.
 CSV_WINDOW_DAYS = {"A5": 730, "A6": 730, "A9": 730}
-LEDGER_AGENTS = ("A0", "A3", "A4", "A5", "A6", "A7", "A9", "A13", "A14", "A15")   # read checked facts first
+LEDGER_AGENTS = ("A0", "A3", "A4", "A5", "A6", "A7", "A9", "A13", "A14", "A15", "A16")   # read checked facts first
 CONNECTION_AGENTS = ("A0", "A1", "A9", "A10")   # read the connections engine's findings as leads
 LEDGER_ROWS = 150
 
@@ -643,7 +650,7 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
         keep.sort(key=lambda x: -(_dated(x[0]) or dt.date.min).toordinal())
         files = _size_cap(keep, A15_MAX_CHARS, left) + rest
 
-    if agent == "A13" and name_dir is not None:   # lean: only the newest calls (what management says limits growth)
+    if agent in ("A13", "A16") and name_dir is not None:   # lean: only the newest calls (what management says limits growth)
         calls = sorted([x for x in files if "/raw/" in "/" + x[0]], key=lambda x: _dated(x[0]) or dt.date.min, reverse=True)
         files = [x for x in files if "/raw/" not in "/" + x[0]] + calls[:A13_CALLS]
 
@@ -713,7 +720,7 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
             lines += [f"- {ticker}/recent prices (daily closes from data/prices/; cite as [src: data/prices/TICKER.csv])"]
             lines += ["", f"===== FILE: {ticker}/recent prices =====", px.rstrip(), f"===== END: {ticker}/recent prices ====="]
     ev_text = ""
-    if name_dir is not None and not spec.desk and agent in ("A0", "A9", "A6", "A5", "A15", "A4", "A7", "A14"):
+    if name_dir is not None and not spec.desk and agent in ("A0", "A9", "A6", "A5", "A15", "A4", "A7", "A14", "A16"):
         try:
             import evidence_log
             import themes as themes_mod
@@ -730,6 +737,16 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
             led_text = ledger.markdown(rows, f"Checked facts: {ticker}") if rows else ""
         except Exception:
             led_text = ""
+    if name_dir is not None and agent == "A16":
+        try:
+            import pie
+            import valuation
+            pie_text = pie.markdown(pie.analyse(pod, name_dir, as_of, valuation.yours(name_dir)), ticker)
+        except Exception as ex:   # never block a run on it
+            pie_text = f"Not worked out: {ex}"
+        lines += [f"- {ticker}/what the price assumes (worked out by Python from today's price: cite as [calc])"]
+        lines += ["", f"===== FILE: {ticker}/what the price assumes =====", pie_text.rstrip(),
+                  f"===== END: {ticker}/what the price assumes ====="]
     if led_text:
         lines += [f"- {ticker}/checked facts (the evidence ledger: quotes already found word for word in raw/; "
                   "cite each with the [src: ...] it carries)"]

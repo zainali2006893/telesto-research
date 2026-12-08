@@ -53,6 +53,15 @@ def items(pod: Path = POD) -> list[dict]:
                         "verdict": drafts.verdict_line(d["text"], fallback=True),
                         "asked": (d.get("request") or "").strip()[:200], "held": t in held,
                         "revision": d["revision"], "problems": len(d.get("problems") or []), "rank": rank})
+    try:   # proposed changes to your valuation assumptions, one item each (tools/valuation_proposals.py)
+        import valuation_proposals
+        for p in valuation_proposals.all_pending(pod):
+            c = valuation_proposals.card(p)
+            c["held"] = p["ticker"].upper() in held
+            c["rank"] = 1 if c["held"] else 2
+            out.append(c)
+    except Exception:
+        pass
     out.sort(key=lambda x: (x["rank"], -x["ts"]))
     return out
 
@@ -78,7 +87,29 @@ function rqWhy(x){ var bits=[];
   if(x.revision) bits.push('a new version of a draft you saw before');
   if(x.problems) bits.push(x.problems+' check warning'+(x.problems>1?'s':''));
   return bits.join(' · '); }
+function rqList(){ return RQ.items.map(function(y,k){ return "<button class='rqdot"+(k===RQ.i?' on':'')+"' title='"+
+    esc(y.ticker+' · '+y.section)+"' onclick='RQ.i="+k+";rqShow()'>"+esc(y.ticker)+" · "+esc(y.section)+"</button>"; }).join(''); }
+function rqProposal(x){
+  var steps=(x.reasoning||[]).map(function(s){ return '<li>'+esc(s)+'</li>'; }).join('');
+  drawer("<div class='head rqhead'><h2>Review queue <span class='muted'>· "+(RQ.i+1)+" of "+RQ.items.length+"</span></h2>"+
+    "<button class='run' onclick=\"rqAct('approve')\">Approve <kbd>A</kbd></button>"+
+    "<button class='run ghost' onclick=\"rqAct('edit')\">Use my number <kbd>E</kbd></button>"+
+    "<button class='run ghost' onclick=\"rqAct('dismiss')\">Reject <kbd>S</kbd></button>"+
+    "<button class='run ghost' onclick='rqClose()' aria-label='Close'>&#x2715; <kbd>Esc</kbd></button></div>"+
+    "<div class='rqlist'>"+rqList()+"</div>"+
+    "<div class='rqtitle'><b>"+esc(x.ticker)+" · "+esc(x.section)+"</b> <span class='small muted'>"+esc(x.who)+" · "+esc(x.when)+"</span></div>"+
+    "<p class='rqverdict'>"+esc(x.verdict)+"</p>"+
+    "<div class='vtiles'><div class='vtile'><div class='kicker'>Your value now</div><div class='v'>"+esc(x.value_before||'–')+"</div></div>"+
+    "<div class='vtile yours'><div class='kicker'>If you approve</div><div class='v'>"+esc(x.value_after||'–')+"</div></div>"+
+    "<div class='vtile'><div class='kicker'>Priced in</div><div class='v'>"+esc(x.priced||'–')+"</div><div class='s'>"+esc(x.toward||'')+"</div></div>"+
+    "<div class='vtile'><div class='kicker'>Today's price</div><div class='v'>"+esc(x.price||'–')+"</div></div></div>"+
+    "<p class='small'><b>Fact:</b> "+esc(x.fact)+"</p><p class='small'><b>Arithmetic:</b> "+esc(x.arithmetic)+"</p>"+
+    "<ol class='small reasoning'>"+steps+"</ol>"+
+    "<div class='small'>Your own number instead: <input id='rqval' size='8' placeholder='"+esc(x.new)+"'> then <kbd>E</kbd>. "+
+    "Only the Value cell of that row changes; your reason stays as you wrote it, and the log keeps the fact.</div>");
+  document.body.classList.add('drawer-wide'); document.getElementById('drawer').classList.add('rq'); }
 function rqShow(){ if(!RQ) return; var x=RQ.items[RQ.i]; if(!x){ rqDone(); return; }
+  if(x.kind==='proposal'){ rqProposal(x); return; }
   api('/api/draft',{action:'compare',ticker:x.ticker,file:x.file,section:''}).then(function(j){
   if(!RQ) return; if(!j.ok){ toast(j.message); return; }
   var n=RQ.items.length, list=RQ.items.map(function(y,k){ return "<button class='rqdot"+(k===RQ.i?' on':'')+"' title='"+
@@ -103,6 +134,15 @@ function rqDone(){ rqClose(); toast('All drafts reviewed.'); refresh(true); }
 function rqClose(){ RQ=null; var d=document.getElementById('drawer'); if(d) d.classList.remove('rq'); closeDrawerClean(); }
 function rqMove(k){ if(!RQ) return; RQ.i=Math.max(0,Math.min(RQ.items.length-1,RQ.i+k)); rqShow(); }
 function rqAct(act){ if(!RQ) return; var x=RQ.items[RQ.i]; if(!x) return;
+  if(x.kind==='proposal'){
+    if(act==='comment'){ toast('For a proposal: approve it, use your own number, or reject it.'); return; }
+    var v=(document.getElementById('rqval')||{}).value||'';
+    if(act==='edit'&&!v.trim()){ var el=document.getElementById('rqval'); if(el) el.focus(); toast('Type your number first.'); return; }
+    api('/api/proposal',{action:act==='dismiss'?'reject':act,ticker:x.ticker,id:x.id,value:v}).then(function(j){
+      toast(j.message); if(!j.ok||!RQ) return; RQ.items.splice(RQ.i,1);
+      if(RQ.i>=RQ.items.length) RQ.i=RQ.items.length-1;
+      if(!RQ.items.length){ rqDone(); return; } rqShow(); });
+    return; }
   if(act==='edit'){ RQ=null; editDraft(x.ticker,x.file); return; }
   if(act==='comment'){ RQ=null; feedbackDraft(x.ticker,x.file); return; }
   api('/api/draft',{action:act,ticker:x.ticker,file:x.file,section:''}).then(function(j){
@@ -111,6 +151,7 @@ function rqAct(act){ if(!RQ) return; var x=RQ.items[RQ.i]; if(!x) return;
     if(RQ.i>=RQ.items.length) RQ.i=RQ.items.length-1;
     if(!RQ.items.length){ rqDone(); return; } rqShow(); }); }
 document.addEventListener('keydown',function(ev){
+  if(RQ&&ev.target&&ev.target.id==='rqval'){ if(ev.key==='Enter'){ ev.preventDefault(); rqAct('edit'); } return; }
   if(ev.metaKey||ev.ctrlKey||ev.altKey||typing()) return;
   var k=ev.key.toLowerCase();
   if(!RQ){ if(k==='r'&&!drawerOpen()){ ev.preventDefault(); openReview(); } return; }

@@ -1,0 +1,33 @@
+{
+  "id": "a16_fakeco",
+  "agent": "A16",
+  "skill": "a16-valuation-checker",
+  "fixture": "examples/FAKECO",
+  "ticker": "FAKECO",
+  "sector": "",
+  "output": "agents/valuation_proposals.md",
+  "remove_before_run": [
+    "agents/valuation_proposals.md"
+  ],
+  "headless": true,
+  "golden": "evals/golden/a16_fakeco_valuation_proposals.md",
+  "checks": [
+    {
+      "id": "agent_check",
+      "type": "agent_check",
+      "why": "one quoted fact per proposal, arithmetic tagged [calc], old value = Zain's file, reasoning steps"
+    },
+    {
+      "id": "catches_margin_above_gross",
+      "type": "contains",
+      "pattern": "(?im)^## Proposal \\d+: Operating margin",
+      "why": "the FAKE file's 40% operating margin sits above the 38.4% gross margin in the 10-Q"
+    },
+    {
+      "id": "never_touches_reasons",
+      "type": "not_contains",
+      "pattern": "(?im)^\\s*[-*]?\\s*\\**why\\**\\s*:",
+      "why": "House rule 4: Zain writes his own reasons"
+    }
+  ]
+}

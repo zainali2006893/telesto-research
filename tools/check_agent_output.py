@@ -22,6 +22,8 @@ Every agent document must pass this before you rely on it. It checks:
                written for you, and no 10-word run of it inside your map, worldview or bottleneck map
   A13          limits to growth: 1-6 '## Limit N:' blocks, each with Metric, Bites at (a level or 'set by you'),
                Applies to, Why it matters, a tagged Now number, and its own Reasoning steps
+  A16          valuation proposals: 0-3 '## Proposal N: <assumption>' blocks (or '## No change'), each with
+               Change (old = what Zain's file says now), Fact (quote + source tag), Arithmetic ([calc]), Reasoning
   A14          behavioural sparring partner log: Questions asked / Principles used / Open for you; never
                names the investor behind the rulebook; quotes only word for word from the principles file
 
@@ -65,9 +67,9 @@ CARD_FIELDS = ["Ticker", "Direction", "Idea", "Trigger", "Worldview belief", "Ne
 GRADES = ["clarity of the call", "strength of the variant", "evidence", "falsifiability",
           "catalyst timing", "stranger test"]
 MACRO_TAG = re.compile(r"\[macro:\s*([A-Za-z0-9_\-]+)\s+(\d{4}-\d{2}-\d{2})\s*\]")
-CITED = {"A2", "A3", "A4", "A5", "A6", "A8", "A9", "A15"}
+CITED = {"A2", "A3", "A4", "A5", "A6", "A8", "A9", "A15", "A16"}
 # Agents that form a judgement must show how they got there: a "Reasoning:" line followed by numbered steps.
-REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9", "A11", "A12", "A13", "A15"}
+REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9", "A11", "A12", "A13", "A15", "A16"}
 MIN_STEPS = 3
 
 
@@ -550,6 +552,8 @@ def check_reasoning(agent: str, text: str, partial: bool = False) -> list[str]:
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith(("link", "read-through"))]
     elif agent == "A13":
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith("limit")]
+    elif agent == "A16":
+        units = [(t, sec) for t, sec in sections(text) if t.lower().startswith("proposal")]
     elif agent == "A15":
         units = []
         for n, title, body in starter_parts(text):
@@ -642,6 +646,9 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
         problems += check_lens(text, pod)
     elif agent == "A15":
         problems += check_starter(text)
+    elif agent == "A16":
+        import valuation_proposals
+        problems += valuation_proposals.check(text, path.parent.parent if path.parent.name == "agents" else None)
     if agent in REASONED:
         problems += check_reasoning(agent, text, partial)
     if agent in CITED:
@@ -649,6 +656,8 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
             for i, line in enumerate(text.splitlines(), 1):
                 if re.search(r"\[mine\]", line, re.I) and not re.match(r"(?i)\s*\**rebuttal", line):
                     problems.append(f"line {i}: [mine] is for your numbers only; agents use [src], [calc], [skip], [macro], [tracker] or [mark]")
+        if agent == "A16":  # the Change line's old number is Zain's own file; the new one is shown under Arithmetic
+            text = re.sub(r"(?im)^(\s*(?:[-*]\s*)?\**change\**\s*:.*)$", r"\1 [skip]", text)
         if agent == "A6":  # a persona's probability is its own judgement, not data
             text = re.sub(r"(?im)^(\s*\**probability\**\s*:.*)$", r"\1 [skip]", text)
         if raw_dir is None:

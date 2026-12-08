@@ -430,6 +430,14 @@ def html_block(pod: Path, name_dir: Path, as_of: dt.date | None = None) -> str:
                 f"until you approve it.</p><button class='run' onclick=\"editFile('{e(rel)}')\">"
                 f"Start my valuation</button></div>")
     edit = f"<button class='run ghost' onclick=\"editFile('{e(rel)}')\">Edit my assumptions</button>"
+    try:
+        import valuation_proposals
+        n_prop = len(valuation_proposals.pending(pod, name_dir, as_of))
+    except Exception:
+        n_prop = 0
+    if n_prop:
+        edit = (f"<button class='run' onclick='openReview()'>Review {n_prop} proposed change{'s' if n_prop > 1 else ''}"
+                f"</button> ") + edit
     probs = "".join(f"<div class='small' style='color:var(--bad,#b42318)'>{e(p)}</div>" for p in r.get("problems") or [])
     if not r.get("ok"):
         return (f"<div class='subpanel valn'><div class='small'><b>Your valuation</b></div>{probs}"
