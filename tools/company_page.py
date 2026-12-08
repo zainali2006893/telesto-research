@@ -608,6 +608,14 @@ def _context_banners(n: dict, pod: Path, as_of: dt.date) -> str:
     return "".join(out)
 
 
+def _competition_line(pod: Path, t: str, as_of: dt.date) -> str:
+    try:
+        import competition
+        return competition.company_line(pod, t, as_of)
+    except Exception:
+        return ""
+
+
 def _linked_themes(pod: Path, t: str, as_of: dt.date) -> str:
     """The themes this company sits in, each with how its leading indicators read, plus one folded 'What's new'
     stream from every part of the app (the same stream the theme page shows)."""
@@ -1030,7 +1038,7 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
         elif k == "valuation":
             extra = (pie.html_block(pod, name_dir, as_of, valuation.yours(name_dir))
                      + credit.html_block(pod, name_dir, as_of)
-                     + valuation.html_block(pod, name_dir, as_of) + comps.html_block(pod, t, as_of) + models.render(name_dir, as_of, t)
+                     + valuation.html_block(pod, name_dir, as_of) + comps.html_block(pod, t, as_of) + _competition_line(pod, t, as_of) + models.render(name_dir, as_of, t)
                      + _rdcf_widget(n, pod))
         elif k == "facts":
             extra = _facts_extra(n, as_of)

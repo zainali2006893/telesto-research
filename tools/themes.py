@@ -425,6 +425,7 @@ def render(pod: Path, as_of: dt.date | None = None) -> str:
             + _linked(pod, th["title"] or p.stem)
             + panel(pod, th["indicators"], as_of, series)
             + table
+            + _competition(pod, p, as_of)
             + _whats_new(pod, p.stem, th, as_of)
             + (f"<div class='small' style='margin-top:8px'><b>Series</b><ul>{''.join(ser)}</ul></div>" if ser else "")
             + (f"<details><summary class='small'><b>Your notes</b></summary><div class='md'>{dashboard.md(notes)}</div></details>"
@@ -432,6 +433,15 @@ def render(pod: Path, as_of: dt.date | None = None) -> str:
             + "<p class='small muted'>Information only. Prices and SEC numbers refresh with the app's daily fetch; a "
               "ticker added today shows numbers after the next one.</p></div>")
     return "".join(out)
+
+
+def _competition(pod: Path, path: Path, as_of: dt.date) -> str:
+    """Share, pricing power, capacity and whether the prices add up (tools/competition.py). Never breaks the page."""
+    try:
+        import competition
+        return competition.html_block(pod, path, as_of)
+    except Exception:
+        return ""
 
 
 def _linked(pod: Path, title: str) -> str:
