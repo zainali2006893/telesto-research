@@ -402,7 +402,10 @@ def test_one_shot_runs_get_no_subagents_or_web_and_lean_rules(pod):
     for tool in ("Agent", "Task", "WebSearch", "WebFetch"):
         assert tool in a2
     a9 = agent_runner.command("A9", "FAKECO")
-    assert "Agent" in a9 and "WebSearch" not in a9                    # A9 looks for free sources on the web
+    assert "Agent" in a9                                              # A9 looks for free sources on the web:
+    allowed = a9[a9.index("--allowedTools") + 1:a9.index("--disallowedTools")]
+    deny = a9[a9.index("--disallowedTools") + 1:a9.index("--max-turns")]
+    assert "WebSearch" in allowed and "WebFetch" in allowed and "WebSearch" not in deny   # allowed, not only undenied
     settings = a2[a2.index("--settings") + 1]
     assert "claudeMdExcludes" in settings and settings.endswith('CLAUDE.md"]}')
     rules = Path(a2[a2.index("--append-system-prompt-file") + 1])

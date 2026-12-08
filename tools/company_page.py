@@ -110,6 +110,13 @@ function reviewDraft(t,f){ var s=document.getElementById('dsec_'+t+'_'+f.replace
   "<span><i style='background:#FFE9A8'></i>Changed words or numbers</span></div>"+
   "<div class='sbs'><div><div class='kick' style='margin-bottom:10px'>In the report now</div>"+j.left+"</div>"+
   "<div class='prop'><div class='kick' style='margin-bottom:10px'>Proposed by the agent</div>"+j.right+"</div></div>"); document.body.classList.add('drawer-wide'); }); }
+function changesDraft(t,f){ api('/api/draft',{action:'changes',ticker:t,file:f}).then(function(j){ if(!j.ok){toast(j.message);return;}
+  drawer("<div class='head'><h2>What changed since the last run</h2><button class='run ghost' onclick='closeDrawer()'>Close</button></div>"+
+  "<div class='help'>"+esc(j.who)+" · "+esc(j.summary)+"</div>"+
+  "<div class='sbskey'><span><i style='background:#FBECEE'></i>Gone</span><span><i style='background:#E9F4EE'></i>New</span>"+
+  "<span><i style='background:#FFE9A8'></i>Changed words or numbers</span></div>"+
+  "<div class='sbs'><div><div class='kick' style='margin-bottom:10px'>Earlier run · "+esc(j.older)+"</div>"+j.left+"</div>"+
+  "<div class='prop'><div class='kick' style='margin-bottom:10px'>Latest run</div>"+j.right+"</div></div>"); document.body.classList.add('drawer-wide'); }); }
 function addModel(inp,t){ var f=inp.files&&inp.files[0]; if(!f) return;
   var name=t+'_BBG_consensus_model_'+f.name.replace(/[^\w .\-]/g,'_');
   fetch('/api/upload?filename='+encodeURIComponent(name)+'&ticker='+encodeURIComponent(t),{method:'POST',headers:{'X-Pod':'1'},body:f})
@@ -564,6 +571,11 @@ def _context_banners(n: dict, pod: Path, as_of: dt.date) -> str:
     dr = review.drift(n["dir"], as_of)
     if dr:
         out.append(f"<div class='banner'>Thesis drift: {e(dr)}</div>")
+    try:
+        import conflicts
+        out.append(conflicts.html_block(conflicts.find(n["dir"], pod, as_of)))
+    except Exception:   # a flag must never take the page down
+        pass
     seen = review.last_seen(pod, t)
     since = seen.date() if seen else as_of - dt.timedelta(days=14)
     rts = read_throughs.for_name(pod, t, since)
@@ -992,6 +1004,10 @@ def _age(when: dt.datetime) -> str:
     return f"{when:%-d %b}"
 
 
+def n_dir_of(d: dict) -> Path:
+    return d["dir"]
+
+
 def drafts_html(t: str, waiting: list) -> str:
     if not waiting:
         return ("<p class='small muted'>No drafts waiting. Ask for something in the box above the report, or press a "
@@ -1006,6 +1022,14 @@ def drafts_html(t: str, waiting: list) -> str:
             check = (f"<div class='small warn' style='margin-bottom:8px'>The pod's check found {len(d['problems'])} "
                      f"problem(s): {e('; '.join(d['problems'][:2]))}</div>")
         asked = f"<div class='asked'>You asked: {e(d['request'][:200])}</div>" if d["request"] else ""
+        verdict = drafts.verdict_line(d["text"])
+        if verdict:
+            asked += f"<div class='verdict'>{e(verdict)}</div>"
+        hist = drafts.history(n_dir_of(d), d["file"]) if d.get("dir") else []
+        if hist:
+            asked += (f"<div class='small'><a href='#' onclick=\"changesDraft('{e(t)}','{e(d['file'])}');return false\">"
+                      f"What changed since the run of {e(drafts.history_when(hist[0]))}</a>"
+                      f"{f' · {len(hist)} earlier versions kept' if len(hist) > 1 else ''}</div>")
         out.append(
             f"<div class='dcard'><div class='top'><span class='kick'>{e(drafts.SECTION[d['section']]['title'])}</span>"
             f"<span class='when'>{e(_age(d['when']))}</span></div>"

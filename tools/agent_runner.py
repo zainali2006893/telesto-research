@@ -146,7 +146,7 @@ def disallowed(agent: str, ticker: str | None) -> list[str]:
     rules += [f"Edit(./{p})" for p in YOURS_DESK]
     rules += [f"Read(./names/*/{p})" for p in NO_READ.get(agent, [])]
     rules += ["Read(./.env)", "Edit(./.env)", "Read(./data/positions/**)"]  # keys and your account: never for agents
-    rules += ["Edit(./runs/**)"]   # run records, your chats and the editor's save log are not the agents' to touch
+    rules += ["Edit(./runs/**)", "Edit(./names/*/agents/history/**)"]   # earlier drafts are kept as they were   # run records, your chats and the editor's save log are not the agents' to touch
     seen, out = set(), []
     for r in rules:
         if r not in seen:
@@ -158,10 +158,13 @@ def disallowed(agent: str, ticker: str | None) -> list[str]:
 # Hard caps per one-shot run, so a run that goes round in circles can't eat the 5-hour limit.
 # turns = Claude Code's --max-turns; budget = --max-budget-usd, Claude Code's own API-price estimate
 # (on Pro you pay nothing extra: it is just a yardstick for how much of the limit a run uses).
-LIMITS = {"A2": {"turns": 30, "budget": 2.50}, "A15": {"turns": 30, "budget": 3.00}}
+LIMITS = {"A2": {"turns": 30, "budget": 2.50}, "A15": {"turns": 30, "budget": 3.00},
+          "A9": {"turns": 30, "budget": 2.00}}   # A9 searches the web: a few more steps
 DEFAULT_LIMITS = {"turns": 25, "budget": 1.50}
 # Tools a one-shot run never needs. Sub-agents start cold and re-read everything (the old A6 cost); the to-do
 # list and notebooks are padding. Web tools only for the agents whose skill uses the web (A9 finds free sources).
+# They must be ALLOWED as well as not denied: in a headless run an un-allowed tool is refused (the test drive's
+# "Find out why" got no web at all because of this).
 ONE_SHOT_OFF = ["Agent", "Task", "TodoWrite", "NotebookEdit"]
 NO_WEB = ["WebSearch", "WebFetch"]
 WEB_AGENTS = {"A9", "A12"}
@@ -189,7 +192,7 @@ def command(agent: str, ticker: str | None, extra: str = HEADLESS) -> list[str]:
     prompt = f"/{SKILLS[agent]}" + (f" {ticker}" if ticker else "") + (f" {extra}" if extra else "")
     lim = LIMITS.get(agent, DEFAULT_LIMITS)
     return [claude_bin() or "claude", "-p", prompt, "--permission-mode", "acceptEdits",
-            "--allowedTools", "Bash(python3 tools/*)",
+            "--allowedTools", "Bash(python3 tools/*)", *(NO_WEB if agent in WEB_AGENTS else []),
             "--disallowedTools", *disallowed(agent, ticker), *ONE_SHOT_OFF,
             *([] if agent in WEB_AGENTS else NO_WEB),
             "--max-turns", str(lim["turns"]), "--max-budget-usd", f"{lim['budget']:.2f}",
@@ -545,7 +548,8 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         return finish("skipped", f"nothing new since {same['started'][:16].replace('T', ' ')}: same inputs as run "
                       f"{same['id']}, whose output passed its check. Use force to run it anyway.")
     rec["input_hash"] = fingerprint(agent, ticker, pod) if not as_of else ""
-    ok, msg, bundle = agent_inputs.build(agent, name_dir, pod, as_of, full=force and agent == "A2")
+    ok, msg, bundle = agent_inputs.build(agent, name_dir, pod, as_of, full=force and agent == "A2",
+                                         request=rec["request"])
     rec["gatekeeper"] = (rec["gatekeeper"] + " | " if rec["gatekeeper"] else "") + msg
     say(msg)
     if not ok:
@@ -576,6 +580,7 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         before, raw_before, t0 = snapshot(pod), raw_state(pod), time.time()
         out_path = output_path(agent, ticker, pod)
         out_before = out_path.read_bytes() if out_path.exists() else None
+        drafts_before = draft_versions(agent, name_dir)
         log = open(run_dir / "log.txt", "w", encoding="utf-8")
         events = open(run_dir / "events.jsonl", "w", encoding="utf-8")
         log.write(f"$ {rec['command']}\n\n")
@@ -628,6 +633,8 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         else:
             memo = (name_dir / "memo.md") if (agent == "A7" and name_dir) else None
             probs = check_agent_output.check(agent, out_path, memo=memo if memo and memo.exists() else None, pod=pod)
+            if rec["request"]:
+                probs += check_agent_output.verdict_problem(out_path.read_text(encoding="utf-8", errors="replace"))
             rec["check"] = "PASS" if not probs else "FAIL"
             rec["problems"] = probs
             if agent == "A15" and not probs and name_dir is not None:   # four drafts, one per report section
@@ -638,6 +645,9 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
                     old = (inp / "A2_read.txt").read_text(encoding="utf-8") if (inp / "A2_read.txt").exists() else ""
                     names = sorted(set(old.split()) | set((inp / "A2_pending.txt").read_text(encoding="utf-8").split()))
                     (inp / "A2_read.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
+        kept = keep_history(name_dir, drafts_before, rid)
+        if kept:
+            rec["history"] = kept
         flags = []
         if rec["your_files_changed"]:
             flags.append(f"the agent touched {len(rec['your_files_changed'])} of your files; they were put back")
@@ -667,6 +677,38 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
             lock.unlink()
         except OSError:
             pass
+
+
+def draft_versions(agent: str, name_dir: Path | None) -> dict[str, bytes]:
+    """The agent's current draft files on this name, before a run (a rerun must never lose them)."""
+    if name_dir is None:
+        return {}
+    import drafts
+    out = {}
+    for f, a in drafts.OUTPUT_AGENT.items():
+        p = name_dir / "agents" / f
+        if a == agent and p.exists():
+            out[f] = p.read_bytes()
+    return out
+
+
+def keep_history(name_dir: Path | None, before: dict[str, bytes], rid: str) -> list[str]:
+    """Save each draft the run replaced to agents/history/<file stem>__<run id>.md, so 'what changed between
+    runs' can be shown and an earlier answer is never lost. Agents can't edit that folder."""
+    if name_dir is None:
+        return []
+    kept = []
+    for f, old in before.items():
+        p = name_dir / "agents" / f
+        new = p.read_bytes() if p.exists() else None
+        if new == old or not old.strip():
+            continue
+        h = name_dir / "agents" / "history"
+        h.mkdir(parents=True, exist_ok=True)
+        dest = h / f"{Path(f).stem}__{rid}.md"
+        dest.write_bytes(old)
+        kept.append(dest.relative_to(name_dir).as_posix())
+    return kept
 
 
 def main(argv=None) -> int:

@@ -1590,6 +1590,23 @@ def draft_action(pod: Path, action: str, ticker: str, file: str, section: str = 
                        + " Hover a source chip to see the full file name.")
             return {"ok": True, "left": left, "right": right, "summary": summary,
                     "who": drafts.AGENT_NAME[drafts.OUTPUT_AGENT[file]], "section_title": drafts.SECTION[sec]["title"]}
+        if action == "changes":
+            p = drafts._agent_file(d, file)
+            hist = drafts.history(d, file)
+            if not hist:
+                return {"ok": False, "message": "No earlier version of this draft."}
+            pick = hist[0]
+            if section and section.isdigit() and int(section) < len(hist):
+                pick = hist[int(section)]
+            new = p.read_text(encoding="utf-8", errors="replace")
+            old = pick.read_text(encoding="utf-8", errors="replace")
+            left, right = drafts.side_by_side(old, new)
+            k = drafts.changed_numbers(old, new)
+            return {"ok": True, "left": left, "right": right, "older": drafts.history_when(pick),
+                    "versions": [drafts.history_when(h) for h in hist],
+                    "summary": f"{k} number{'s' if k != 1 else ''} in the new draft {'are' if k != 1 else 'is'} not in "
+                               f"the earlier one. A number that changed between runs deserves a check against the filing.",
+                    "who": drafts.AGENT_NAME[drafts.OUTPUT_AGENT[file]]}
         if action == "approve":
             return drafts.approve(pod, d, file, section, text)
         if action == "dismiss":

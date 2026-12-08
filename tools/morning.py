@@ -232,7 +232,7 @@ def answer_ready(pod: Path, g: dict, t: str, move_day: dt.date) -> dict | None:
         return None
     for d in drafts.pending(pod, n["dir"]):
         if d["agent"] == "A9" and d["when"].date() >= move_day:
-            return {"when": f"{d['when']:%a %H:%M}", "verdict": drafts.verdict_line(d["text"]) or
+            return {"when": f"{d['when']:%a %H:%M}", "verdict": drafts.verdict_line(d["text"], fallback=True) or
                     "The answer is in the Drafts tray."}
     return None
 
