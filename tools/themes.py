@@ -65,7 +65,7 @@ def parse(text: str) -> dict:
     return {"title": title.group(1).strip() if title else "", "question": field("Question"),
             "tickers": [t for t in tickers if TICK.match(t)], "series": series,
             "links": field("Links"), "notes": notes.group(1).strip() if notes else "",
-            "indicators": indicators(text)}
+            "indicators": indicators(text), "assumptions": assumptions(text)}
 
 
 INDICATOR = re.compile(r"^\s*[-*]\s*([A-Za-z0-9_:.\-]+)\s*\|\s*(up|down)\s*(?:\|\s*(.*))?$", re.I)
@@ -272,11 +272,73 @@ def snapshot(pod: Path, t: str, as_of: dt.date) -> dict:
     if xf.exists():
         try:
             import idea_screens
-            row["fund"] = idea_screens.fundamentals(json.loads(xf.read_text(encoding="utf-8")), row["price"]) or {}
+            facts = json.loads(xf.read_text(encoding="utf-8"))
+            row["fund"] = idea_screens.fundamentals(facts, row["price"]) or {}
+            row["facts"] = facts
             row["fund_src"] = f"data/universe/xbrl/{t}.json"
         except Exception:
             row["fund"] = {}
     return row
+
+
+# "What's priced": the sales growth today's price already assumes, from a plain reverse DCF on SEC numbers.
+DEFAULTS = {"margin": 0.25, "discount": 0.10, "terminal": 0.03, "years": 5}
+CASH = ["CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"]
+DEBT = ["LongTermDebt", "LongTermDebtNoncurrent", "DebtCurrent", "LongTermDebtCurrent"]
+
+
+def assumptions(text: str) -> dict:
+    """Optional theme lines: 'Margin target: 30%', 'Discount: 11%'. Anything else keeps the defaults."""
+    out = dict(DEFAULTS)
+    for key, name in (("margin", "Margin target"), ("discount", "Discount")):
+        m = re.search(rf"(?im)^{name}\s*:\s*(-?[\d.]+)\s*%", text)
+        if m:
+            out[key] = float(m.group(1)) / 100
+    return out
+
+
+def net_debt(facts: dict) -> float | None:
+    import xbrl
+    cash = xbrl.instants(facts, CASH)
+    if not cash:
+        return None
+    day = cash[-1][0]
+    debt = sum(v for d, v, _ in xbrl.instants(facts, DEBT) if d == day)
+    return debt - cash[-1][1]
+
+
+def priced(f: dict, facts: dict | None, a: dict | None = None) -> dict:
+    """{'implied': growth a year the price needs, 'now': sales growth now, 'gap', 'why'} or {'why': reason}."""
+    import reverse_dcf
+    a = a or DEFAULTS
+    if not f.get("mcap") or not f.get("rev_ttm") or f["rev_ttm"] <= 0:
+        return {"why": "needs a price and four quarters of sales"}
+    nd = net_debt(facts or {}) if facts else None
+    margin_now = (f["fcf_ttm"] / f["rev_ttm"]) if f.get("fcf_ttm") is not None else 0.0
+    shares = f["shares"] / 1e6
+    inp = reverse_dcf.Inputs(price=f["price"], shares=shares, net_debt=(nd or 0.0) / 1e6, revenue=f["rev_ttm"] / 1e6,
+                             margin_now=margin_now, margin_target=a["margin"], years=a["years"],
+                             discount=a["discount"], terminal_growth=a["terminal"])
+    try:
+        g = reverse_dcf.implied_growth(inp) * 100
+    except ValueError as ex:
+        return {"why": str(ex)}
+    now = f.get("rev_yoy")
+    return {"implied": g, "now": now, "gap": (g - now) if now is not None else None, "net_debt_known": nd is not None,
+            "margin_now": margin_now * 100}
+
+
+def priced_cell(r: dict, a: dict) -> str:
+    if "implied" not in r:
+        return f"<span class='muted small'>{e(r['why'])}</span>"
+    tip = (f"Reverse DCF on SEC numbers: price x shares{' + net debt' if r['net_debt_known'] else ' (net debt not found)'}"
+           f" = 5 years of sales growth at one steady rate, free cash flow margin moving from {r['margin_now']:.0f}% now "
+           f"to {a['margin'] * 100:.0f}%, then 3% a year forever, discounted at {a['discount'] * 100:.0f}%.")
+    gap = ""
+    if r["gap"] is not None:
+        word = "faster than" if r["gap"] > 5 else "slower than" if r["gap"] < -5 else "about the same as"
+        gap = f"<div class='small muted'>{word} sales are growing now ({r['now']:+.0f}%)</div>"
+    return f"<span title='{e(tip)}'><b>{r['implied']:+.0f}% a year</b></span>{gap}"
 
 
 def _p(v, unit="%", fmt="{:+.1f}") -> str:
@@ -309,6 +371,7 @@ def render(pod: Path, as_of: dt.date | None = None) -> str:
         series = {}
     for p, th in items:
         rel = p.relative_to(pod).as_posix()
+        a = th.get("assumptions") or DEFAULTS
         rows = []
         for t in th["tickers"]:
             s = snapshot(pod, t, as_of)
@@ -320,11 +383,16 @@ def render(pod: Path, as_of: dt.date | None = None) -> str:
                 f"<tr><td><b>{e(t)}</b></td><td>{last}</td>"
                 f"<td>{_mv(s['m1'], s['m1_vs'])}</td><td>{_mv(s['m3'], s['m3_vs'])}</td>"
                 f"<td>{_p(f.get('rev_yoy'))}</td><td>{e(gm)}</td>"
+                f"<td>{priced_cell(priced(f, s.get('facts'), a), a)}</td>"
                 f"<td class='small muted'>{e(s['price_src'] or 'no prices yet')}"
                 f"{'; ' + e(s['fund_src']) if s.get('fund_src') else '; SEC numbers come with the weekly fetch'}</td></tr>")
         table = ("<div class='scroll'><table><thead><tr><th>Ticker</th><th>Last</th><th>1 month</th><th>3 months</th>"
-                 "<th>Sales growth (yr)</th><th>Gross margin</th><th>From</th></tr></thead><tbody>"
-                 + "".join(rows) + "</tbody></table></div>") if rows else "<p class='small muted'>No tickers yet.</p>"
+                 "<th>Sales growth (yr)</th><th>Gross margin</th><th>What the price assumes</th><th>From</th></tr></thead><tbody>"
+                 + "".join(rows) + "</tbody></table></div>"
+                 + f"<p class='small muted'>What the price assumes = the yearly sales growth for 5 years that makes "
+                   f"today's market value add up, if free cash flow margin reaches {a['margin'] * 100:.0f}% (change it "
+                   f"with a line like <code>Margin target: 30%</code> in the theme). Hover for the working. The gap to "
+                   f"today's growth is where a view can differ from the market.</p>") if rows else "<p class='small muted'>No tickers yet.</p>"
         ser = []
         for sname in th["series"]:
             key = sname[len("tracker:"):] if sname.startswith("tracker:") else sname
