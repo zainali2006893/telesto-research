@@ -169,7 +169,8 @@ def _tag_html(m: re.Match, compact_tags: bool) -> str:
     if k == "src":
         raw_ref = detail.lstrip(":").strip()
         label = _compact_src_label(html.unescape(raw_ref))
-        return f'<span class="tag tag-src" title="{full}">[{e(label)}]</span>'
+        return (f'<span class="tag tag-src srclink" role="button" tabindex="0" data-ref="{e(raw_ref)}" '
+                f'title="{full}">[{e(label)}]</span>')
     if k in ("macro", "tracker", "mark"):
         raw_ref = detail.lstrip(":").strip()
         short = raw_ref[:28] + ("…" if len(raw_ref) > 28 else "")
@@ -177,6 +178,8 @@ def _tag_html(m: re.Match, compact_tags: bool) -> str:
     return f'<span class="tag tag-{k}" title="{full}">{full}</span>'
 
 
+NUM_BEFORE_SRC = re.compile(r'(?<![\w.])([-+]?\$?\d[\d,]*(?:\.\d+)?%?(?:\s?(?:bn|m|k|x|pp|bps|billion|million|trillion|thousand))?)(\s*)'
+                            r'<span class="tag tag-src srclink"(?= role="button" tabindex="0" data-ref="([^"]*)")')
 SRC_TAG_RE = re.compile(r"\s*\[(src|mine|calc|skip|macro|tracker|mark)(:[^\]]*)?\]", re.I)
 
 
@@ -189,7 +192,8 @@ def src_cell(ref: str) -> str:
         ref, note = m.group(1), " " + m.group(2)
     if "/" not in ref and "__" not in ref and not re.search(r"\.(txt|htm|html|xml|pdf|csv|xlsx)$", ref, re.I):
         return e(ref + note)
-    return f"<span title='{e(ref)}'>{e(_compact_src_label(ref) + note)}</span>"
+    return (f"<span class='srclink' role='button' tabindex='0' data-ref='{e(ref)}' title='{e(ref)}'>"
+            f"{e(_compact_src_label(ref) + note)}</span>")
 
 
 def export_name(name: str) -> str:
@@ -218,6 +222,9 @@ def inline(s: str, compact_tags: bool = False) -> str:
     s = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"<em>\1</em>", s)
     s = re.sub(r"\[(src|mine|calc|skip|macro|tracker|mark)(:[^\]]*)?\]",
                lambda m: _tag_html(m, compact_tags), s, flags=re.I)
+    if compact_tags:   # the number in front of a source chip opens the source too
+        s = NUM_BEFORE_SRC.sub(lambda m: f'<span class="srcnum srclink" data-ref="{m.group(3)}">{m.group(1)}</span>'
+                               f'{m.group(2)}<span class="tag tag-src srclink"', s)
     return s
 
 

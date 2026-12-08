@@ -2,6 +2,10 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Click a number to see where it came from (2026-12-08, product pass 2)
+- **Every sourced number opens its source.** Click a number with a source chip after it (or the chip itself) anywhere in a report, a draft review or a table. The original filing or call opens in a window over the page, scrolled to the exact sentence, highlighted. It says which line it is on and the date the file arrived. Close it with X, Esc or a click outside, and you're back exactly where you were reading, with the drawer still open if you were reviewing a draft.
+- It looks for the quoted sentence first (word for word), then the number. If neither is found it shows the top of the file and says so. It only ever opens files inside the company's own folder (raw/ and packet/), and a read-through tag opens the linked company's file.
+
 ## A calmer company page and desk (2026-12-08, product pass 1)
 - **The company page is the research report, nothing else.** The per-section buttons ("Ask for the street's view", "Find the limits to growth", "Check management's track record"...) are gone, and so is the helper picker next to the prompt box: the app picks the helper from what you type. Sections nobody has researched yet collapse into one quiet "Not researched yet" line at the end, with one **Update the research** button that runs every helper with something new to read, one after another (fact builder, starter pack, management check, signal hunter, bear panel). Helpers with nothing new are skipped, so it costs nothing to press twice.
 - **Rules and risk moved out of the report.** Your rules sheet (status, risk line, rules against the latest numbers), how to express it and, until you have cards, the earnings playbook now open from a **Rules and risk** button by the Next line, in a panel over the page. Close it with X to go back to where you were reading.
