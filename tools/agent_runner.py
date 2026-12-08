@@ -646,6 +646,11 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
                     old = (inp / "A2_read.txt").read_text(encoding="utf-8") if (inp / "A2_read.txt").exists() else ""
                     names = sorted(set(old.split()) | set((inp / "A2_pending.txt").read_text(encoding="utf-8").split()))
                     (inp / "A2_read.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
+                try:   # the new facts go through the ledger's gate, so every helper sees them next run
+                    import ledger
+                    ledger.build(pod)
+                except Exception:
+                    pass
         kept = keep_history(name_dir, drafts_before, rid)
         if kept:
             rec["history"] = kept

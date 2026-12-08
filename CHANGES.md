@@ -2,6 +2,11 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Evidence ledger: one store of checked facts (2026-12-08)
+- **Every fact the app finds now goes into one store, the evidence ledger** (`tools/ledger.py`, a single file at data/facts/ledger.db). Each fact keeps its exact quote, the raw file it came from, and the day it became public. Today it reads each company's fact base and metrics.csv; more sources can join later.
+- **A fact only counts once it passes a check:** the quote has to be found word for word in the raw file it names, and the number has to be in the quote. Facts that fail stay in the ledger marked "unchecked" and are never handed to a helper. Two checked facts that disagree (same company, topic and period, different numbers) are both marked "conflict" so a helper says so instead of picking one. Why so strict: research on shared AI memory found that once a wrong claim gets into a store several helpers read, they repeat it almost every time.
+- **The helpers now read the checked facts first** (signal hunter, bear panel, starter pack, management check, valuation and the sparring partners), so they stop re-reading the same filings each run. The ledger rebuilds after every fact-builder run and in the daily run. Try it: `python3 tools/ledger.py show CBRS` or `python3 tools/ledger.py search margin`.
+
 ## First-run fixes (2026-12-08, product pass 6)
 - **A "Getting started" card on Morning** for a fresh install: five steps (your name and email for the SEC, market data, first company, first research drafts, first market call as a theme). Each ticks itself off when the pod sees it done, the next one opens with what to do, and the card goes away when all five are done or you press Hide. Your name and SEC email can now be saved from the card instead of Terminal; Alpaca keys still go in through Terminal so they never pass through the browser.
 - **Progress on the company page:** the "Not researched yet" box now says how many research sections have something in them, with a small bar.
