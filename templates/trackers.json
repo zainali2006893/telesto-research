@@ -3,28 +3,76 @@
   "wikipedia": {
     "days": 60,
     "articles": [
-      {"article": "Cerebras_Systems", "tickers": ["CBRS"]},
-      {"article": "Nvidia", "tickers": ["NVDA"]}
+      {
+        "article": "Cerebras_Systems",
+        "tickers": [
+          "CBRS"
+        ]
+      },
+      {
+        "article": "Nvidia",
+        "tickers": [
+          "NVDA"
+        ]
+      }
     ]
   },
   "jobs": [
-    {"company": "Anthropic", "ats": "greenhouse", "board": "anthropic", "keywords": ["sales", "inference", "GPU"], "tickers": ["ANT"]},
-    {"_example": "Lever boards: ats lever, board = the name in jobs.lever.co/<board>. Ashby: ats ashby, board = jobs.ashbyhq.com/<board>."}
+    {
+      "company": "Anthropic",
+      "ats": "greenhouse",
+      "board": "anthropic",
+      "keywords": [
+        "sales",
+        "inference",
+        "GPU"
+      ],
+      "tickers": [
+        "ANT"
+      ]
+    },
+    {
+      "_example": "Lever boards: ats lever, board = the name in jobs.lever.co/<board>. Ashby: ats ashby, board = jobs.ashbyhq.com/<board>."
+    }
   ],
   "huggingface": {
     "top_n": 100,
     "authors": [
-      {"author": "meta-llama", "tickers": ["META"]},
-      {"author": "Qwen", "tickers": []},
-      {"author": "deepseek-ai", "tickers": []}
+      {
+        "author": "meta-llama",
+        "tickers": [
+          "META"
+        ]
+      },
+      {
+        "author": "Qwen",
+        "tickers": []
+      },
+      {
+        "author": "deepseek-ai",
+        "tickers": []
+      }
     ],
     "models": []
   },
   "openrouter_prices": {
     "authors": [
-      {"author": "anthropic", "tickers": ["ANT"]},
-      {"author": "openai", "tickers": []},
-      {"author": "google", "tickers": ["GOOG"]}
+      {
+        "author": "anthropic",
+        "tickers": [
+          "ANT"
+        ]
+      },
+      {
+        "author": "openai",
+        "tickers": []
+      },
+      {
+        "author": "google",
+        "tickers": [
+          "GOOG"
+        ]
+      }
     ],
     "models": []
   },
@@ -32,28 +80,83 @@
     "_needs": "free OpenRouter key in OPENROUTER_API_KEY",
     "days": 30,
     "authors": [
-      {"author": "anthropic", "tickers": ["ANT"]},
-      {"author": "openai", "tickers": []},
-      {"author": "google", "tickers": ["GOOG"]}
+      {
+        "author": "anthropic",
+        "tickers": [
+          "ANT"
+        ]
+      },
+      {
+        "author": "openai",
+        "tickers": []
+      },
+      {
+        "author": "google",
+        "tickers": [
+          "GOOG"
+        ]
+      }
     ]
   },
   "gpu_prices": {
     "_needs": "free Vast.ai key in VAST_API_KEY. GPU names must match Vast's spelling: check the first run's raw file.",
     "gpus": [
-      {"gpu": "H100 SXM", "tickers": []},
-      {"gpu": "H200", "tickers": []},
-      {"gpu": "B200", "tickers": []}
+      {
+        "gpu": "H100 SXM",
+        "tickers": []
+      },
+      {
+        "gpu": "H200",
+        "tickers": []
+      },
+      {
+        "gpu": "B200",
+        "tickers": []
+      }
     ]
   },
   "polymarket": [
-    {"_example": "slug = the last part of the market's URL on polymarket.com", "slug": "replace-with-a-market-slug", "tickers": []}
+    {
+      "_example": "slug = the last part of the market's URL on polymarket.com",
+      "slug": "replace-with-a-market-slug",
+      "tickers": []
+    }
   ],
   "kalshi": [
-    {"_example": "ticker = the market ticker shown on kalshi.com", "ticker": "REPLACE-WITH-MARKET-TICKER", "tickers": []}
+    {
+      "_example": "ticker = the market ticker shown on kalshi.com",
+      "ticker": "REPLACE-WITH-MARKET-TICKER",
+      "tickers": []
+    }
   ],
   "form_d": {
     "_note": "Private companies' Form D filings. Find the CIK by searching the company on sec.gov/edgar (the 10-digit number).",
     "days": 730,
     "companies": []
+  },
+  "korea_trade": {
+    "_needs": "free key from data.go.kr (Korea Customs Service 'nitemtrade' API) in DATA_GO_KR_KEY. HS 8542 = integrated circuits incl. memory; 'countries' defaults to the nine biggest chip buyers.",
+    "items": [
+      {
+        "hs": "8542",
+        "name": "chips",
+        "tickers": []
+      }
+    ]
+  },
+  "dram_spot": {
+    "_note": "TrendForce's public DRAM spot page, read once a day. Check trendforce.com/about/terms before turning it on. 'match' = start of the item name on the page; 'key' = your short name (series dram:<key>).",
+    "items": [
+      {
+        "match": "DDR5 16Gb (2Gx8) 4800/5600",
+        "key": "ddr5_16gb",
+        "tickers": []
+      },
+      {
+        "match": "DDR4 16Gb (2Gx8) 3200",
+        "key": "ddr4_16gb",
+        "tickers": []
+      }
+    ]
   }
 }

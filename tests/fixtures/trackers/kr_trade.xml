@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<response><header><resultCode>00</resultCode><resultMsg>FAKE</resultMsg></header><body><items>
+<item><year>2025.10</year><statCd>CN</statCd><hsCd>8542</hsCd><statKor>FAKE</statKor><expDlr>1000</expDlr><impDlr>5</impDlr></item>
+<item><year>2026.10</year><statCd>CN</statCd><hsCd>8542</hsCd><statKor>FAKE</statKor><expDlr>1500</expDlr><impDlr>5</impDlr></item>
+<item><year>총계</year><statCd>-</statCd><hsCd>-</hsCd><expDlr>99999</expDlr></item>
+</items></body></response>
