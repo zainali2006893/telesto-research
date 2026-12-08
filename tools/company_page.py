@@ -1320,9 +1320,12 @@ def render(n: dict, g: dict, pod: Path, have: bool, cur=None, pending=(), extra_
     busy = busy_line(t, cur, list(pending))
     price = ""
     if n.get("prices"):
+        import look
+        _mk = chart_markers(pod, n, as_of)
         price = (f"<div class='rsec pricesec' id='sec-{e(t)}-price'>{theme.kicker('Price')}<h2 class='claim'>Price, with "
                  f"your lines and the dates that matter</h2>"
-                 f"{dashboard.price_chart(n['prices'][-260:], n['lines'], markers=chart_markers(pod, n, as_of))}</div>")
+                 f"{dashboard.price_chart(n['prices'][-260:], n['lines'], markers=_mk)}"
+                 f"{look.chart_data(n['prices'][-260:], n['lines'], _mk)}</div>")
     lnav = (f"<nav class='lnav' aria-label='Companies'>{left}<div class='kick'>On this page</div>"
             f"{outline_html(n, name_dir, waiting_in)}<a class='addco' href='#newname' "
             f"onclick=\"var d=document.getElementById('newname');if(d)d.open=true\">+ Add a company</a></nav>")

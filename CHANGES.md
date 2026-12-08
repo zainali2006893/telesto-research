@@ -2,6 +2,13 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## A modern look, dark mode and motion (2026-12-08)
+- **Tabs moved to a sidebar on the left**, so pages get the full height. On narrower screens it shrinks to icons. Search (⌘K) and a **Dark mode** switch sit at the bottom of the sidebar. Press **D** to switch.
+- **Calmer type and colour.** Inter throughout at a smaller size. Numbers line up in columns. Serif only inside the research report itself. Warm greys with one blue accent, no purple gradients, and smaller page titles.
+- **The company price chart is now interactive** (TradingView Lightweight Charts, free and open source, with TradingView's credit on the chart). Hover for the price on any day and drag or scroll to zoom. Your entry, review, exit and target lines are drawn on it. The old drawn chart stays as a backup.
+- **Motion that explains a change:** pages fade in, the side panel slides in, buttons press down. Nothing takes longer than about a quarter of a second, and everything stays still if your Mac is set to reduce motion.
+- The font and chart files ship with the app (assets/vendor/), so it works offline.
+
 ## Linked to: themes, companies and ideas joined up (2026-12-08)
 - **Every company page and theme now has one quiet "Linked to" line.** It shows the themes, companies and ideas (HBM, CoWoS, power and so on) the page connects to. Each link has a source: your map, your theme files, or a sentence in a filing or call. Hover a link to see where it comes from, and click to go there. Companies you follow open their page, themes scroll to the theme, and an idea opens a side panel listing every company that mentions it, with the exact sentence and file.
 - **Themes now link to each other.** Two of your themes are linked when they share a company, watch the same indicator, or hold companies that depend on the same bottleneck. A finding in one theme shows up as a link from the other.

@@ -85,6 +85,7 @@ import first_run  # noqa: E402
 import chart_finder  # noqa: E402
 import review_queue  # noqa: E402
 import connections  # noqa: E402
+import look  # noqa: E402
 import overnight  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
@@ -1236,8 +1237,8 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}</script>"),
+                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{look.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{look.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     for k, label in TABS:
@@ -1828,6 +1829,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/stamp":
                 cur, pending = queue_for(self.pod).snapshot()
                 return self._json({"stamp": stamp(self.pod) + f"-{len(pending)}-{bool(cur)}"})
+            if path.startswith("/assets/vendor/"):
+                got = look.vendor_file(self.pod, path.rsplit("/", 1)[1])
+                if got:
+                    return self._send(200, got[0], got[1], cache=True)
             if path.startswith("/assets/brand/"):
                 name = path.rsplit("/", 1)[1]
                 f = self.pod / "assets" / "brand" / name
