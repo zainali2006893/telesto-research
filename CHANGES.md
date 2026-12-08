@@ -2,6 +2,11 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## One Ask box (2026-12-08)
+- **One place to ask anything.** Press **/** or click **Ask** in the sidebar. Pick what kind of help you want: **Answer** (a researched, written answer with sources; on a company it comes back as a draft to review), **Debate** (argues against your view, one question at a time) or **Coach** (asks questions and finds facts, never writes your view).
+- **It knows where you are.** On a company page it is about that company; anywhere else it is about your desk, maps and themes. You can change it in the box.
+- The old buttons (Debate my thesis, Talk it through, the sparring partner) now open the same box, so there is one door in.
+
 ## What moved your calls, on Morning (2026-12-08)
 - **Morning now opens with one short list: what moved your calls in the last 3 days.** For each open call with news, it shows a line with how many readings went your way or against you, the first few items (an indicator print, a new filing, a big move on one of its companies, a read-through), and a red flag if its "wrong if" line has fired. Calls with no news stay off the list. Click a call to open its theme.
 
