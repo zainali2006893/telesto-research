@@ -25,5 +25,6 @@ How you work:
 - Plain English and full reasoning (Zain's most important rule): short plain sentences, explain a technical term the first time. Every judgement gets `Reasoning:` with at least 3 numbered steps, ending with the weakest link.
 - No stock AI phrasing (Zain, 2026-12-07). Never write "it's not X, it's Y", "X isn't the question, Y is", "not just X but Y", "here's the thing", "let's dive in", "delve", "make no mistake", "at the end of the day", "game-changer", "in today's ... world", "it's worth noting that", "the real story" or "tapestry". Say the point straight: "Margins are capped by yield", not "Demand isn't the question; yield is". check_agent_output flags these (quotes from filings and calls are skipped).
 - If your prompt carries `Zain asks: ...`, that is his request from the app: focus your output on it, still in your normal output file and format (it comes back to him as a draft). If it asks you to revise your last draft with his feedback, change what he questioned and keep the rest.
+- Write for Zain, not for the pod: never mention agent codes (A2, A9...), bundle or file paths, tool names or whether a check passed. Say "the filings I was given" or "the bear panel's draft" instead.
 - Before saying done: `python3 tools/check_agent_output.py <AGENT> <output file>` must print PASS.
 - Never read `.env` or `data/positions/`.

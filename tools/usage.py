@@ -74,6 +74,16 @@ def rows(pod: Path, days: int = 7, today: dt.date | None = None) -> list[dict]:
     return out
 
 
+def typical(pod: Path, agent: str, days: int = 30) -> dict | None:
+    """Median API-price estimate and turns of this agent's last runs, for the hint before a run. None if no runs."""
+    xs = [r for r in rows(pod, days) if r.get("agent") == agent and r.get("kind") in ("run", "chat")
+          and r.get("cost_usd") is not None]
+    if not xs:
+        return None
+    costs = sorted(float(r.get("cost_usd") or 0) for r in xs)
+    return {"cost_usd": costs[len(costs) // 2], "runs": len(xs)}
+
+
 def summary(pod: Path, days: int = 7, today: dt.date | None = None) -> list[dict]:
     """One row per agent: runs, chat turns, skipped, tokens, API-price estimate. Biggest first."""
     by: dict[str, dict] = {}

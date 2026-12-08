@@ -29,6 +29,38 @@ def to_number(text: str) -> float | None:
     return float(m.group(1)) if m else None
 
 
+_UNIT_TAIL = re.compile(r"(?:\s+(?:\$|£|usd|\$bn|\$m|\$k|bn|m|k|%|x|pct|percent|mw|gw))+$")
+
+
+def norm_metric(name: str) -> str:
+    """A metric name in a form that ignores case, units and notes in brackets.
+    'Q3-26 revenue $bn' and 'q3-26 revenue' both become 'q3 26 revenue'."""
+    t = (name or "").lower().replace("–", "-").replace("—", "-")
+    t = re.sub(r"\([^)]*\)", " ", t)
+    t = " ".join(t.split())
+    t = _UNIT_TAIL.sub("", t)
+    return " ".join(re.sub(r"[^a-z0-9%]+", " ", t).split())
+
+
+def lookup(values: dict, metric: str):
+    """Find a rule's metric in a {metric name: value} dict even when the names differ in case, units
+    or a note in brackets. Exact name first, then the same name without units, then a unique name that
+    starts with yours (so 'run-rate revenue' finds 'run-rate revenue annualised $bn'). None if not found
+    or if two different metrics would fit (a guess is worse than 'no data')."""
+    if metric in values:
+        return values[metric]
+    want = norm_metric(metric)
+    if not want:
+        return None
+    normed = {}
+    for k in values:
+        normed.setdefault(norm_metric(k), []).append(k)
+    if len(normed.get(want, [])) == 1:
+        return values[normed[want][0]]
+    close = [ks[0] for n, ks in normed.items() if len(ks) == 1 and n.startswith(want + " ")]
+    return values[close[0]] if len(close) == 1 else None
+
+
 def compare(actual: float, op: str, target: float) -> bool:
     return {">": actual > target, ">=": actual >= target, "<": actual < target,
             "<=": actual <= target, "=": abs(actual - target) < 1e-9}[op]

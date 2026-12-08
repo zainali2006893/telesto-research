@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import earnings_dates  # noqa: E402
 import sector_pack  # noqa: E402
 import supply_map  # noqa: E402
 import dashboard  # noqa: E402
@@ -72,6 +73,10 @@ def events(pod: Path, g: dict, as_of: dt.date, days: int = DAYS_AHEAD) -> list[d
         day = sh.date("main catalyst date") if sh else None
         if day and as_of <= day <= end:
             add(day, n["ticker"], "Main catalyst (your rules sheet)", "The date your thesis says will show it")
+    given = {x["ticker"] for x in out if any(w in x["event"].lower() for w in ("earnings", "results", "reports q"))}
+    for day, t, how in earnings_dates.upcoming(pod, ours | held, as_of, days):
+        if t not in given:
+            add(day, t, "Earnings (estimated date)", how, "SEC 8-K Item 2.02 history")
     tw = sector_pack.tw_revenue_companies(pod) if (pod / "sectors").exists() else []
     if tw:
         names = ", ".join(str(c.get("name") or c.get("code")) for c in tw[:4]) + (" …" if len(tw) > 4 else "")
@@ -85,6 +90,10 @@ def events(pod: Path, g: dict, as_of: dt.date, days: int = DAYS_AHEAD) -> list[d
     seen: dict = {}
     for x in out:   # the same wording on two dates is often a copy-paste slip: say so, never change the file
         key = (x["ticker"], dashboard.strip_tags(x["event"]).lower())
+        recurring = (x["kind"] == "macro" or x["source"] == "TWSE rule"
+                     or any(w in key[1] for w in ("monthly", "weekly", "quarterly", "each month", "by the 10th")))
+        if recurring:
+            continue   # repeats by design (monthly sales, CPI...), not a copy-paste slip
         if key in seen and x["event"]:
             x["same_as"] = seen[key]
         else:
@@ -136,7 +145,8 @@ def render(pod: Path, g: dict, as_of: dt.date) -> str:
                f"</tr></thead><tbody>{rows}</tbody></table></div>" if rows else
                "<p class='muted'>Nothing dated yet after this week.</p>")
             + "<p class='small muted'>Add an event as a row in desk/calendar.csv (ticker MACRO for macro events), or a "
-              "main catalyst date in a rules sheet. Earnings dates that companies haven't announced yet aren't shown.</p>")
+              "main catalyst date in a rules sheet. Earnings marked 'estimated' come from each company's past results dates "
+              "in its SEC filings; a date you add to desk/calendar.csv replaces the estimate.</p>")
 
 
 CSS = """

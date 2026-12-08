@@ -88,7 +88,8 @@ function askPreview(t){ var b=document.getElementById('ask_'+t), w=document.getE
     if(!j.ok){ toast(j.message); return; }
     var chips=(j.sources||[]).map(function(s){return "<span class='srcchip'><b>"+esc(s.date)+"</b> "+esc(s.label)+"</span>";}).join('')||"<span class='small muted'>No dated files yet: it works from what the pod already holds.</span>";
     box.innerHTML="<div class='confirm'><div class='kick'>Ready to start</div><h4>"+esc(j.who)+"</h4>"+
-      "<div class='why'>"+esc(j.why)+". "+esc(j.time)+".</div><div class='srcchips'>"+chips+"</div>"+
+      "<div class='why'>"+esc(j.why)+". "+esc(j.time)+".</div>"+
+      "<div class='why small'>"+esc(j.lands||'')+(j.cost?'. '+esc(j.cost)+'.':'')+"</div><div class='srcchips'>"+chips+"</div>"+
       (j.blocked?"<div class='small warn'>"+esc(j.blocked)+"</div>":"")+
       "<button class='run' onclick=\"askGo('"+t+"','"+j.agent+"')\""+(j.blocked?' disabled':'')+">Start</button>"+
       "<button class='run ghost' onclick=\"document.getElementById('askconfirm_"+t+"').innerHTML=''\">Cancel</button></div>";
@@ -440,7 +441,7 @@ _STEP = re.compile(r"^\s*(\d+)[.)]\s+(.*)$")
 def report_md(text: str) -> str:
     """Markdown for the report, with each 'Reasoning:' block folded under a 'Why this claim?' link.
     The numbered steps stay word for word; the last 'Weakest link' step is set apart."""
-    lines = (text or "").splitlines()
+    lines = drafts.deplumb(text or "").splitlines()
     out, blocks, i = [], [], 0
     while i < len(lines):
         if _REASON.match(lines[i]):
@@ -822,11 +823,15 @@ def _rules_table(n: dict) -> str:
             tag = "<span class='stag crit'>Fired</span>"
         elif r["latest"] == "no data":
             tag = "<span class='stag'>No data</span>"
+        elif rule.metric in ("drawdown from entry", "gain from entry", "price", "days held"):
+            tag = "<span class='stag good'>Watching</span>"
         elif not dl or dl.lower() in ("any time", "anytime", "none"):
             tag = "<span class='stag warn'>No deadline</span>"
         else:
             tag = "<span class='stag good'>OK</span>"
-        rows.append(f"<tr><td>{tag}</td><td>{e(rule.type)}</td><td>{e(rule.text if hasattr(rule, 'text') else str(rule))}"
+        when = f"by {rule.deadline.isoformat()}" if getattr(rule, "deadline", None) else "any time"
+        words = f"{rule.metric_text} {rule.comparison} {rule.value_text} ({when})"
+        rows.append(f"<tr><td>{tag}</td><td>{e(rule.type)}</td><td>{e(words)}"
                     f"</td><td class='small'>{e(r['latest'])}</td></tr>")
     return ("<div class='subpanel'><div class='subhead'>Each rule against the latest number</div><table><thead><tr>"
             f"<th>Status</th><th>Type</th><th>Rule</th><th>Latest</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>")
@@ -1005,7 +1010,7 @@ def drafts_html(t: str, waiting: list) -> str:
             f"<div class='dcard'><div class='top'><span class='kick'>{e(drafts.SECTION[d['section']]['title'])}</span>"
             f"<span class='when'>{e(_age(d['when']))}</span></div>"
             f"<h4>{e(d['who'])}{' · revised' if d['revision'] else ''}</h4>{asked}{check}"
-            f"<p class='snip'>{e(_snip(d['text'], 140))}</p>"
+            f"<p class='snip'>{e(_snip(drafts.deplumb(d['text']), 140))}</p>"
             f"<button class='run' onclick=\"reviewDraft('{e(t)}','{e(d['file'])}')\">Review side by side</button>"
             f"<button class='run ghost' onclick=\"draftAct('{e(t)}','{e(d['file'])}','approve')\">Approve</button>"
             f"<button class='run ghost' onclick=\"feedbackDraft('{e(t)}','{e(d['file'])}')\">Comment</button>"

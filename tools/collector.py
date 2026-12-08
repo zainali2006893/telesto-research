@@ -53,6 +53,7 @@ from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import filer  # noqa: E402
+import earnings_dates  # noqa: E402
 import alpaca_keys  # noqa: E402
 import sector_pack  # noqa: E402
 
@@ -219,6 +220,10 @@ def sec_filings(pod: Path, cfg: dict, get: Getter = http_get, days: int = 120,
             continue
         time.sleep(pause)  # stay well under the SEC's 10 requests per second
         recent = json.loads(get(SEC_SUBMISSIONS.format(cik=cik), headers))["filings"]["recent"]
+        try:   # past results dates (8-K Item 2.02) feed the Calendar's earnings estimates
+            earnings_dates.record(pod, ticker, earnings_dates.from_submissions(recent))
+        except Exception as e:
+            print(f"  {ticker}: couldn't save past results dates ({e.__class__.__name__})")
         for i, acc in enumerate(recent["accessionNumber"]):
             form = recent["form"][i].upper()
             filed = dt.date.fromisoformat(recent["filingDate"][i])

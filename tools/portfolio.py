@@ -360,11 +360,29 @@ def risk_html(pod: Path, as_of: dt.date) -> str:
         return f"<p class='warn small'>Couldn't read the book: {e(str(ex))}</p>"
     if not r["holdings"]:
         return ""
-    beta = (f" · beta to SPY <b>{r['book_beta']:+.2f}</b> (beta-adj net {r['book_beta'] * 100:+.0f}%)"
-            if r["book_beta"] is not None else "")
+    beta, beta_note = "", ""
+    if r["book_beta"] is not None:
+        bn = r["book_beta"] * 100
+        beta = f" · beta-adjusted net <b>{bn:+.0f}%</b>"
+        steps = [f"Each position's weight times its beta to SPY (how much it has tended to move when SPY moves 1%), "
+                 f"added up: {bn:+.0f}%. Roughly, a 1% move in SPY has moved the book about {r['book_beta']:+.2f}%."]
+        if abs(bn - r["net"]) >= 10:
+            steps.append(f"It differs from your plain net of {r['net']:+.0f}% because your "
+                         + ("longs move more with the market than your shorts." if bn > r["net"]
+                            else "shorts move more with the market than your longs."))
+        if r["missing_prices"]:
+            miss = [h for h in r["holdings"] if h["ticker"] in r["missing_prices"]]
+            left = sum(h["weight"] for h in miss)
+            steps.append(f"Left out for lack of {book_risk.MIN_OBS}+ days of prices: {', '.join(h['ticker'] for h in miss)} "
+                         f"({left:+.0f}% of the book). Weakest link: these positions are missing from the number, so it "
+                         + ("overstates" if left < 0 else "understates") + " how much the book moves with the market.")
+        else:
+            steps.append("Weakest link: betas come from past daily moves and change when a stock's story changes.")
+        beta_note = ("<details class='why'><summary>How is beta-adjusted net worked out?</summary><ol>"
+                     + "".join(f"<li>{e(x)}</li>" for x in steps) + "</ol></details>")
     out = ["<h2>Book shape</h2><div class='card'>",
            f"<p class='small'>Gross <b>{r['gross']:.0f}%</b> · net <b>{r['net']:+.0f}%</b> · long {r['long']:.0f}% · "
-           f"short {r['short']:.0f}%{beta}</p>"]
+           f"short {r['short']:.0f}%{beta}</p>{beta_note}"]
     for t in r["themes"]:
         hot = " hot" if t["gross"] > book_risk.THEME_MAX and t["theme"] != "unthemed" else ""
         out.append(f"<div class='riskbar{hot}'><span class='lab'>{e(t['theme'])} <span class='muted'>"

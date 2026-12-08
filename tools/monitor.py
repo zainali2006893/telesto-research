@@ -110,12 +110,14 @@ def load_metrics(path: Path, as_of: dt.date) -> dict[str, tuple[dt.date, float, 
     return latest
 
 
-def derived(sheet: rs.Sheet, prices, as_of: dt.date) -> dict[str, tuple[dt.date, float, str]]:
+def derived(sheet: rs.Sheet, prices, as_of: dt.date, entry: float | None = None) -> dict[str, tuple[dt.date, float, str]]:
+    """Numbers worked out from prices. entry: a stand-in entry price (Alpaca's average cost) used only
+    when the rules sheet has none; the sheet itself is never changed."""
     out = {}
     if prices:
         d, close = prices[-1]
         out["price"] = (d, close, "prices")
-        entry = sheet.number("entry price")
+        entry = sheet.number("entry price") or entry
         if entry:
             move = (close - entry) / entry * 100
             short = sheet.get("direction").lower() == "short" or sheet.get("status").lower() == "short"
@@ -158,7 +160,7 @@ def check_sheet(sheet: rs.Sheet, prices, metrics, as_of: dt.date, warn_days: int
 
     for r in rules:
         past = r.deadline is not None and as_of > r.deadline
-        have = values.get(r.metric)
+        have = rs.lookup(values, r.metric)
         # A number only counts toward a deadline rule if it was public by the deadline.
         usable = have if (have and (r.deadline is None or have[0] <= r.deadline)) else None
         met = usable is not None and rs.compare(usable[1], r.comparison, r.value)
@@ -183,11 +185,11 @@ def check_sheet(sheet: rs.Sheet, prices, metrics, as_of: dt.date, warn_days: int
             kind = {"kill": "KILL", "review": "REVIEW", "upgrade": "UPGRADE"}[r.type]
             if met and r.metric == DRAWDOWN and r.type == "kill":
                 alerts.append(Alert(t, "EXIT LINE", f"down {usable[1]:.1f}% from entry, past the {r.value_text} exit line. "
-                                    "Losers rule: this position is closed, no exceptions. You place the trade yourself"))
+                                    "This is the exit line you set in your losers rule. Information only: what you do is your call"))
             elif met and r.metric == DRAWDOWN and r.type == "review":
                 alerts.append(Alert(t, "REVIEW", f"down {usable[1]:.1f}% from entry, past the {r.value_text} review line. "
-                                    f"Losers rule: re-read the memo and write a re-underwrite in notes/ today, or close it; "
-                                    f"no adding until then. Exit line is {exit_line:g}%"))
+                                    f"Your losers rule asks for a written re-underwrite in notes/ at this line, and no adding until "
+                                    f"then. Exit line is {exit_line:g}%. Information only: what you do is your call"))
             elif met:
                 alerts.append(Alert(t, kind, f"{r.describe()} ({shown})"))
             elif past and r.type == "upgrade" and status == "watch":

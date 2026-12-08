@@ -106,7 +106,7 @@ def linked_moves(pod: Path, t: str, day_moves: dict, as_of: dt.date) -> list[str
 
 
 def explain(pod: Path, t: str, as_of: dt.date, files: list[tuple[dt.date, str]] | None = None,
-            day_moves: dict | None = None, files_say: str = "") -> dict:
+            day_moves: dict | None = None, files_say: str = "", day_word: str = "today") -> dict:
     """A reading of today's move. Keys: say (2-3 plain sentences), steps (numbered reasoning), own (pts or None).
     files_say: the caller's plain sentence about the files (e.g. '3 new files in the pod since ...')."""
     day_moves = day_moves or {}
@@ -123,9 +123,9 @@ def explain(pod: Path, t: str, as_of: dt.date, files: list[tuple[dt.date, str]] 
     own = None
     if move is None:
         return {"say": "No price for today yet, so there is nothing to explain.", "steps": [], "own": None}
-    steps.append(f"{t} moved {move:+.1f}% today.")
+    steps.append(f"{t} moved {move:+.1f}% {day_word}.")
     if smh is None:
-        steps.append("There is no SMH price for today, so the pod can't split the move into semis and the stock itself.")
+        steps.append(f"There is no SMH price for that day, so the pod can't split the move into semis and the stock itself.")
         verdict = f"{t} moved {move:+.1f}%; the semis comparison is missing."
     else:
         if b is None:

@@ -222,6 +222,55 @@ def sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+_PLUMB_LINE = re.compile(r"(?i)check_agent_output|agent_inputs\.py|agent_runner|\bcheck (?:prints |printed |says |)PASS\b|"
+                         r"^\s*(?:check|pod check)\s*:\s*PASS\s*$|headless")
+_PLUMB_PATH = re.compile(r"`?(?:names/[A-Z0-9.\-]+/)?(?:agents|desk)/inputs/[A-Za-z0-9_.\-]*[A-Za-z0-9]`?")
+_CODE = re.compile(r"(?<!Series )(?<!Class )(?<!class )(?<!series )(?<!Round )\b(?:agent\s+)?A(1[0-5]|[0-9])\b(?!\.\d)")
+_CODE_PAREN = re.compile(r"\s*\((?:agent\s+)?A(?:1[0-5]|[0-9])\)")
+CHAT_NAME = {"A0": "Sparring partner", "A1": "Radar", "A7": "Coach", "A10": "Map coach", "A11": "Idea pitcher",
+             "A12": "Document helper", "A14": "Behavioural sparring partner"}
+
+
+def deplumb(text: str) -> str:
+    """Agent text for the screen, with the pod's plumbing taken out: agent codes become plain names
+    ('A2' -> 'the fact builder'), reading-pack paths become 'its reading pack', and lines that only report a
+    check passing are dropped. Display only: the agent's file is never changed, and this never runs on
+    Zain's own files."""
+    out = []
+    for ln in (text or "").splitlines():
+        if _PLUMB_LINE.search(ln) and not re.search(r"\[src:", ln):
+            continue
+        ln = _PLUMB_PATH.sub("its reading pack", ln)
+        ln = _CODE_PAREN.sub("", ln)
+
+        def name(m):
+            code = "A" + m.group(1)
+            who = AGENT_NAME.get(code) or CHAT_NAME.get(code)
+            return f"the {who.lower()}" if who else m.group(0)
+        if not ln.lstrip().startswith("|") or "agent" in ln.lower():
+            ln = _CODE.sub(name, ln)
+            ln = re.sub(r"^(\s*(?:[-*]\s+|\d+[.)]\s+)?)the ", lambda m: m.group(1) + "The ", ln)
+        out.append(ln)
+    return "\n".join(out)
+
+
+_VERDICT = re.compile(r"(?im)^\s*(?:[-*]\s*)?\**(?:verdict|answer|bottom line)\**\s*:\s*\**\s*(.+?)\s*$")
+
+
+def verdict_line(text: str) -> str:
+    """The one-line answer at the top of a draft ('Verdict: No. ...'). Falls back to the first plain sentence."""
+    t = re.sub(r"(?s)<!--.*?-->", "", text or "")
+    m = _VERDICT.search(t)
+    if m:
+        return deplumb(m.group(1).strip("* ")).strip()
+    for ln in t.splitlines():
+        s = ln.strip()
+        if s and not s.startswith(("#", "|", ">", "-", "*")) and not s.lower().startswith(("reasoning", "date", "as of")):
+            first = re.split(r"(?<=[.!?])\s", s, 1)[0]
+            return deplumb(first)[:220]
+    return ""
+
+
 def agent_files(name_dir: Path) -> list[Path]:
     d = name_dir / "agents"
     return sorted(p for p in d.glob("*.md") if p.name in OUTPUT_AGENT) if d.exists() else []
@@ -376,6 +425,13 @@ def _words_diff(a: str, b: str) -> tuple[str, str]:
 def _line_html(raw: str, body: str, cls: str) -> str:
     s = raw.strip()
     kind = ""
+    if s.startswith("|"):
+        if re.fullmatch(r"\|?[\s:|-]+\|?", s):
+            return ""   # the |---|---| line under a table header
+        import dashboard
+        cells = body.strip().strip("|").split("|")
+        return (f"<div class='ln tr{(' ' + cls) if cls else ''}'>"
+                + "".join(f"<span>{dashboard.tags_only(c.strip())}</span>" for c in cells) + "</div>")
     if s.startswith("#"):
         kind = " h"
         body = re.sub(r"^(#+\s*)", "", body)
@@ -393,7 +449,7 @@ def side_by_side(old: str, new: str) -> tuple[str, str]:
     Mechanical: the same two texts always give the same result."""
     import difflib
     import html as _h
-    a, b = _lines(old), _lines(new)
+    a, b = _lines(deplumb(old)), _lines(deplumb(new))
     if not a:
         right = "".join(_line_html(x, _h.escape(x), "") for x in b)
         return "<div class='empty'>Nothing in the report for this section yet.</div>", right

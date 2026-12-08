@@ -75,7 +75,19 @@ def _leg(pod: Path, t: str, as_of: dt.date, held: dict) -> dict:
     px = sorted(book_risk.load_prices(pod, t, as_of).items())
     last = px[-1][1] if px else pos._f(h.get("current_price"))
     w = (s.number("position size (% of book)") if s else None) or abs(pos._f(h.get("pct_of_book")) or 0) or None
-    return {"ticker": t, "entry": entry, "last": last, "weight": w, "sheet": s}
+    return {"ticker": t, "entry": entry, "last": last, "weight": w, "sheet": s, "px": px}
+
+
+def paper_moves(L: dict, S: dict, days=(5, 21)) -> list[tuple[int, float, float, float]]:
+    """For a pair with no entry yet: how an equal-weight pair would have done over the last N trading days.
+    [(days, long leg %, short leg % in the short's favour, pair %)], only where both legs have the history."""
+    out = []
+    for n in days:
+        if len(L["px"]) > n and len(S["px"]) > n:
+            lr = (L["px"][-1][1] / L["px"][-1 - n][1] - 1) * 100
+            sr = (1 - S["px"][-1][1] / S["px"][-1 - n][1]) * 100
+            out.append((n, lr, sr, (lr + sr) / 2))
+    return out
 
 
 def analyse(pod: Path, as_of: dt.date | None = None) -> list[dict]:
@@ -122,8 +134,8 @@ def monitor_alerts(pod: Path, as_of: dt.date, Alert) -> tuple[set[str], list]:
         loss = -r["combined"]
         if loss >= r["exit"]:
             out.append(Alert(lt, "EXIT LINE", f"the pair {r['name']} is down {loss:.1f}% combined, past the "
-                             f"{r['exit']:g}% exit line (the two legs are checked as one position). You place any "
-                             "trade yourself"))
+                             f"{r['exit']:g}% exit line (the two legs are checked as one position). Information only: "
+                             "what you do is your call"))
         elif loss >= r["review"]:
             out.append(Alert(lt, "REVIEW", f"the pair {r['name']} is down {loss:.1f}% combined, past the "
                              f"{r['review']:g}% review line. Re-read the memo and write a re-underwrite in notes/"))
@@ -141,8 +153,26 @@ def render(pod: Path, as_of: dt.date) -> str:
     for r in rows:
         L, S = r["long"], r["short"]
         if r["combined"] is None:
-            out.append(f"<div class='card pairrow'><b>{e(r['name'])}</b> <span class='small muted'>Needs an entry price "
-                       f"and prices for {e(', '.join(r['missing']))}.</span></div>")
+            no_px = [x["ticker"] for x in (L, S) if not x["last"]]
+            no_entry = [x["ticker"] for x in (L, S) if not x["entry"]]
+            bits = []
+            for x in (L, S):
+                if x["last"]:
+                    when = f" on {x['px'][-1][0].isoformat()}" if x["px"] else ""
+                    bits.append(f"{e(x['ticker'])} last {x['last']:,.2f}{e(when)}")
+            moves = paper_moves(L, S)
+            mv = "".join(f"<li>Last {n} trading days: {e(L['ticker'])} {lr:+.1f}%, {e(S['ticker'])} {sr:+.1f}% for a short "
+                         f"(a fall counts as a gain), so an equal-weight pair {pr:+.1f}%</li>" for n, lr, sr, pr in moves)
+            why = []
+            if no_entry:
+                why.append(f"no entry price yet for {', '.join(no_entry)} (write one in the rules sheet when you open it)")
+            if no_px:
+                why.append(f"no price file yet for {', '.join(no_px)} (the app's 15-minute refresh fetches it once the "
+                           "ticker is on your watchlist)")
+            out.append(f"<div class='card pairrow'><b>{e(r['name'])}</b> <span class='small muted'>Not tracked as a "
+                       f"position: {e('; '.join(why))}.</span>"
+                       + (f"<p class='small'>{' · '.join(bits)}</p>" if bits else "")
+                       + (f"<ul class='small'>{mv}</ul>" if mv else "") + "</div>")
             continue
         c = r["combined"]
         tone = "good" if c >= 0 else ("crit" if r["state"] != "ok" else "warn")

@@ -7,7 +7,9 @@ Each signpost, upgrade or kill rule you wrote (metric, comparison, value, deadli
     Unchanged      not met, no move toward it (or only one number so far)
     Challenged     a kill rule fired, or a signpost/upgrade deadline passed without it happening
     Near kill      a kill rule is within 10% of firing
-    Holding        a kill rule is nowhere near firing
+    Holding        a kill or review rule is nowhere near firing
+    Review due     a review rule fired: time to re-read the memo
+    Near review    a review rule is within 10% of firing
     No data        nothing in metrics.csv or the trackers for that metric yet
 
 Loss lines (drawdown, gain, days held, price) are left out: Book and the Monitor show those. The light is
@@ -28,14 +30,19 @@ POD = Path(__file__).resolve().parent.parent
 SKIP = {"drawdown from entry", "gain from entry", "days held", "price"}
 NEAR = 0.10
 COLOUR = {"Confirmed": "ok", "Moving toward": "ok", "Unchanged": "", "Holding": "", "No data": "",
-          "Near kill": "warn", "Challenged": "bad"}
+          "Near kill": "warn", "Challenged": "bad", "Review due": "warn", "Near review": "warn"}
 
 
 def history(path: Path, metric: str, as_of: dt.date) -> list[tuple[dt.date, float, str]]:
-    """Every value of one metric public on or before as_of, oldest first."""
+    """Every value of one metric public on or before as_of, oldest first. The metric name is matched
+    the way the Monitor matches it (case, units and bracket notes ignored)."""
     out = []
     if not path.exists():
         return out
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        names = {(r.get("metric") or "").strip().lower(): (r.get("metric") or "").strip().lower()
+                 for r in csv.DictReader(f)}
+    metric = rs.lookup(names, metric) or metric
     with open(path, newline="", encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
             row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
@@ -71,7 +78,7 @@ def light(rule: rs.Rule, hist: list, as_of: dt.date) -> dict:
     when = f"by {rule.deadline.isoformat()}" if rule.deadline else "at any time"
     said = f"You wrote: {rule.type} if {rule.metric_text} {rule.comparison} {rule.value_text} {when}."
     if not usable:
-        lt = "Challenged" if past and rule.type != "kill" else "No data"
+        lt = "Challenged" if past and rule.type not in ("kill", "review") else "No data"
         steps = [said, f"There is no number for '{rule.metric_text}' in metrics.csv or the trackers"
                  + (" from before the deadline." if hist else " yet."),
                  "Weakest link: the light can only be as current as the last number you or the pod saved."]
@@ -82,7 +89,18 @@ def light(rule: rs.Rule, hist: list, as_of: dt.date) -> dict:
     met = rs.compare(v, rule.comparison, rule.value)
     latest = f"{v:g} on {d.isoformat()}" + (f" ({src})" if src else "")
     steps = [said, f"The latest number is {latest}."]
-    if rule.type == "kill":
+    if rule.type == "review":
+        gap = abs(v - rule.value) / abs(rule.value) if rule.value else 1.0
+        if met:
+            lt = "Review due"
+            steps.append("That meets your review condition: you asked to stop and re-read the memo when this happened.")
+        elif gap <= NEAR:
+            lt = "Near review"
+            steps.append(f"It is {gap * 100:.0f}% away from your review value, inside the {NEAR * 100:.0f}% warning band.")
+        else:
+            lt = "Holding"
+            steps.append(f"It is {gap * 100:.0f}% away from your review value.")
+    elif rule.type == "kill":
         gap = abs(v - rule.value) / abs(rule.value) if rule.value else 1.0
         if met:
             lt = "Challenged"
@@ -117,7 +135,7 @@ def score(name_dir: Path, pod: Path = POD, as_of: dt.date | None = None) -> list
         return []
     out = []
     for r in rs.parse(sp).rules:
-        if r.metric in SKIP or r.type not in ("signpost", "upgrade", "kill"):
+        if r.metric in SKIP or r.type not in ("signpost", "upgrade", "kill", "review"):
             continue
         hist = history(name_dir / "metrics.csv", r.metric, as_of) or _tracker(pod, r.metric, as_of)
         out.append(light(r, hist, as_of))
@@ -139,7 +157,7 @@ def html_block(lights: list[dict]) -> str:
                     f"<span>{e(x['rule'])}</span><details class='why'><summary>Why this light?</summary>"
                     f"<ol>{steps}</ol></details></div>")
     return (f"<div class='scorecard'><div class='kick'>Thesis scorecard</div><p class='small muted'>{e(head)}. "
-            f"From your rules sheet and the latest numbers; information only.</p>{''.join(rows)}</div>")
+            f"From your rules sheet and the latest numbers. Loss lines (drawdown from entry) are on Book. Information only.</p>{''.join(rows)}</div>")
 
 
 def main(argv=None) -> int:
