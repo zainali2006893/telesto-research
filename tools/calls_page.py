@@ -166,7 +166,7 @@ def render(pod: Path = POD, as_of: dt.date | None = None) -> str:
     head = theme.page_head("Your judgement", "Calls",
                            "Your big views about the market, each with how sure you are, when it settles and what would "
                            "prove it wrong. The research hangs off these. Every word here is yours.")
-    btn = "<p><button class='run ghost' onclick=\"api('/api/calls/new',{}).then(after)\">New call</button></p>"
+    btn = "<p><button class='run ghost' onclick=\"api('/api/calls/new',{}).then(after)\">New call</button> <button class='run ghost' onclick='openArticle()'>Drop an article</button></p>"
     if not cs:
         return (head + "<div class='empty'><span>No calls yet. A call lives in a theme file: add lines <code>Call:</code>, "
                 "<code>Probability:</code>, <code>By:</code> and <code>Wrong if:</code> to a theme, or start a new one."

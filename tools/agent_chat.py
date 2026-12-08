@@ -37,7 +37,7 @@ MAX_MESSAGE = 20_000
 EXTRA_TOOLS = {"A0": ["WebSearch"], "A10": ["WebSearch", "WebFetch"]}
 TURN_CAP = 12        # tool steps per reply: one reply never runs away with the 5-hour limit
 LONG_CHAT = 24       # messages: past this the app suggests a new conversation (every reply re-reads the whole chat)
-MODES = {"A0": ["", "review"], "A7": ["", "before", "after"], "A10": ["", "worldview", "news"], "A14": [""]}
+MODES = {"A0": ["", "review", "premortem"], "A7": ["", "before", "after"], "A10": ["", "worldview", "news"], "A14": [""]}
 _locks: dict[str, threading.Lock] = {}
 _guard = threading.Lock()
 

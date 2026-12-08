@@ -58,7 +58,8 @@ function askDraw(keep){ var cos=(loadCmdItems()||[]).filter(function(x){return x
     (ASK.mode==='answer'?'e.g. why did it fall 8% this week, and does it touch my call?':
      ASK.mode==='debate'?'Optional: the point you want tested first':'Optional: what you are stuck on')+"'></textarea>"+
     "<div class='foot'><button class='run' onclick='askGo2()'>"+(ASK.mode==='answer'?'Ask':'Start')+"</button> "+
-    "<span class='small muted'>Enter sends · Tab switches mode</span></div>");
+    "<span class='small muted'>Enter sends · Tab switches mode</span>"+
+    " <button class='run ghost' style='margin-left:auto' onclick='openArticle()'>Drop an article</button></div>");
   var a=document.getElementById('asktext'); a.value=keep||''; a.focus();
   a.addEventListener('keydown',function(ev){ if(ev.key==='Enter'&&!ev.shiftKey){ ev.preventDefault(); askGo2(); }
     if(ev.key==='Tab'){ ev.preventDefault(); var ms=['answer','debate','coach']; ASK.mode=ms[(ms.indexOf(ASK.mode)+1)%3]; askDraw(a.value); } }); }

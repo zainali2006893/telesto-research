@@ -2,6 +2,11 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Drop an article, get a pre-mortem (2026-12-08)
+- **Drop an article** (in the Ask box and on the Calls tab): paste something you read, with its link if you like. The pod saves it word for word in desk/articles/, dated today. It doesn't fetch links, so paste the text.
+- **The sparring partner then runs a pre-mortem**: it states the article's claim in one line, imagines it is a year later and the claim turned out wrong, gives the three likeliest reasons (each with its steps), says what the market may be missing, and which of your calls, themes and companies it touches. Then it asks you one question, and you can carry on the conversation.
+- **Make this a call** adds an empty call with the article as its source. Every other word in it is yours to write.
+
 ## One Ask box (2026-12-08)
 - **One place to ask anything.** Press **/** or click **Ask** in the sidebar. Pick what kind of help you want: **Answer** (a researched, written answer with sources; on a company it comes back as a draft to review), **Debate** (argues against your view, one question at a time) or **Coach** (asks questions and finds facts, never writes your view).
 - **It knows where you are.** On a company page it is about that company; anywhere else it is about your desk, maps and themes. You can change it in the box.
