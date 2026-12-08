@@ -2,6 +2,10 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## One "What's new" stream everywhere (2026-12-08, product pass 5)
+- **The app now keeps one dated list of everything new about a company**, gathered from every corner: new filings and calls, read-throughs from your supply-chain map, days the share price moved 5% or more, big moves in linked trackers, and your theme indicators moving your way or against you. Newest first, last 45 days, each with its source.
+- **The same list shows in three places.** On a theme page (for every ticker in the theme), folded on each company page next to "In your themes" (so you can see which of your calls a company belongs to), and in the reading pack of the helpers that judge news (signal hunter, bear panel, starter pack, management check, sparring partners). The helpers are told it is a list of leads to check against the named source, never evidence on its own.
+
 ## What the price already assumes, on theme pages (2026-12-08, product pass 4)
 - **Each ticker in a theme now shows the sales growth its price already assumes.** It runs the same reverse DCF as the company page, on SEC numbers: market value plus net debt has to equal 5 years of sales growth at one steady rate, with free cash flow margin moving from today's level to 25%, then 3% a year forever, discounted at 10%. Next to it: whether that is faster or slower than sales are growing now. That gap is where your view can differ from the market's. Hover the number to see the working.
 - Change the assumptions per theme with lines like `Margin target: 30%` or `Discount: 11%` in the theme file. If a ticker can't be solved (no price yet, fewer than four quarters of sales) the cell says why.
