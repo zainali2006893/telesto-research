@@ -737,6 +737,14 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
             led_text = ledger.markdown(rows, f"Checked facts: {ticker}") if rows else ""
         except Exception:
             led_text = ""
+    if name_dir is not None and agent in ("A16", "A6"):
+        try:
+            import credit
+            cr_text = credit.markdown(credit.analyse(pod, name_dir, as_of))
+        except Exception as ex:   # never block a run on it
+            cr_text = f"Not worked out: {ex}"
+        lines += [f"- {ticker}/credit (worked out by Python from SEC numbers and prices; quotes carry their [src: ...])"]
+        lines += ["", f"===== FILE: {ticker}/credit =====", cr_text.rstrip(), f"===== END: {ticker}/credit ====="]
     if name_dir is not None and agent == "A16":
         try:
             import pie

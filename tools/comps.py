@@ -146,7 +146,17 @@ def row(pod: Path, t: str, as_of: dt.date) -> dict:
         r["cap"], r["cap_why"] = c.get("value"), c.get("why", "")
         r["g10"] = g.get("value")
     r["in_book"] = nd.is_dir()
+    s = _credit(facts)
+    r["leverage"] = s.get("leverage")
     return r
+
+
+def _credit(facts: dict) -> dict:
+    try:
+        import credit
+        return credit.stack(facts)
+    except Exception:
+        return {}
 
 
 # ---------- the peer line ----------
@@ -245,7 +255,7 @@ def html_block(pod: Path, ticker: str, as_of: dt.date | None = None) -> str:
 
     def tr(x, mine=False):
         if "why" in x:
-            return (f"<tr><td>{e(x['ticker'])}</td><td colspan='9' class='small muted'>{e(x['why'])}</td></tr>")
+            return (f"<tr><td>{e(x['ticker'])}</td><td colspan='11' class='small muted'>{e(x['why'])}</td></tr>")
         line = ""
         if c["fit"] and x.get("growth") is not None:
             lm = line_multiple(c["fit"], x["growth"])
@@ -257,11 +267,13 @@ def html_block(pod: Path, ticker: str, as_of: dt.date | None = None) -> str:
                 f"<td class='num'>{_fmt(x['ev_sales'])}</td><td class='num'>{_fmt(x['ev_gp'])}</td>"
                 + (f"<td class='num'>{_fmt(x.get('ev_fwd_sales'))}</td>" if have_fwd else "") +
                 f"<td class='num'>{_fmt(x['fcf_yield'], 'pctu') if x.get('fcf_yield') is not None else '–'}</td>"
+                f"<td class='num'>{_fmt(x.get('leverage'))}</td>"
                 f"<td class='num'>{line or '–'}</td><td class='num'>{cap}</td>"
                 f"<td class='num'>{_fmt(x.get('g10'), 'g')}</td></tr>")
     th = ("<tr><th>Company</th><th>Sales growth</th><th>Gross margin</th><th>Op. margin</th><th>EV/sales</th>"
           "<th>EV/gross profit</th>" + ("<th>EV/next year's consensus sales</th>" if have_fwd else "") +
-          "<th>FCF yield</th><th title='EV/sales against what the peer line gives at its growth'>vs peer line</th>"
+          "<th>FCF yield</th><th title='Net debt / EBITDA: years of cash profit the debt equals'>Net debt/EBITDA</th>"
+          "<th title='EV/sales against what the peer line gives at its growth'>vs peer line</th>"
           "<th title='Years of advantage the price needs at its own growth and margin'>Years priced in</th>"
           "<th title='Sales growth a year the price needs over 10 years at its own margin'>Growth priced in</th></tr>")
     rows = tr(c["me"], True) + "".join(tr(x) for x in c["rows"])
