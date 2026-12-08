@@ -581,9 +581,18 @@ ALERT_MEANING = {
 }
 
 
+# What each alert kind is called on screen: plain words, sentence case (the kinds stay as they are in the logs).
+ALERT_LABEL = {"SHEET PROBLEM": "Rule needs fixing", "RULE EXPIRED": "Rule expired", "DEADLINE SOON": "Deadline soon",
+               "SIGNPOST HIT": "Signpost hit", "NO RULES SHEET": "No rules yet", "OVER SIZE": "Over 10% of the book"}
+
+
+def alert_label(kind: str) -> str:
+    return ALERT_LABEL.get(kind, kind.capitalize() if kind.isupper() else kind)
+
+
 def pill(kind: str) -> str:
     return (f'<span class="pill {ALERT_TONE.get(kind, "info")}" title="{e(ALERT_MEANING.get(kind, ""))}">'
-            f'{e(kind)}</span>')
+            f'{e(alert_label(kind))}</span>')
 
 
 def tile(k: str, v: str, tone: str = "") -> str:

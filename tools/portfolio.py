@@ -498,9 +498,9 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
         eq = s.get("equity") or 0
         out.append("<h2>Positions</h2><div class='scroll'><table><thead><tr><th>Ticker</th><th>Side</th><th>Qty</th>"
                    "<th>Avg cost</th><th>Last</th><th>Value</th><th>% of book</th><th>P/L</th><th>P/L %</th>"
-                   "<th title='Profit or loss as a share of the whole book, in basis points (100 bps = 1%)'>Contrib</th>"
+                   "<th title='Profit or loss as a share of the whole book, in basis points (100 bps = 1%)'>Share of P/L</th>"
                    "<th title='Book loss if it fell to your review line / exit line from here, in bps of the book'>Loss to review / exit</th><th>Review at</th><th>Exit at</th><th title='Where the price sits between your entry and the -10% review and -20% exit lines'>Loser lines</th><th>Sheet</th>"
-                   + ("<th>Pre-system?</th>" if app else "") + "</tr></thead><tbody>")
+                   + ("<th>Opened before Telesto?</th>" if app else "") + "</tr></thead><tbody>")
         old_book = pos.legacy(pod)
         tot_risk_bps = tot_review_bps = 0.0
         for r in s["rows"]:

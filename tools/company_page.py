@@ -683,11 +683,16 @@ def _is_empty_ai(s: dict, name_dir: Path, waiting_in: set) -> bool:
     return s["who"] == "ai" and not drafts.approved(name_dir, s["key"]) and s["key"] not in waiting_in
 
 
-def todo_card(t: str, names: list[str]) -> str:
-    """One quiet line for every section nobody has researched yet, instead of a button per section."""
+def todo_card(t: str, names: list[str], filled: int = 0) -> str:
+    """One quiet line for every section nobody has researched yet, instead of a button per section, with how far
+    the page has come (research sections with something in them, out of all of them)."""
     if not names:
         return ""
-    return (f"<div class='rsec todo' id='sec-{e(t)}-todo'>{theme.kicker('Not researched yet')}"
+    total = filled + len(names)
+    bar = (f"<div class='small' style='margin-top:8px'><b>{filled} of {total} research sections have something in them"
+           f"</b><div style='height:6px;background:var(--card2);border-radius:3px;margin-top:4px'><div style='height:6px;"
+           f"width:{round(filled / total * 100)}%;background:var(--accent, #C8102E);border-radius:3px'></div></div></div>")
+    return (f"<div class='rsec todo' id='sec-{e(t)}-todo'>{theme.kicker('Not researched yet')}{bar}"
             f"<p class='small muted' style='margin:8px 0 10px'>{e(', '.join(names))}. One update fills them all as "
             f"drafts, in order; nothing enters the report until you approve it.</p>{update_button(t)}</div>")
 
@@ -981,7 +986,7 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
     t = n["ticker"]
     as_of = as_of or dt.date.today()
     waiting_in = {d["section"] for d in waiting}
-    out, num, empty = [], 0, []
+    out, num, empty, filled = [], 0, [], 0
     for s in drafts.SECTIONS:
         k = s["key"]
         if k == "log" or k in POSITION_KEYS:
@@ -1028,6 +1033,7 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
             num -= 1
             continue
         block = _ai_section(s, t, name_dir, waiting_in, num, extra)
+        filled += 1
         if k == "limits":
             block = re.sub(r"<div class='body'>(.*?)</div>(?=</div>)",
                            lambda m: _limits_body(f"<div class='body'>{m.group(1)}</div>", name_dir), block, flags=re.S)
@@ -1038,7 +1044,7 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
         out.append(_frame(t, "earnings", num, "Earnings playbook", "Earnings playbook",
                           f"{len([c for c in (n.get('cards') or []) if not c.stem.endswith('_score')])} card(s)"
                           if btn else "", body, btn))
-    out.append(todo_card(t, empty))
+    out.append(todo_card(t, empty, filled))
     return "".join(out)
 
 

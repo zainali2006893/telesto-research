@@ -2,6 +2,11 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## First-run fixes (2026-12-08, product pass 6)
+- **A "Getting started" card on Morning** for a fresh install: five steps (your name and email for the SEC, market data, first company, first research drafts, first market call as a theme). Each ticks itself off when the pod sees it done, the next one opens with what to do, and the card goes away when all five are done or you press Hide. Your name and SEC email can now be saved from the card instead of Terminal; Alpaca keys still go in through Terminal so they never pass through the browser.
+- **Progress on the company page:** the "Not researched yet" box now says how many research sections have something in them, with a small bar.
+- **Plainer labels:** alert tags read "Rule needs fixing", "Rule expired", "Deadline soon", "No rules yet" instead of capitals; on Book, "Contrib" is now "Share of P/L" and "Pre-system?" is "Opened before Telesto?".
+
 ## One "What's new" stream everywhere (2026-12-08, product pass 5)
 - **The app now keeps one dated list of everything new about a company**, gathered from every corner: new filings and calls, read-throughs from your supply-chain map, days the share price moved 5% or more, big moves in linked trackers, and your theme indicators moving your way or against you. Newest first, last 45 days, each with its source.
 - **The same list shows in three places.** On a theme page (for every ticker in the theme), folded on each company page next to "In your themes" (so you can see which of your calls a company belongs to), and in the reading pack of the helpers that judge news (signal hunter, bear panel, starter pack, management check, sparring partners). The helpers are told it is a list of leads to check against the named source, never evidence on its own.
