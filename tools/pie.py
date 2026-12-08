@@ -1,0 +1,382 @@
+"""Price-implied expectations (PIE): what today's share price already assumes. Plain Python, no AI, no trading.
+
+The method comes from Rappaport and Mauboussin's "Expectations Investing". A normal valuation guesses the future and
+gets a price. This does the opposite: it takes the price as given and asks what the company must do to be worth it.
+Then the research question becomes "will the company beat or miss what's priced in?", which is easier to answer
+than "what is it worth?".
+
+The model (the standard one in the book):
+    * Sales grow at one steady rate each year.
+    * Operating profit = sales x operating margin; minus cash taxes = NOPAT (profit after tax, before interest).
+    * To grow, a company spends on plant and working capital. "Investment per $ of extra sales" = how many cents
+      of that spending each extra dollar of sales needs.
+    * Free cash flow = NOPAT minus that investment.
+    * Years of advantage (the competitive advantage period, "CAP"): how long the company keeps earning more than its
+      cost of capital on new investment. After that, growth adds no value, so the company is worth its last NOPAT
+      divided by the cost of capital (the "perpetuity" in the book).
+    * Everything is discounted at the cost of capital. Equity = that value minus net debt; per share = / shares.
+
+What it solves for, one at a time, holding the rest at their starting values:
+    years of advantage     at the company's own sales growth and margin today
+    sales growth           for 5, 10 and 15 years of advantage
+    operating margin       for 5, 10 and 15 years of advantage
+and the value triggers: sales, costs and investment. Each is moved by a realistic surprise (the company's own
+past swing: how much its sales growth and margin moved over the last two years) and the one that moves the value
+most is the trigger to research first.
+
+Starting values come from SEC XBRL (last four quarters); every one says where it came from. Your own valuation
+assumptions (tools/valuation.py) are set against these: "where you differ from what's priced in".
+
+Usage:
+    python3 tools/pie.py names/CBRS
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import html
+import math
+import statistics
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+POD = Path(__file__).resolve().parent.parent
+e = html.escape
+
+DEFAULTS = {"tax": 0.21, "invest": 0.20, "discount": 0.09, "cap": 10}
+CAPS = (5, 10, 15)
+MAX_CAP = 40
+REALISTIC_MIN = {"growth": 0.05, "margin": 0.02, "invest": 0.10}   # smallest "realistic surprise" if history is calm
+LABEL = {"growth": "Sales growth a year", "margin": "Operating margin", "tax": "Cash tax rate",
+         "invest": "Investment per $ of extra sales", "discount": "Cost of capital", "cap": "Years of advantage"}
+TRIGGER = {"growth": "Sales", "margin": "Costs (operating margin)", "invest": "Investment needs"}
+
+DA = ["DepreciationDepletionAndAmortization", "DepreciationAndAmortization", "DepreciationAmortizationAndAccretionNet",
+      "Depreciation"]
+TAX = ["IncomeTaxExpenseBenefit"]
+PRETAX = ["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+          "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"]
+
+
+# ---------- the arithmetic ----------
+
+def _ev_whole(sales0: float, d: dict, cap: int) -> float:
+    r = d["discount"]
+    s, pv = sales0, 0.0
+    for t in range(1, cap + 1):
+        s1 = s * (1 + d["growth"])
+        fcf = s1 * d["margin"] * (1 - d["tax"]) - d["invest"] * (s1 - s)
+        pv += fcf / (1 + r) ** t
+        s = s1
+    # after the advantage period new growth earns only the cost of capital, so it adds nothing
+    nopat_next = s * d["margin"] * (1 - d["tax"])
+    return pv + nopat_next / r / (1 + r) ** cap
+
+
+def ev(sales0: float, d: dict) -> float:
+    """Enterprise value ($m) for these drivers. A part year of advantage is a straight line between whole years."""
+    if d["discount"] <= 0:
+        raise ValueError("cost of capital must be above 0")
+    cap = max(0.0, float(d["cap"]))
+    lo = int(math.floor(cap))
+    a = _ev_whole(sales0, d, lo)
+    if cap == lo:
+        return a
+    return a + (cap - lo) * (_ev_whole(sales0, d, lo + 1) - a)
+
+
+def per_share(start: dict, d: dict) -> float:
+    return (ev(start["sales"], d) - start["net_debt"]) / start["shares"]
+
+
+def solve(start: dict, d: dict, key: str, price: float | None = None) -> dict:
+    """The value of one driver that makes the value per share equal the price, holding the others.
+    {'value': x} or {'why': plain reason}."""
+    price = price if price is not None else start["price"]
+    ranges = {"growth": (-0.5, 3.0), "margin": (-0.5, 0.9), "cap": (0.0, float(MAX_CAP)), "invest": (0.0, 3.0)}
+    lo, hi = ranges[key]
+    n = 120
+    xs = [lo + (hi - lo) * i / n for i in range(n + 1)]
+    f = [per_share(start, {**d, key: x}) - price for x in xs]
+    for i in range(n):
+        if f[i] == 0:
+            return {"value": xs[i]}
+        if (f[i] < 0) != (f[i + 1] < 0):
+            a, b, fa = xs[i], xs[i + 1], f[i]
+            for _ in range(80):
+                m = (a + b) / 2
+                fm = per_share(start, {**d, key: m}) - price
+                if (fm < 0) == (fa < 0):
+                    a, fa = m, fm
+                else:
+                    b = m
+            return {"value": (a + b) / 2}
+    top = max(f)
+    if key == "cap":
+        spread = d["margin"] * (1 - d["tax"]) / d["invest"] if d["invest"] > 0 else float("inf")
+        if d["growth"] > 0 and spread < d["discount"]:
+            return {"why": "at these numbers growth destroys value (each new dollar invested earns less than the cost "
+                           "of capital), so more years of advantage can't lift the value to the price"}
+        return {"why": f"even {MAX_CAP} years of advantage don't reach today's price" if top < 0 else
+                "the price is below the value with no advantage period at all"}
+    word = {"growth": "sales growth", "margin": "operating margin", "invest": "investment rate"}[key]
+    return {"why": f"no {word} in a sensible range gets to today's price"}
+
+
+# ---------- starting values from SEC ----------
+
+def _ttm(q: list, end_i: int = -1) -> float | None:
+    try:
+        xs = q[end_i - 3: end_i + 1 if end_i != -1 else None]
+    except IndexError:
+        return None
+    return sum(v for _, v, _ in xs) if len(xs) == 4 else None
+
+
+def history(facts: dict) -> dict:
+    """Quarterly sales growth (year on year) and operating margin, last two years, for the realistic surprise."""
+    import idea_screens
+    rev = idea_screens._q(facts, idea_screens.REVENUE)
+    op = {e_: v for e_, v, _ in idea_screens._q(facts, ["OperatingIncomeLoss"])}
+    g = [idea_screens._yoy(rev, i) for i in range(-1, -9, -1) if len(rev) + i - 4 >= 0]
+    g = [x / 100 for x in g if x is not None]
+    m = [op[e_] / v for e_, v, _ in rev[-8:] if e_ in op and v]
+    return {"growth": g, "margin": m}
+
+
+def start_values(pod: Path, name_dir: Path, as_of: dt.date | None = None) -> dict:
+    """Price, shares, net debt, sales (valuation.base) plus the driver starting values, each with its source."""
+    import idea_screens
+    import valuation
+    b = valuation.base(pod, name_dir, as_of)
+    t = name_dir.name.upper()
+    facts, fsrc = valuation.facts_for(pod, t)
+    out = {"price": b.get("price"), "shares": b.get("shares"), "net_debt": b.get("net_debt") or 0.0,
+           "sales": b.get("revenue"), "src": dict(b["src"]), "missing": list(b["missing"]), "drivers": {},
+           "hist": {"growth": [], "margin": []}}
+    if out["src"].get("revenue"):
+        out["src"]["sales"] = out["src"].pop("revenue")
+    if not facts:
+        out["missing"].append("no SEC numbers for the drivers (run the collector's XBRL step)")
+        return out
+    rev = idea_screens._q(facts, idea_screens.REVENUE)
+    out["hist"] = history(facts)
+    dsrc = f"{fsrc} (SEC, last 4 quarters)"
+    if len(rev) >= 8:
+        now, before = _ttm(rev), sum(v for _, v, _ in rev[-8:-4])
+        if before:
+            out["drivers"]["growth"] = (now / before - 1, dsrc)
+    op = idea_screens._q(facts, ["OperatingIncomeLoss"])
+    rttm = _ttm(rev) if len(rev) >= 4 else None
+    if len(op) >= 4 and rttm:
+        out["drivers"]["margin"] = (sum(v for _, v, _ in op[-4:]) / rttm, dsrc)
+    tax, pre = idea_screens._q(facts, TAX), idea_screens._q(facts, PRETAX)
+    if len(tax) >= 4 and len(pre) >= 4:
+        pt = sum(v for _, v, _ in pre[-4:])
+        if pt > 0:
+            rate = sum(v for _, v, _ in tax[-4:]) / pt
+            if 0 <= rate <= 0.4:
+                out["drivers"]["tax"] = (rate, dsrc + ", tax paid / profit before tax")
+    capex = idea_screens._q(facts, ["PaymentsToAcquirePropertyPlantAndEquipment"])
+    da = idea_screens._q(facts, DA)
+    if len(rev) >= 8 and len(capex) >= 4 and len(da) >= 4:
+        dsales = _ttm(rev) - sum(v for _, v, _ in rev[-8:-4])
+        net_inv = sum(abs(v) for _, v, _ in capex[-4:]) - sum(v for _, v, _ in da[-4:])
+        if dsales > 0:
+            rate = net_inv / dsales
+            if 0 <= rate <= 3:
+                out["drivers"]["invest"] = (rate, dsrc + ", capex minus depreciation / extra sales")
+    return out
+
+
+def drivers(sv: dict, overrides: dict | None = None) -> tuple[dict, dict]:
+    """The full driver set and where each came from: your number > SEC > the standard default."""
+    d, src = {}, {}
+    for k in ("growth", "margin", "tax", "invest", "discount", "cap"):
+        if overrides and overrides.get(k) is not None:
+            d[k], src[k] = overrides[k], "yours"
+        elif k in sv["drivers"]:
+            d[k], src[k] = sv["drivers"][k]
+        elif k in DEFAULTS:
+            d[k], src[k] = DEFAULTS[k], "standard default"
+        else:
+            d[k], src[k] = None, "not found"
+    return d, src
+
+
+# ---------- the analysis ----------
+
+def realistic(sv: dict, key: str) -> float:
+    xs = sv["hist"].get(key) or []
+    sd = statistics.pstdev(xs) if len(xs) >= 3 else 0.0
+    return max(REALISTIC_MIN[key], round(sd, 3))
+
+
+def analyse(pod: Path, name_dir: Path, as_of: dt.date | None = None, yours: dict | None = None) -> dict:
+    sv = start_values(pod, name_dir, as_of)
+    if sv["missing"] or not sv.get("price"):
+        return {"ok": False, "why": "; ".join(sv["missing"]) or "no price", "sv": sv}
+    d, src = drivers(sv)
+    if d["growth"] is None or d["margin"] is None:
+        return {"ok": False, "why": "needs two years of SEC sales and operating profit", "sv": sv}
+    out = {"ok": True, "sv": sv, "d": d, "src": src, "price": sv["price"]}
+    out["cap"] = solve(sv, d, "cap")
+    out["growth"] = {c: solve(sv, {**d, "cap": c}, "growth") for c in CAPS}
+    out["margin"] = {c: solve(sv, {**d, "cap": c}, "margin") for c in CAPS}
+    # value triggers, at the advantage period the price implies (or 10 years if it can't be solved)
+    base_cap = out["cap"].get("value", DEFAULTS["cap"])
+    bd = {**d, "cap": base_cap}
+    v0 = per_share(sv, bd)
+    trig = []
+    for k in ("growth", "margin", "invest"):
+        step = realistic(sv, k)
+        up, dn = per_share(sv, {**bd, k: bd[k] + step}), per_share(sv, {**bd, k: max(0.0, bd[k] - step)})
+        trig.append({"key": k, "step": step, "up": up, "down": dn, "swing": abs(up - dn),
+                     "from_history": len(sv["hist"].get(k) or []) >= 3})
+    trig.sort(key=lambda x: -x["swing"])
+    out.update({"base_cap": base_cap, "v0": v0, "triggers": trig})
+    if yours:
+        out["yours"] = differ(sv, d, yours)
+    return out
+
+
+def differ(sv: dict, market: dict, yours: dict) -> list[dict]:
+    """Each of your drivers against what's priced in: the same driver solved from the price with the rest yours."""
+    mine, _ = drivers(sv, yours)
+    rows = []
+    for k in ("growth", "margin", "cap"):
+        if yours.get(k) is None or any(mine[x] is None for x in mine):
+            continue
+        r = solve(sv, mine, k)
+        rows.append({"key": k, "yours": mine[k], "priced": r.get("value"), "why": r.get("why", "")})
+    return rows
+
+
+def pct(v) -> str:
+    return "–" if v is None else f"{v * 100:.1f}%"
+
+
+def show(k: str, v) -> str:
+    if v is None:
+        return "–"
+    return f"{v:.1f} years" if k == "cap" else pct(v)
+
+
+def reasoning(r: dict) -> list[str]:
+    """Numbered steps from the price to the main conclusion, ending with the weakest link."""
+    if not r.get("ok"):
+        return []
+    sv, d = r["sv"], r["d"]
+    steps = [f"Today's price ${r['price']:,.2f} x {sv['shares']:,.0f}m shares, "
+             + (f"plus net debt ${sv['net_debt']:,.0f}m" if sv["net_debt"] >= 0 else f"less net cash ${-sv['net_debt']:,.0f}m")
+             + f", is what the business must be worth [calc]."]
+    steps.append(f"Starting from the last 12 months: sales ${sv['sales']:,.0f}m growing {pct(d['growth'])}, an operating "
+                 f"margin of {pct(d['margin'])}, {pct(d['tax'])} tax, and {d['invest'] * 100:.0f} cents of investment for "
+                 f"each extra dollar of sales; money costs {pct(d['discount'])} a year [calc].")
+    c = r["cap"]
+    if "value" in c:
+        steps.append(f"At those numbers the price needs about {c['value']:.1f} years in which new investment earns more "
+                     f"than it costs (the years of advantage) [calc].")
+    else:
+        steps.append(f"Years of advantage can't be solved: {c['why']}.")
+    g10 = r["growth"].get(10, {})
+    if "value" in g10:
+        steps.append(f"Put the other way: with 10 years of advantage and today's margin, the price needs sales to grow "
+                     f"{pct(g10['value'])} a year [calc].")
+    top = r["triggers"][0]
+    steps.append(f"Weakest link: the {TRIGGER[top['key']].lower()} trigger. A realistic surprise of "
+                 f"{top['step'] * 100:.0f} points ({'its own past swing' if top['from_history'] else 'a standard size, little history'}) "
+                 f"moves the value between ${min(top['up'], top['down']):,.2f} and ${max(top['up'], top['down']):,.2f} a "
+                 f"share, more than the other triggers; the starting values that are defaults, not SEC numbers, are "
+                 f"{', '.join(LABEL[k].lower() for k, s in r['src'].items() if s == 'standard default') or 'none'} [calc].")
+    return steps
+
+
+def html_block(pod: Path, name_dir: Path, as_of: dt.date | None = None, yours: dict | None = None) -> str:
+    import dashboard
+    r = analyse(pod, name_dir, as_of, yours)
+    head = (f"<div class='subpanel pie'><div class='small'><b>What today's price assumes</b> <span class='muted'>"
+            f"(price-implied expectations: the model run backwards from the price; Python only)</span></div>")
+    if not r.get("ok"):
+        return head + f"<p class='small muted'>Can't work this out yet: {e(r['why'])}.</p></div>"
+    c = r["cap"]
+    capv = f"{c['value']:.1f} years" if "value" in c else "–"
+    g10, m10 = r["growth"][10], r["margin"][10]
+    tiles = (f"<div class='vtiles'>"
+             f"<div class='vtile'><div class='kicker'>Years of advantage priced in</div><div class='v'>{capv}</div>"
+             f"<div class='s'>{e('at today’s growth and margin' if 'value' in c else c['why'])}</div></div>"
+             f"<div class='vtile'><div class='kicker'>Sales growth priced in</div><div class='v'>"
+             f"{show('growth', g10.get('value'))}</div><div class='s'>a year, for 10 years, at today's margin</div></div>"
+             f"<div class='vtile'><div class='kicker'>Margin priced in</div><div class='v'>{show('margin', m10.get('value'))}"
+             f"</div><div class='s'>for 10 years, at today's growth</div></div>"
+             f"<div class='vtile'><div class='kicker'>Trigger to research first</div><div class='v'>"
+             f"{e(TRIGGER[r['triggers'][0]['key']])}</div><div class='s'>moves the value most for a realistic surprise"
+             f"</div></div></div>")
+    steps = "".join(f"<li>{dashboard.inline(s, True)}</li>" for s in reasoning(r))
+    grid = ("<table class='tbl small'><tr><th>Years of advantage</th>" + "".join(f"<th>{c_}</th>" for c_ in CAPS) +
+            "</tr><tr><td>Sales growth the price needs (today's margin)</td>" +
+            "".join(f"<td class='num'>{show('growth', r['growth'][c_].get('value'))}</td>" for c_ in CAPS) +
+            "</tr><tr><td>Margin the price needs (today's growth)</td>" +
+            "".join(f"<td class='num'>{show('margin', r['margin'][c_].get('value'))}</td>" for c_ in CAPS) + "</tr></table>")
+    trs = "".join(f"<tr><td>{e(TRIGGER[t['key']])}</td><td class='num'>±{t['step'] * 100:.0f} pts</td>"
+                  f"<td class='num'>${min(t['up'], t['down']):,.2f} to ${max(t['up'], t['down']):,.2f}</td>"
+                  f"<td class='small muted'>{'its own past swing' if t['from_history'] else 'standard size'}</td></tr>"
+                  for t in r["triggers"])
+    trig = (f"<table class='tbl small'><tr><th>Value trigger</th><th>Realistic surprise</th><th>Value a share</th>"
+            f"<th>Size from</th></tr>{trs}</table>")
+    diff = ""
+    if r.get("yours"):
+        rows = "".join(f"<tr><td>{e(LABEL[x['key']])}</td><td class='num'>{show(x['key'], x['priced'])}</td>"
+                       f"<td class='num'><b>{show(x['key'], x['yours'])}</b></td><td class='small'>"
+                       f"{e(x['why']) if x['priced'] is None else e(_gap_words(x))}</td></tr>" for x in r["yours"])
+        diff = (f"<div class='small' style='margin-top:8px'><b>Where you differ from what's priced in</b> "
+                f"<span class='muted'>(each line: that driver solved from the price, with your other numbers)</span>"
+                f"</div><table class='tbl small'><tr><th>Driver</th><th>Priced in</th><th>Yours</th><th></th></tr>"
+                f"{rows}</table>")
+    srcs = "; ".join(f"{LABEL[k].lower()}: {v}" for k, v in r["src"].items())
+    return (head + tiles + f"<ol class='small reasoning'>{steps}</ol>{diff}{grid}{trig}"
+            f"<div class='small muted'>Starting values: {e(srcs)}. Price: {e(r['sv']['src'].get('price', ''))}.</div></div>")
+
+
+def _gap_words(x: dict) -> str:
+    g = x["yours"] - x["priced"]
+    unit = " years" if x["key"] == "cap" else " points"
+    size = abs(g) if x["key"] == "cap" else abs(g) * 100
+    if size < (0.5 if x["key"] == "cap" else 0.5):
+        return "about what's priced in"
+    return f"you expect {'more' if g > 0 else 'less'} than the price needs, by {size:.1f}{unit}"
+
+
+def markdown(r: dict, ticker: str) -> str:
+    """For agent bundles: the mechanical PIE result, plainly."""
+    if not r.get("ok"):
+        return f"# What the price assumes: {ticker}\n\nNot worked out: {r['why']}.\n"
+    lines = [f"# What the price assumes: {ticker} (mechanical, tools/pie.py)", ""]
+    lines += [f"{i}. {s}" for i, s in enumerate(reasoning(r), 1)]
+    lines += ["", "| Years of advantage | " + " | ".join(str(c) for c in CAPS) + " |", "|---" * 4 + "|",
+              "| Sales growth needed | " + " | ".join(show("growth", r["growth"][c].get("value")) for c in CAPS) + " |",
+              "| Margin needed | " + " | ".join(show("margin", r["margin"][c].get("value")) for c in CAPS) + " |", ""]
+    lines += [f"- Trigger {TRIGGER[t['key']]}: ±{t['step'] * 100:.0f} pts moves value ${min(t['up'], t['down']):,.2f} to "
+              f"${max(t['up'], t['down']):,.2f}" for t in r["triggers"]]
+    for x in r.get("yours") or []:
+        lines.append(f"- {LABEL[x['key']]}: priced in {show(x['key'], x['priced'])}, Zain's {show(x['key'], x['yours'])}")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("name_dir")
+    ap.add_argument("--pod", default=str(POD))
+    a = ap.parse_args(argv)
+    pod = Path(a.pod)
+    nd = Path(a.name_dir) if Path(a.name_dir).is_absolute() else pod / a.name_dir
+    import valuation
+    r = analyse(pod, nd, yours=valuation.yours(nd))
+    print(markdown(r, nd.name.upper()))
+    return 0 if r.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

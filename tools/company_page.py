@@ -27,6 +27,7 @@ import earnings  # noqa: E402
 import limits  # noqa: E402
 import models  # noqa: E402
 import moves  # noqa: E402
+import pie  # noqa: E402
 import read_throughs  # noqa: E402
 import review  # noqa: E402
 import structured_forms as sf  # noqa: E402
@@ -1025,7 +1026,8 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
         if k == "street":
             extra = _street_extra(n, as_of)
         elif k == "valuation":
-            extra = (valuation.html_block(pod, name_dir, as_of) + implied_tiles(n, pod) + models.render(name_dir, as_of, t)
+            extra = (pie.html_block(pod, name_dir, as_of, valuation.yours(name_dir))
+                     + valuation.html_block(pod, name_dir, as_of) + implied_tiles(n, pod) + models.render(name_dir, as_of, t)
                      + _rdcf_widget(n, pod))
         elif k == "facts":
             extra = _facts_extra(n, as_of)

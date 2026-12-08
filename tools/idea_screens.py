@@ -39,7 +39,14 @@ COST = ["CostOfRevenue", "CostOfGoodsAndServicesSold"]
 KEEP = set(REVENUE + COST + ["GrossProfit", "OperatingIncomeLoss", "NetIncomeLoss",
                              "NetCashProvidedByUsedInOperatingActivities", "PaymentsToAcquirePropertyPlantAndEquipment",
                              "AccountsReceivableNetCurrent", "InventoryNet", "EntityCommonStockSharesOutstanding",
-                             "WeightedAverageNumberOfDilutedSharesOutstanding"])
+                             "WeightedAverageNumberOfDilutedSharesOutstanding",
+                             # for price-implied expectations (tools/pie.py) and net debt
+                             "DepreciationDepletionAndAmortization", "DepreciationAndAmortization", "Depreciation",
+                             "IncomeTaxExpenseBenefit",
+                             "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+                             "CashAndCashEquivalentsAtCarryingValue",
+                             "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+                             "LongTermDebt", "LongTermDebtNoncurrent", "DebtCurrent", "LongTermDebtCurrent"])
 REFRESH_DAYS = 7
 STYLES = ("growth", "value", "quality", "short", "special", "thematic")
 LABEL = {"growth": "growth", "value": "value", "quality": "quality", "short": "short", "special": "special situation",

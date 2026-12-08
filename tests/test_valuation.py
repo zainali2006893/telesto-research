@@ -17,12 +17,11 @@ Peers: FAKEP1, FAKEP2
 | Assumption | Value | Why |
 |---|---|---|
 | Sales growth a year | 20% | FAKE: backlog covers two years |
-| Years | 5 | |
-| Cash margin now | auto | |
-| Cash margin at the end | 25% | FAKE: where mature peers sit |
-| Discount rate | 10% | |
-| Growth after that | 3% | |
-| Exit EV/sales | | |
+| Operating margin | 25% | FAKE: where mature peers sit |
+| Cash tax rate | auto | |
+| Investment per $ of extra sales | 30% | FAKE |
+| Cost of capital | 10% | |
+| Years of advantage | 8 | |
 """
 
 
@@ -45,30 +44,33 @@ def setup(pod, text=FILE, price=40.0):  # noqa: F811
 def test_parse_reads_values_reasons_and_peers():
     p = valuation.parse(FILE)
     assert p["rows"]["growth"]["value"] == 0.20 and "backlog" in p["rows"]["growth"]["why"]
-    assert p["rows"]["margin_now"]["value"] == "auto" and p["rows"]["exit_multiple"]["value"] is None
+    assert p["rows"]["tax"]["value"] == "auto" and p["rows"]["cap"]["value"] == 8
     assert p["peers"] == ["FAKEP1", "FAKEP2"] and not p["problems"]
-    assert valuation.parse_value("8x", "x") == 8.0 and valuation.parse_value("0.3", "pct") == 0.3
+    assert valuation.parse_value("0.3", "pct") == 0.3 and valuation.parse_value("30%", "pct") == 0.3
     assert valuation.parse("| Sales growth a year | lots | |")["problems"]
+    assert valuation.parse("| Cost of capital | auto | |")["problems"]
 
 
-def test_value_matches_reverse_dcf_by_hand(pod):  # noqa: F811
+def by_hand(sales, g, m, tax, inv, r, cap, net_debt, shares):
+    pv, s = 0.0, sales
+    for t in range(1, cap + 1):
+        s1 = s * (1 + g)
+        pv += (s1 * m * (1 - tax) - inv * (s1 - s)) / (1 + r) ** t
+        s = s1
+    pv += s * m * (1 - tax) / r / (1 + r) ** cap
+    return (pv - net_debt) / shares
+
+
+def test_value_matches_the_model_by_hand(pod):  # noqa: F811
     nd = setup(pod)
     r = valuation.compute(pod, nd, AS_OF)
     assert r["ok"], r
-    inp = reverse_dcf.Inputs(price=40.0, shares=50.0, net_debt=-300.0, revenue=620.0, margin_now=60 / 620,
-                             margin_target=0.25)
-    assert abs(r["value"] - reverse_dcf.per_share(inp, reverse_dcf.dcf_value(inp, 0.20)["ev"])) < 1e-9
-    assert abs(r["implied"] - reverse_dcf.implied_growth(inp)) < 1e-9
-    assert abs(r["gap"] - (0.20 - r["implied"])) < 1e-12
+    want = by_hand(620.0, 0.20, 0.25, 0.21, 0.30, 0.10, 8, -300.0, 50.0)
+    assert abs(r["value"] - want) < 1e-9
+    assert r["implied"] is not None and abs(r["gap"] - (0.20 - r["implied"])) < 1e-12
     steps = valuation.reasoning(r)
     assert len(steps) >= 3 and steps[-1].startswith("Weakest link")
-
-
-def test_exit_multiple_replaces_growth_after(pod):  # noqa: F811
-    nd = setup(pod, FILE.replace("| Exit EV/sales | | |", "| Exit EV/sales | 4x | FAKE |"))
-    r = valuation.compute(pod, nd, AS_OF)
-    assert r["ok"] and r["a"]["exit_multiple"] == 4.0
-    assert "exit_multiple" in [x["key"] for x in r["levers"]] and "terminal" not in [x["key"] for x in r["levers"]]
+    assert any("Cash tax rate" in n and "standard" in n for n in r["notes"])   # no tax in the FAKE filings
 
 
 def test_missing_growth_says_what_to_fill_in(pod):  # noqa: F811
@@ -85,7 +87,7 @@ def test_no_file_offers_a_start_that_writes_no_numbers(pod):  # noqa: F811
     assert "Start my valuation" in page and "editFile('names/FAKEV/valuation.md')" in page
     starter = editor.template_text(pod, "names/FAKEV/valuation.md", "valuation.md")
     p = valuation.parse(starter)
-    assert p["rows"]["growth"]["value"] is None and p["rows"]["margin_target"]["value"] is None
+    assert p["rows"]["growth"]["value"] is None and p["rows"]["cap"]["value"] is None
 
 
 def test_log_records_old_new_and_reason(pod):  # noqa: F811
