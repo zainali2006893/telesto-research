@@ -2,6 +2,10 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Coverage grid (2026-12-08)
+- **Every company against the same ten questions, in one table.** Open it with **Coverage grid** on the Companies tab, or press **G**. The questions: is your thesis written, is your edge written, how many facts are checked (and have new filings arrived since), is the street view in, has the bear case been answered, is management's track record in, how many rules are precise, days to the next event, drafts waiting, and how many of your themes name it.
+- Companies with the most gaps come first, so the top rows show where your next hour of research should go. Hover a cell for why; click a row to open the company. Answers are cached and only rebuilt when that company's files change.
+
 ## Drop an article, get a pre-mortem (2026-12-08)
 - **Drop an article** (in the Ask box and on the Calls tab): paste something you read, with its link if you like. The pod saves it word for word in desk/articles/, dated today. It doesn't fetch links, so paste the text.
 - **The sparring partner then runs a pre-mortem**: it states the article's claim in one line, imagines it is a year later and the claim turned out wrong, gives the three likeliest reasons (each with its steps), says what the market may be missing, and which of your calls, themes and companies it touches. Then it asks you one question, and you can carry on the conversation.
