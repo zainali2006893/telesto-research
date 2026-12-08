@@ -623,15 +623,20 @@ def _linked_themes(pod: Path, t: str, as_of: dt.date) -> str:
         items = evidence_log.stream(pod, [t], as_of, indicators=inds)
     except Exception:
         items = []
+    try:
+        import connections
+        linked = connections.linked_line(pod, t.upper())
+    except Exception:
+        linked = ""
     if not parts and not items:
-        return ""
+        return linked
     head = f"<b>In your themes:</b> {' · '.join(parts)}" if parts else ""
     if not items:
-        return f"<div class='small' style='margin-top:12px'>{head}</div>"
+        return f"<div class='small' style='margin-top:12px'>{head}</div>" + linked
     body = evidence_log.html_list(items, show=8, title="What's new")
     return (f"<details class='card' style='margin-top:14px'><summary class='small'>{head + ' · ' if head else ''}"
             f"<b>What's new</b> <span class='muted'>({len(items)} in the last {evidence_log.DAYS} days)</span>"
-            f"</summary>{body}</details>")
+            f"</summary>{body}</details>" + linked)
 
 
 def _frame(t: str, key: str, num: int, title: str, headline: str, by: str, body: str, tools: str = "",

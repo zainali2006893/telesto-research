@@ -144,3 +144,46 @@ def test_overnight_builds_links_and_morning_shows_them(tmp_path):
     assert "Connections:" in (pod / "data" / "overnight" / f"log_{AS_OF}.md").read_text()
     h = overnight.morning_html(pod)
     assert "New link" in h and "ovgrid" in h
+
+
+def two_themes(pod):
+    (pod / "desk" / "themes" / "fake2.md").write_text("# FAKE short theme\nQuestion: ?\nTickers: FAKES\n")
+
+
+def test_themes_link_to_each_other_through_a_shared_bottleneck(tmp_path):
+    pod = make_pod(tmp_path)
+    (pod / "desk" / "supply_chain_map.md").write_text(MAP.replace("### FAKEA\nSuppliers: FAKEB\nPeers: FAKEP\n"
+                                                                  "Shared bottlenecks: FAKEHBM",
+                                                                  "### FAKEA\nSuppliers: FAKEB\nPeers: FAKEP\n"
+                                                                  "Shared bottlenecks: FAKEHBM"))
+    two_themes(pod)
+    res = cx.build(pod, AS_OF)
+    tl = [x for x in res["edges"] if x[2] == "linked themes"]
+    assert tl and "FAKEHBM" in tl[0][4]
+    assert res["themes"]["FAKE short theme"] == "fake2"
+
+
+def test_linked_line_and_drawer_click_through(tmp_path):
+    pod = make_pod(tmp_path)
+    two_themes(pod)
+    call(pod, "FAKEC", "2026-11-20", "Our FAKEHBM supply is tight.")
+    cx.build(pod, AS_OF)
+    line = cx.linked_line(pod, "FAKEA")
+    assert "Linked to" in line and "href='#name-FAKEB'" in line and "goTheme" in line and "openLinks" in line
+    th = cx.linked_line(pod, "theme:FAKE memory theme")
+    assert "FAKE short theme" in th and "#name-FAKEA" not in th       # its own tickers are already on the page
+    d = cx.api_links(pod, "concept:FAKEHBM")
+    assert d["ok"] and "FAKEC" in d["html"] and "Said in filings and calls" in d["html"]
+    assert "tight" in d["html"]
+    assert not cx.api_links(pod, "")["ok"]
+
+
+def test_company_page_and_theme_page_show_the_line(tmp_path):
+    import company_page
+    import themes
+    pod = make_pod(tmp_path)
+    two_themes(pod)
+    cx.build(pod, AS_OF)
+    assert "Linked to" in company_page._linked_themes(pod, "FAKEA", AS_OF)
+    page = themes.render(pod, AS_OF)
+    assert "id='theme-fake2'" in page and "Linked to" in page

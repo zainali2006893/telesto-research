@@ -418,10 +418,11 @@ def render(pod: Path, as_of: dt.date | None = None) -> str:
         notes = th["notes"]
         import dashboard
         out.append(
-            f"<div class='sec'><div class='top'><b>{e(th['title'] or p.stem)}</b><span class='by'>Yours · "
+            f"<div class='sec' id='theme-{e(p.stem)}'><div class='top'><b>{e(th['title'] or p.stem)}</b><span class='by'>Yours · "
             f"<button class='run ghost' onclick=\"editFile('{e(rel)}')\">Edit</button> "
             f"<button class='run ghost' onclick=\"openChat('A0','')\">Talk it through</button></span></div>"
             + (f"<p class='claim' style='font-size:18px'>{e(th['question'])}</p>" if th["question"] else "")
+            + _linked(pod, th["title"] or p.stem)
             + panel(pod, th["indicators"], as_of, series)
             + table
             + _whats_new(pod, p.stem, th, as_of)
@@ -431,6 +432,14 @@ def render(pod: Path, as_of: dt.date | None = None) -> str:
             + "<p class='small muted'>Information only. Prices and SEC numbers refresh with the app's daily fetch; a "
               "ticker added today shows numbers after the next one.</p></div>")
     return "".join(out)
+
+
+def _linked(pod: Path, title: str) -> str:
+    try:
+        import connections
+        return connections.linked_line(pod, f"theme:{title}")
+    except Exception:
+        return ""
 
 
 STARTER = """# A theme question (rename me)
