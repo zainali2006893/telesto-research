@@ -82,6 +82,8 @@ import primer  # noqa: E402
 import usage  # noqa: E402
 import themes  # noqa: E402
 import first_run  # noqa: E402
+import chart_finder  # noqa: E402
+import overnight  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
 import morning  # noqa: E402
@@ -244,6 +246,8 @@ function api(path, body){
       else { if(b.tagName==='BUTTON') b.disabled=false; } }
     return j; }).catch(function(err){ if(b){ b.classList.remove('working'); b.innerHTML=label; if(b.tagName==='BUTTON') b.disabled=false; }
     toast('The app did not answer. Is ./pod still running?'); throw err; }); }
+function chartAct(b,kind,action){ var c=b.closest('.ovcard'); api('/api/chart',{kind:kind,key:c.getAttribute('data-key'),action:action})
+  .then(function(j){ if(j&&j.ok){ if(action==='dismiss'){ c.classList.add('gone'); } else { b.textContent='Pinned'; b.disabled=true; } } }); }
 function toast(m){var b=document.getElementById('toast'); if(!b||!m) return; b.textContent=m; b.style.display='block';
   clearTimeout(window._tt); window._tt=setTimeout(function(){b.style.display='none'},9000);}
 function typing(){var a=document.activeElement; return a&&(a.tagName==='INPUT'||a.tagName==='SELECT'||a.tagName==='TEXTAREA');}
@@ -960,6 +964,10 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     q = queue_html(pod)
     if q:
         out.append(q)
+    try:
+        out.append(overnight.morning_html(pod))   # overnight charts and drafts: patterns worth a look, never proof
+    except Exception:
+        pass
     note = ""
     if exempt or quiet:
         held_alerts = [a for a in shown if a.ticker in exempt]
@@ -1226,7 +1234,7 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}</style><script>"
+                            extra_head=(f"<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}</style><script>"
                                         f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
@@ -1937,6 +1945,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "message": str(ex)})
             if url.path == "/api/setup/contact":
                 return self._json(first_run.save_contact(self.pod, s("name"), s("email")))
+            if url.path == "/api/chart":
+                return self._json(chart_finder.record(self.pod, s("kind"), s("key"), s("action")))
             if url.path == "/api/setup/hide-first-run":
                 return self._json(first_run.hide(self.pod))
             if url.path == "/api/theme/starter":
