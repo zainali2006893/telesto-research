@@ -138,7 +138,7 @@ function lookSet(t){ var h=document.documentElement; if(t) h.setAttribute('data-
 function lookToggle(){ var dark=document.documentElement.getAttribute('data-theme')==='dark'; lookSet(dark?'':'dark'); }
 function lookCss(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 function lookCharts(){ if(!window.LightweightCharts) return;
-  document.querySelectorAll('.lwc-data').forEach(function(s){ var sec=s.parentNode; if(sec.querySelector('.lwc')) return;
+  document.querySelectorAll('.lwc-data').forEach(function(s){ var sec=s.parentNode; if(sec.querySelector('.lwc')||!sec.offsetParent) return;
     var d; try{ d=JSON.parse(s.textContent); }catch(x){ return; } if(!d.px||d.px.length<2) return;
     var box=document.createElement('div'); box.className='lwc'; var old=sec.querySelector('.chart'); sec.insertBefore(box, old||s);
     sec.classList.add('lwc-on');
@@ -146,7 +146,9 @@ function lookCharts(){ if(!window.LightweightCharts) return;
       var ch=L.createChart(box,{autoSize:true,layout:{background:{type:'solid',color:'transparent'},textColor:lookCss('--muted'),
         fontFamily:'Inter, system-ui, sans-serif',fontSize:11,attributionLogo:true},
         grid:{vertLines:{visible:false},horzLines:{color:lookCss('--line')}},rightPriceScale:{borderVisible:false},
-        timeScale:{borderVisible:false},crosshair:{mode:0}});
+        timeScale:{borderVisible:false},crosshair:{mode:0},
+        handleScroll:{mouseWheel:false,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},
+        handleScale:{mouseWheel:false,pinch:true,axisPressedMouseMove:true}});
       var ser=ch.addSeries(L.LineSeries,{color:lookCss('--accent'),lineWidth:2,priceLineVisible:false});
       ser.setData(d.px.map(function(p){ return {time:p[0],value:p[1]}; }));
       var tone={'Entry':'--muted','Target':'--good','Review':'--warn','Exit':'--crit'};
@@ -171,7 +173,11 @@ function lookInit(){
       var r; document.startViewTransition(function(){ r=old.apply(self,a); }); return r; }; window.show._look=1; }
 }
 document.addEventListener('DOMContentLoaded',lookInit);
-new MutationObserver(function(){ lookCharts(); }).observe(document.documentElement,{childList:true,subtree:true});
+var lookMO=0; new MutationObserver(function(ms){
+  for(var i=0;i<ms.length;i++){ var t=ms[i].target; if(t.closest&&t.closest('.lwc')) continue;
+    if(!lookMO) lookMO=setTimeout(function(){ lookMO=0; lookCharts(); },250); return; }
+}).observe(document.documentElement,{childList:true,subtree:true});
+window.addEventListener('hashchange',function(){ setTimeout(lookCharts,60); });
 document.addEventListener('keydown',function(ev){ if(ev.metaKey||ev.ctrlKey||ev.altKey) return;
   if(typeof typing==='function'&&typing()) return; if(typeof drawerOpen==='function'&&drawerOpen()) return;
   if(ev.key==='d'||ev.key==='D'){ lookToggle(); } });

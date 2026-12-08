@@ -43,7 +43,7 @@ CSS = """
 .stand{border:1px solid rgba(181,53,68,.65);border-radius:12px;background:linear-gradient(135deg,var(--card) 0%,#1E1639 100%);padding:14px 18px;margin-bottom:12px}
 .stand .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:14px 18px;margin-top:8px}
 .stand .k{font-size:11px;letter-spacing:.01em;color:var(--muted)}.stand .v{font:600 20px/1.3 var(--serif)}
-.secnav{position:sticky;top:62px;z-index:2;display:flex;flex-wrap:wrap;gap:4px;background:rgba(247,245,249,.94);backdrop-filter:blur(8px);
+.secnav{position:sticky;top:62px;z-index:2;display:flex;flex-wrap:wrap;gap:4px;background:var(--bg);
 border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:14px}
 .secnav a{font-size:11.5px;color:var(--ink2);text-decoration:none;padding:4px 8px;border-radius:6px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .secnav a:hover{background:var(--card2);color:var(--ink)}
