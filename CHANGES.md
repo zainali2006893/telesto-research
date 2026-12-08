@@ -2,6 +2,10 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Smoother scrolling (2026-12-08)
+- **Scrolling past the price chart now scrolls the page.** Before, the chart caught the scroll wheel and zoomed instead, so the page seemed to stick. To zoom the chart, drag it or pinch on the trackpad.
+- Less work while you scroll. Charts are only drawn for the company you have open. The app no longer rebuilds charts on every small page change. The outline on the left only updates when you reach a new section. The blurred bar behind the section links is now a plain colour, which is much cheaper to draw while scrolling.
+
 ## Fix: connections build no longer hangs (2026-12-08)
 - `python3 tools/connections.py build` got stuck on long filings: it ran a slow search for every tracked word over every file. It now does a quick check first and only searches files that contain the word. On a 4 MB test filing with 300 words it went from 16 seconds to under 1.
 

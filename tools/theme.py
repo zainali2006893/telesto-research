@@ -233,8 +233,9 @@ function outlineSpy(){ var card=document.querySelector('.namecard.on'); if(!card
   var secs=card.querySelectorAll('.rsec'), cur=null;
   secs.forEach(function(s){ if(s.getBoundingClientRect().top<160) cur=s.id; });
   if(!cur&&secs.length) cur=secs[0].id;
+  if(cur===card._spy) return; card._spy=cur;   // only touch the outline when the section changes
   card.querySelectorAll('.outline a').forEach(function(a){a.classList.toggle('cur',a.getAttribute('href')==='#'+cur)}); }
-window.addEventListener('scroll',function(){ if(window.__spy) return; window.__spy=1; requestAnimationFrame(function(){window.__spy=0; outlineSpy();}); });
+window.addEventListener('scroll',function(){ if(window.__spy) return; window.__spy=1; requestAnimationFrame(function(){window.__spy=0; outlineSpy();}); },{passive:true});
 document.addEventListener('DOMContentLoaded',function(){ setTimeout(outlineSpy,50); });
 window.addEventListener('hashchange',function(){ setTimeout(outlineSpy,60); });
 """
