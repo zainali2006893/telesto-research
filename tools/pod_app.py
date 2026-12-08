@@ -86,6 +86,7 @@ import chart_finder  # noqa: E402
 import review_queue  # noqa: E402
 import connections  # noqa: E402
 import look  # noqa: E402
+import calls_page  # noqa: E402
 import overnight  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
@@ -113,7 +114,7 @@ STATE_TONE = {"done": "good", "ready": "info", "you": "warn", "blocked": "muted"
 STATE_WORD = {"done": "done", "ready": "can run now", "you": "waiting on you", "blocked": "not yet",
               "later": "later", "optional": "any time"}
 HEADLESS = [a for a in agent_runner.SKILLS if a not in agent_runner.INTERACTIVE]
-TABS = [("today", "Morning"), ("names", "Companies"), ("book", "Book"), ("calendar", "Calendar"), ("ideas", "Ideas"),
+TABS = [("today", "Morning"), ("views", "Calls"), ("names", "Companies"), ("book", "Book"), ("calendar", "Calendar"), ("ideas", "Ideas"),
         ("desk", "Documents"), ("workshop", "Workshop")]
 # Old links (#positions, #monitor, #agents ...) land on the tab that holds that page now.
 OLD_TABS = {"board": "names", "bears": "names", "agents": "names", "positions": "book", "monitor": "book",
@@ -421,7 +422,7 @@ document.addEventListener('keydown',function(ev){
     return;
   }
   if(ev.key==='Escape'&&drawerOpen()){ closeDrawer(); return; }
-  if(!typing()&&!ev.metaKey&&!ev.ctrlKey&&!ev.altKey&&ev.key>='1'&&ev.key<='7'){
+  if(!typing()&&!ev.metaKey&&!ev.ctrlKey&&!ev.altKey&&ev.key>='1'&&ev.key<='8'){
     var tabs=document.querySelectorAll('nav.tabs a'); var t=tabs[Number(ev.key)-1]; if(t) location.hash=t.getAttribute('href');
   }
 });
@@ -1232,12 +1233,12 @@ def page(pod: Path, main_only: bool = False) -> str:
     g["x_links"] = True   # the app may link out to x.com; the static page never does
     have = bool(agent_runner.claude_bin())
     w = walks(g, pod)
-    extra = [("today", "Today", today_page(g, pod, w, have)), ("names", "Names", names_page(g, pod, w, have)),
+    extra = [("today", "Today", today_page(g, pod, w, have)), ("views", "Calls", calls_page.render(pod, g["as_of"])), ("names", "Names", names_page(g, pod, w, have)),
              ("book", "Book", book_page(g, pod)), ("calendar", "Calendar", calendar_page.render(pod, g, g["as_of"])),
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{look.CSS}</style><script>"
+                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{look.CSS}</style><script>"
                                         f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{look.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
@@ -1952,6 +1953,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "message": str(ex)})
             if url.path == "/api/setup/contact":
                 return self._json(first_run.save_contact(self.pod, s("name"), s("email")))
+            if url.path == "/api/calls/new":
+                return self._json(calls_page.new_call(self.pod))
             if url.path == "/api/links":
                 return self._json(connections.api_links(self.pod, s("node")))
             if url.path == "/api/review/list":

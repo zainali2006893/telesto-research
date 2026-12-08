@@ -2,6 +2,11 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Calls: your judgement calls in one place (2026-12-08)
+- **A new Calls tab, second in the sidebar.** A call is a theme file with a few extra lines, all written by you: `Call:` (your view), `Probability:` (how sure), `By:` (when it settles), `Wrong if:` (what proves it wrong, written as `series < value by YYYY-MM-DD` so the pod can check it) and, once it settles, `Outcome: right` or `wrong`.
+- **The table shows each call** with how sure you are, days left, how its leading indicators are reading, whether the "wrong if" line has fired, how many links it has to other themes and companies, and the outcome. Settled calls get a Brier score. Click a call to open its theme.
+- **New call** adds an empty theme file with those lines for you to fill in. The pod never writes a call.
+
 ## A modern look, dark mode and motion (2026-12-08)
 - **Tabs moved to a sidebar on the left**, so pages get the full height. On narrower screens it shrinks to icons. Search (⌘K) and a **Dark mode** switch sit at the bottom of the sidebar. Press **D** to switch.
 - **Calmer type and colour.** Inter throughout at a smaller size. Numbers line up in columns. Serif only inside the research report itself. Warm greys with one blue accent, no purple gradients, and smaller page titles.
