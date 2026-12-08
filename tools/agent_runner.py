@@ -64,7 +64,7 @@ TIMEOUT_S = 45 * 60
 
 # Your files, per name and for the desk. Agents may never change them (house rule 4).
 YOURS_PER_NAME = ["notes/**", "thesis.md", "estimates.csv", "memo.md", "rules_sheet.md", "report/**",
-                  "earnings_cards/**", "reverse_dcf.json", "models/**"]   # report/ = what Zain approved; then his app forms
+                  "earnings_cards/**", "reverse_dcf.json", "models/**", "valuation.md"]   # report/ = what Zain approved; then his app forms
 YOURS_DESK = ["desk/worldview.md", "desk/bottleneck_map.md", "desk/supply_chain_map.md", "desk/private_marks.csv",
               "calls/call_log.csv", "watchlist.csv", "desk/models/**", "desk/evidence/**",
               "desk/themes/**", "desk/articles/**"]

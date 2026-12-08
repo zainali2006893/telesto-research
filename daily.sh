@@ -31,6 +31,7 @@ echo "== Connections (links between your themes, map and filings) =="; python3 t
 echo "== Read-throughs (facts from companies linked on your supply-chain map) =="
 python3 tools/read_throughs.py build || echo "(read-throughs had a problem; carrying on)"
 echo "== Idea screens (free; the pitch writer runs from the Ideas tab) =="; python3 tools/ideas.py screen || echo "(idea screens had a problem; carrying on)"
+echo "== Valuation logs (any change to your assumptions made outside the app) =="; python3 tools/valuation.py all --record > /dev/null || echo "(valuation log had a problem; carrying on)"
 echo "== Monitor ==";   python3 tools/monitor.py --save
 echo "== Weekly review (Sundays) =="; python3 tools/review.py weekly --if-sunday
 echo "== Dashboard =="; python3 tools/dashboard.py

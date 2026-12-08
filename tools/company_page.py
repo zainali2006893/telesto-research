@@ -32,6 +32,7 @@ import review  # noqa: E402
 import structured_forms as sf  # noqa: E402
 import theme  # noqa: E402
 import thesis_lights  # noqa: E402
+import valuation  # noqa: E402
 
 e = html.escape
 
@@ -1024,7 +1025,8 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
         if k == "street":
             extra = _street_extra(n, as_of)
         elif k == "valuation":
-            extra = implied_tiles(n, pod) + models.render(name_dir, as_of, t) + _rdcf_widget(n, pod)
+            extra = (valuation.html_block(pod, name_dir, as_of) + implied_tiles(n, pod) + models.render(name_dir, as_of, t)
+                     + _rdcf_widget(n, pod))
         elif k == "facts":
             extra = _facts_extra(n, as_of)
         elif k == "risks":
