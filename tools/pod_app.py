@@ -79,6 +79,7 @@ import read_throughs  # noqa: E402
 import supply_map  # noqa: E402
 import primer  # noqa: E402
 import usage  # noqa: E402
+import themes  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
 import morning  # noqa: E402
@@ -188,6 +189,17 @@ border:1px solid var(--line);background:var(--card2);color:var(--ink);resize:non
 background:var(--card2);color:var(--ink)}
 #drawer .foot{margin-top:8px}#drawer .warns{font-size:12px;color:var(--warn)}#drawer .warns div{margin:2px 0}
 .thinking:after{content:'…';animation:blink 1.2s infinite}@keyframes blink{50%{opacity:.2}}
+/* motion: short and quiet, and off for people who ask their Mac for less motion */
+@keyframes fadeup{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes slidein{from{transform:translateX(24px);opacity:.4}to{transform:none;opacity:1}}
+.enter{animation:fadeup .28s ease-out}
+#drawer.on{animation:slidein .22s ease-out}
+.rpane.on{animation:fadeup .2s ease-out}
+details[open]>*:not(summary){animation:fadeup .18s ease-out}
+.run,.chips a,nav.tabs a,.outline a{transition:background-color .15s,color .15s,border-color .15s,box-shadow .15s}
+.run:hover{box-shadow:0 2px 8px rgba(28,21,48,.12)}
+#toast{transition:opacity .2s}
+@media (prefers-reduced-motion: reduce){*{animation:none !important;transition:none !important}}
 .run.working{position:relative;color:transparent !important;pointer-events:none}
 .run.working:after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
 border:2px solid currentColor;border-color:var(--muted) transparent var(--muted) transparent;animation:spin .8s linear infinite}
@@ -1094,6 +1106,7 @@ def desk_page(g: dict, pod: Path, have: bool) -> str:
     dis = "" if have else " disabled"
     return (theme.page_head("Telesto research", "Living documents", "Your maps and worldview, in your words. The AI adds "
                             "to them only when you ask, as a draft you choose to use.") + documents.render(pod, have, [
+                ("themes", "Themes", _safe(lambda: themes.render(pod))),
                 ("unit_econ", "Unit economics", _safe(lambda: unit_econ.render(pod))),
                 ("evidence", "Evidence charts", _safe(lambda: evidence.render(pod))),
                 ("capex_ledger", "Capex vs supplier revenue", _safe(lambda: capex_ledger.render(pod)))])
@@ -1840,6 +1853,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(drafts.set_label(self.pod, d, s("label")))
                 except drafts.Refused as ex:
                     return self._json({"ok": False, "message": str(ex)})
+            if url.path == "/api/theme/starter":
+                return self._json(themes.add_starter(self.pod))
             if url.path == "/api/model/starter":
                 return self._json(unit_econ.add_starter(self.pod))
             if url.path == "/api/evidence/starter":

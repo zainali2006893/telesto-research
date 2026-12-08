@@ -98,6 +98,11 @@ def universe(pod: Path) -> list[str]:
                     out.append(t.upper())
     except (Exception, SystemExit):
         return []
+    try:   # tickers in your theme workspaces get prices and SEC numbers too, without a company page
+        import themes
+        out += [t for t in themes.tickers(pod) if t not in out]
+    except Exception:
+        pass
     ours = {p.name.upper() for p in (pod / "names").glob("*") if p.is_dir()} if (pod / "names").exists() else set()
     return [t for t in out if t not in ours and t not in SKIP]
 

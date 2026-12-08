@@ -66,7 +66,8 @@ TIMEOUT_S = 45 * 60
 YOURS_PER_NAME = ["notes/**", "thesis.md", "estimates.csv", "memo.md", "rules_sheet.md", "report/**",
                   "earnings_cards/**", "reverse_dcf.json", "models/**"]   # report/ = what Zain approved; then his app forms
 YOURS_DESK = ["desk/worldview.md", "desk/bottleneck_map.md", "desk/supply_chain_map.md", "desk/private_marks.csv",
-              "calls/call_log.csv", "watchlist.csv", "desk/models/**", "desk/evidence/**"]
+              "calls/call_log.csv", "watchlist.csv", "desk/models/**", "desk/evidence/**",
+              "desk/themes/**"]
 # What each agent may not even read (on top of "read the bundle only"). Paths relative to the name folder.
 NO_READ = {
     "A0": ["notes/**", "memo.md"], "A1": ["notes/**", "memo.md", "estimates.csv"],
