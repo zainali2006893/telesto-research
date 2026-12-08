@@ -72,6 +72,11 @@ def excluded(pod: Path, as_of: dt.date | None = None) -> set[str]:
         if re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,9}", leg):
             out.add(leg)
     out |= {r["ticker"].upper() for r in ideas.load_log(pod) if r.get("status") == "look"}
+    try:   # names you are already researching in a theme
+        import themes
+        out |= set(themes.tickers(pod))
+    except Exception:
+        pass
     return out
 
 

@@ -1175,6 +1175,44 @@ def head_html(n: dict, g: dict, pod: Path, name_dir: Path, waiting: list, busy: 
             f"<div class='meta'>{''.join(meta)}</div>{nextbar}")
 
 
+def chart_markers(pod: Path, n: dict, as_of: dt.date) -> list[tuple[dt.date, str]]:
+    """Dated events for the price chart: your calendar rows for this name (lock-ups, earnings...), the main
+    catalyst in your rules sheet and the estimated next earnings, from a year back to 90 days ahead."""
+    t = n["ticker"]
+    lo, hi = as_of - dt.timedelta(days=365), as_of + dt.timedelta(days=90)
+    out = []
+    cal = pod / "desk" / "calendar.csv"
+    if cal.exists():
+        import csv as _csv
+        with open(cal, newline="", encoding="utf-8") as f:
+            for r in _csv.DictReader(f):
+                if (r.get("ticker") or "").strip().upper() != t:
+                    continue
+                try:
+                    d = dt.date.fromisoformat((r.get("date") or "")[:10])
+                except ValueError:
+                    continue
+                if lo <= d <= hi:
+                    out.append((d, dashboard.strip_tags(r.get("event") or "")[:70]))
+    sh = n.get("sheet")
+    cd = sh.date("main catalyst date") if sh else None
+    if cd and lo <= cd <= hi:
+        out.append((cd, "Main catalyst (your rules sheet)"))
+    try:
+        import earnings_dates
+        for d, tk, _ in earnings_dates.upcoming(pod, {t}, as_of, 90):
+            if not any("earn" in lab.lower() or "results" in lab.lower() for _, lab in out):
+                out.append((d, "Earnings (estimated date)"))
+    except Exception:
+        pass
+    seen, uniq = set(), []
+    for d, lab in sorted(out):
+        if (d, lab) not in seen:
+            seen.add((d, lab))
+            uniq.append((d, lab))
+    return uniq[:10]
+
+
 def render(n: dict, g: dict, pod: Path, have: bool, cur=None, pending=(), extra_bottom: str = "",
            head_extra: str = "", left: str = "", in_book: bool = False) -> str:
     """One company: left = companies + 'On this page', middle = the report, right = Drafts / Debate / Activity.
@@ -1187,16 +1225,17 @@ def render(n: dict, g: dict, pod: Path, have: bool, cur=None, pending=(), extra_
     busy = busy_line(t, cur, list(pending))
     price = ""
     if n.get("prices"):
-        price = (f"<div class='rsec' id='sec-{e(t)}-price'>{theme.kicker('Price')}<h2 class='claim'>Price, with "
-                 f"your entry and loss lines</h2>{dashboard.price_chart(n['prices'], n['lines'])}</div>")
+        price = (f"<div class='rsec pricesec' id='sec-{e(t)}-price'>{theme.kicker('Price')}<h2 class='claim'>Price, with "
+                 f"your lines and the dates that matter</h2>"
+                 f"{dashboard.price_chart(n['prices'][-260:], n['lines'], markers=chart_markers(pod, n, as_of))}</div>")
     lnav = (f"<nav class='lnav' aria-label='Companies'>{left}<div class='kick'>On this page</div>"
             f"{outline_html(n, name_dir, waiting_in)}<a class='addco' href='#newname' "
             f"onclick=\"var d=document.getElementById('newname');if(d)d.open=true\">+ Add a company</a></nav>")
     return (f"<div class='namecard' id='name-{e(t)}'>{lnav}<div class='rep'>"
             + ask_html(t, have, busy)
             + head_html(n, g, pod, name_dir, waiting, bool(busy), in_book)
-            + _context_banners(n, pod, as_of)
-            + sections_html(n, name_dir, pod, waiting, as_of=as_of) + price
+            + _context_banners(n, pod, as_of) + price
+            + sections_html(n, name_dir, pod, waiting, as_of=as_of)
             + (f"<div class='rsec'>{theme.kicker('Files and journal')}<div style='margin-top:14px'>{head_extra}</div>"
                f"{extra_bottom}</div>" if extra_bottom or head_extra else "")
             + "</div>" + rail_html(pod, t, name_dir, waiting, have, cur, pending) + "</div>")

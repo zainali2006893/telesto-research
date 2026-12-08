@@ -2,6 +2,11 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Fixes from the test drive, part 3: a smoother app and a place for themes (2026-12-08)
+- **Theme workspace** (Documents > Themes). Write a question, any tickers (including ones you don't follow, like MU), data series and your notes in a file of your own. The pod fetches daily prices and SEC numbers for those tickers without adding them to your book or giving them a company page, and shows each one's 1- and 3-month move against semis, sales growth and gross margin now against a year ago, with where each number came from. Theme tickers are never pitched back to you by the idea finder. Your theme files also go to the sparring partner, map coach, idea pitcher and document helper, so a question raised in one conversation is there in the next.
+- **Price chart moved up** to just under the company header, showing the last year, with numbered markers for the dates that matter: your calendar rows for the name (lock-ups, earnings), the main catalyst from your rules sheet and the estimated next earnings. Coming dates stretch the chart so you can see how far off they are; a list under the chart names each one.
+- **Smooth movement.** Pages and companies fade in when you switch, the side drawer slides in, buttons ease on hover and open sections unfold gently. Live refresh doesn't replay it. If your Mac is set to reduce motion, all of it is switched off.
+
 ## Fixes from the test drive, part 2: helpers that see each other's work (2026-12-08)
 - **Desk memory.** Before any helper runs on a company, the pod lists what the other helpers have already said about it: each one's one-line verdict and its sourced numbers, whether you approved it, and any numbers that disagree. It goes into the helper's reading pack with a hard rule: it's a lead to check, never evidence. So the 30-second answer can no longer say "nothing breaks the thesis" without seeing the bear panel's $5bn one-off compute point.
 - **No helper cites another helper.** The pod's check fails a source tag that points at another helper's draft (the radar used to cite the signal hunter's guesses). Read-throughs are fine: they are facts from linked companies' filings.

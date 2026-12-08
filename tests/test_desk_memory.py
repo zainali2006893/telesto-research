@@ -75,3 +75,27 @@ def test_web_agents_are_allowed_web_tools():
     cmd = agent_runner.command("A9", "FAKECO")
     allowed = cmd[cmd.index("--allowedTools") + 1:cmd.index("--disallowedTools")]
     assert "WebSearch" in allowed and "WebFetch" in allowed
+
+
+def test_theme_workspace_works_for_tickers_you_dont_follow(tmp_path):
+    import ideas
+    import idea_screens
+    import themes
+    (tmp_path / "desk" / "themes").mkdir(parents=True)
+    (tmp_path / "desk" / "themes" / "hbm.md").write_text(
+        "# Is FAKE memory cyclical?\nQuestion: steady or cycle?\nTickers: FAKEMU, fakehx\nSeries: tracker:fake:dram\n\n"
+        "## Notes\nFAKE notes in Zain's words.\n")
+    pxd = tmp_path / "data" / "universe" / "prices"
+    pxd.mkdir(parents=True)
+    rows = "\n".join(f"{(dt.date(2026, 8, 1) + dt.timedelta(days=i)).isoformat()},{100 + i}" for i in range(100))
+    (pxd / "FAKEMU.csv").write_text("date,close\n" + rows + "\n")
+    assert themes.tickers(tmp_path) == ["FAKEMU", "FAKEHX"]
+    assert "FAKEMU" in ideas.universe(tmp_path)            # fetched like the idea finder's universe
+    assert "FAKEMU" in idea_screens.excluded(tmp_path)     # never pitched back to you as a new idea
+    html = themes.render(tmp_path, dt.date(2026, 11, 8))
+    assert "Is FAKE memory cyclical?" in html and "FAKEMU" in html and "data/universe/prices/FAKEMU.csv" in html
+    assert "no data yet" in html                           # the series has no tracker rows yet
+    import editor
+    assert editor.editable("desk/themes/hbm.md")
+    assert "desk/themes/**" in agent_runner.YOURS_DESK
+    assert "desk/themes/*.md" in agent_inputs.SPECS["A0"].pod_reads

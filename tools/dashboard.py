@@ -275,16 +275,19 @@ def md(text: str, compact_tags: bool = False) -> str:
 
 # ---------- charts (inline SVG, single series, reference lines labelled directly) ----------
 
-def price_chart(prices, lines: dict[str, float], w: int = 640, h: int = 220) -> str:
+def price_chart(prices, lines: dict[str, float], w: int = 640, h: int = 220, markers=None) -> str:
+    """Price line with entry/review/exit/target lines. markers: [(date, label)] drawn as dashed upright lines
+    with a number (events ahead stretch the time axis so a coming lock-up or catalyst shows), listed under it."""
     if len(prices) < 2:
         return '<p class="muted">Not enough prices yet for a chart (data/prices/TICKER.csv).</p>'
-    pad_l, pad_r, pad_t, pad_b = 48, 120, 12, 26
+    markers = sorted(m for m in (markers or []) if m[0] >= prices[0][0])
+    pad_l, pad_r, pad_t, pad_b = 48, 120, 12 + (14 if markers else 0), 26
     vals = [c for _, c in prices] + [v for v in lines.values() if v]
     lo, hi = min(vals), max(vals)
     if hi == lo:
         hi += 1
     lo, hi = lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.06
-    d0, d1 = prices[0][0], prices[-1][0]
+    d0, d1 = prices[0][0], max([prices[-1][0]] + [m[0] for m in markers])
     span = max((d1 - d0).days, 1)
     x = lambda d: pad_l + (d - d0).days / span * (w - pad_l - pad_r)  # noqa: E731
     y = lambda v: pad_t + (hi - v) / (hi - lo) * (h - pad_t - pad_b)  # noqa: E731
@@ -311,8 +314,18 @@ def price_chart(prices, lines: dict[str, float], w: int = 640, h: int = 220) -> 
         parts.append(f'<circle cx="{x(d):.1f}" cy="{y(c):.1f}" r="7" class="hit"><title>{d.isoformat()}: {c:,.2f}</title></circle>')
     dl, cl = prices[-1]
     parts.append(f'<circle cx="{x(dl):.1f}" cy="{y(cl):.1f}" r="4" class="last"/>')
+    for i, (md, lab) in enumerate(markers, 1):
+        mx = x(md)
+        ahead = md > dl
+        parts.append(f'<g class="mark{" ahead" if ahead else ""}"><line x1="{mx:.1f}" x2="{mx:.1f}" y1="{pad_t - 2}" '
+                     f'y2="{h - pad_b}" /><circle cx="{mx:.1f}" cy="{pad_t - 8}" r="7"/><text x="{mx:.1f}" '
+                     f'y="{pad_t - 5}" text-anchor="middle">{i}</text><title>{md.isoformat()}: {e(lab)}</title></g>')
     parts.append(f'<text x="{pad_l}" y="{h - 6}" class="axis">{d0.isoformat()}</text>'
-                 f'<text x="{w - pad_r}" y="{h - 6}" class="axis" text-anchor="end">{dl.isoformat()}</text></svg>')
+                 f'<text x="{w - pad_r}" y="{h - 6}" class="axis" text-anchor="end">{d1.isoformat()}</text></svg>')
+    if markers:
+        parts.append("<ol class='marklist'>" + "".join(
+            f"<li><b>{md.day} {md:%b %Y}</b> {e(lab)}{' <span class=muted>(ahead)</span>' if md > dl else ''}</li>"
+            for md, lab in markers) + "</ol>")
     return "".join(parts)
 
 
@@ -492,6 +505,9 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .chart .last{fill:var(--accent);stroke:var(--card);stroke-width:2}
 .chart .ref-entry{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 3}.chart .ref-warn{stroke:var(--warn);stroke-width:1.5;stroke-dasharray:6 3}
 .chart .ref-crit{stroke:var(--crit);stroke-width:1.5}.chart .ref-good{stroke:var(--good);stroke-width:1.5;stroke-dasharray:2 3}
+.chart .mark line{stroke:#B83A48;stroke-dasharray:3 3;stroke-width:1}.chart .mark circle{fill:#B83A48}
+.chart .mark text{fill:#fff;font:600 9px Inter,system-ui,sans-serif}.chart .mark.ahead line{stroke:#7A6F94}.chart .mark.ahead circle{fill:#7A6F94}
+.marklist{columns:2;column-gap:24px;font-size:12px;color:var(--ink2);margin:6px 0 0;padding-left:20px}.marklist li{break-inside:avoid;margin:2px 0}
 .chart .dot{fill:var(--accent);fill-opacity:.8;stroke:var(--card);stroke-width:2}
 .banner{background:#FBF3E4;color:#7A4E0E;border:1px solid #EFDDBA;border-radius:10px;padding:10px 14px;font-weight:500;margin-bottom:12px}
 .chart.small{max-width:420px}.namecard{scroll-margin-top:90px;margin-bottom:28px;padding-bottom:12px;border-bottom:2px solid var(--line)}
@@ -521,6 +537,12 @@ document.querySelectorAll('nav.tabs a').forEach(function(a){a.classList.toggle('
 var cards=document.querySelectorAll('.namecard');var want=isName?id:(cards[0]?cards[0].id:'');
 cards.forEach(function(c){c.classList.toggle('on',c.id===want)});
 if(isName&&want){ try{localStorage.setItem('lastco',want);}catch(x){} }
+/* a soft fade when the page or company changes (not on live refresh, which keeps the same page) */
+var key=pg+'|'+want; if(window.__shown&&window.__shown!==key&&keep!==true){
+  var sec=document.getElementById(isName?'names':pg), card=isName?document.getElementById(want):null;
+  [sec,card].forEach(function(n){ if(!n) return; n.classList.remove('enter'); void n.offsetWidth; n.classList.add('enter');
+    setTimeout(function(){n.classList.remove('enter')},400); }); }
+window.__shown=key;
 document.querySelectorAll('.chips a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+want)});
 if(target&&keep!==true){setTimeout(function(){target.scrollIntoView({block:'start'});},0);}
 else if(keep!==true)setTimeout(function(){window.scrollTo(0,0)},0);}
