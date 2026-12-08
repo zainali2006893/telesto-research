@@ -67,3 +67,12 @@ def test_earnings_dates_are_estimated_from_sec_history_and_labelled():
 def test_alert_wording_is_information_not_an_order():
     src = (Path(__file__).resolve().parent.parent / "tools" / "monitor.py").read_text()
     assert "no exceptions" not in src and "You place the trade" not in src
+
+
+def test_many_backfilled_filings_do_not_break_morning(tmp_path):
+    d = tmp_path / "names" / "FAKECO" / "raw" / "2026-12-06"
+    d.mkdir(parents=True)
+    for i in range(14):
+        (d / f"FAKECO_SEC_10Q_2025-0{1 + i % 9}-01__FAKE{i}.htm").write_text("FAKE")
+    s = morning.files_sentence(morning.new_files(tmp_path, "FAKECO", dt.date(2026, 12, 7)))
+    assert s.startswith("No new filings.") and "14 older filings" in s

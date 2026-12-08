@@ -125,7 +125,7 @@ def files_sentence(files: list[tuple[dt.date, str]]) -> str:
     if not files:
         return ""
     news, old = split_news(files)
-    tail = (f" {NUM_WORDS.get(len(old), len(old)).capitalize()} older filing{'s' if len(old) != 1 else ''} also reached "
+    tail = (f" {str(NUM_WORDS.get(len(old), len(old))).capitalize()} older filing{'s' if len(old) != 1 else ''} also reached "
             f"the pod (published more than a week before {'they' if len(old) != 1 else 'it'} arrived): background, "
             "not news." if old else "")
     if not news:
