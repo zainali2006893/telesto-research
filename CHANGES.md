@@ -2,6 +2,11 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Linked to: themes, companies and ideas joined up (2026-12-08)
+- **Every company page and theme now has one quiet "Linked to" line.** It shows the themes, companies and ideas (HBM, CoWoS, power and so on) the page connects to. Each link has a source: your map, your theme files, or a sentence in a filing or call. Hover a link to see where it comes from, and click to go there. Companies you follow open their page, themes scroll to the theme, and an idea opens a side panel listing every company that mentions it, with the exact sentence and file.
+- **Themes now link to each other.** Two of your themes are linked when they share a company, watch the same indicator, or hold companies that depend on the same bottleneck. A finding in one theme shows up as a link from the other.
+- **"Worth a look"**: when one of the connection findings (shared weak point, hidden bridge, spreading idea and so on) runs through a page, that page gets one line naming it. Click it for the numbered reasoning.
+
 ## Fewer false "conflict" flags in the evidence ledger (2026-12-08)
 - The first real build flagged 37 facts as conflicts. All 37 were false alarms: two different numbers from the same filing under the same broad topic (for example Alphabet's third-quarter capital spending, $51.4bn, and its operating cash flow, $42.3bn, both filed under "capital spending"). Now two facts only count as a conflict when they come from **different files** and their descriptions share most of their words, so they measure the same thing. On your current facts that leaves 0 conflicts, and all 37 go back to "checked".
 

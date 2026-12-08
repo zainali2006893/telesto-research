@@ -144,7 +144,7 @@ def graph(pod: Path, as_of: dt.date) -> dict:
         for path, t in themes.load(pod):
             title = t.get("title") or path.stem
             th[title] = {"tickers": t.get("tickers", []), "indicators": [i["series"] for i in t.get("indicators", [])],
-                         "file": f"desk/themes/{path.name}"}
+                         "file": f"desk/themes/{path.name}", "stem": path.stem}
             for tk in t.get("tickers", []):
                 edges.append((f"theme:{title}", tk, "your belief", f"desk/themes/{path.name}", "in your theme"))
     except Exception:
@@ -357,6 +357,33 @@ def _dedupe(items: list[dict], key) -> list[dict]:
     return out
 
 
+def theme_links(g: dict) -> list[tuple]:
+    """Theme to theme: two of your themes are linked when they share a company, an indicator, or a bottleneck/idea
+    that a company in each depends on. Each link says which."""
+    nb = _neighbours(g["edges"])
+    hub = hubs(g["edges"])
+    out = []
+    items = sorted(g["themes"].items())
+    for i, (ta, xa) in enumerate(items):
+        for tb, xb in items[i + 1:]:
+            why = []
+            both = sorted(set(xa["tickers"]) & set(xb["tickers"]))
+            if both:
+                why.append("both include " + ", ".join(both))
+            inds = sorted(set(xa["indicators"]) & set(xb["indicators"]))
+            if inds:
+                why.append("both watch " + ", ".join(inds))
+            ca = {c for t in xa["tickers"] for c in nb.get(t, set()) if c.startswith("concept:") and c not in hub}
+            cb = {c for t in xb["tickers"] for c in nb.get(t, set()) if c.startswith("concept:") and c not in hub}
+            shared = sorted(_name(c) for c in ca & cb)
+            if shared:
+                why.append("companies in each depend on " + ", ".join(shared[:4]))
+            if why:
+                out.append((f"theme:{ta}", f"theme:{tb}", "linked themes", f"{xa['file']} + {xb['file']}",
+                            "; ".join(why)))
+    return out
+
+
 ORDER = {"shared weak point": 0, "hidden bridge": 1, "spreading": 2, "not moved yet": 3, "who loses": 4}
 
 
@@ -365,8 +392,10 @@ def build(pod: Path = POD, as_of: dt.date | None = None) -> dict:
     g = graph(pod, as_of)
     found = (shared_weak_points(g) + bridges(g) + spreading(g, as_of) + not_moved(pod, g, as_of) + who_loses(g))
     found.sort(key=lambda x: (not x.get("loud"), ORDER.get(x["kind"], 9)))
-    res = {"as_of": as_of.isoformat(), "links": len(g["edges"]), "found": found,
-           "hubs": sorted(hubs(g["edges"]))}
+    edges = g["edges"] + theme_links(g)
+    res = {"as_of": as_of.isoformat(), "links": len(edges), "found": found,
+           "hubs": sorted(hubs(g["edges"])), "edges": [[a, b, k, src, det[:240]] for a, b, k, src, det in edges],
+           "themes": {t: x["stem"] for t, x in g["themes"].items()}, "names": g["names"]}
     d = pod / "data" / "connections"
     d.mkdir(parents=True, exist_ok=True)
     (d / f"links_{as_of.isoformat()}.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
@@ -403,6 +432,120 @@ def cards_html(pod: Path, limit: int = 2) -> str:
                    f"<details class='why'><summary class='small'>Why this link?</summary><ol>{steps}</ol></details>"
                    "<div class='small muted'>A prompt to look, never a call</div></div>")
     return "".join(out)
+
+
+# ---------- linked-to lines and the link drawer (click through, no new panels) ----------
+
+def node_of(kind: str, key: str) -> str:
+    return f"{kind}:{key}" if kind in ("theme", "concept") else key.upper()
+
+
+def related(res: dict, node: str) -> list[dict]:
+    """Everything one step from a node: [{node, label, kind, source, detail}], your beliefs first."""
+    out, seen = [], set()
+    for a, b, kind, src, det in res.get("edges", []):
+        if node not in (a, b):
+            continue
+        other = b if a == node else a
+        if other in seen:
+            continue
+        seen.add(other)
+        out.append({"node": other, "label": _name(other), "kind": kind, "source": src, "detail": det})
+    order = {"linked themes": 0, "your belief": 1, "reported": 2}
+    out.sort(key=lambda x: (order.get(x["kind"], 3), not x["node"].startswith("theme:"), x["label"].lower()))
+    return out
+
+
+def _js(s: str) -> str:
+    return e(json.dumps(s), quote=True)
+
+
+def chip(res: dict, x: dict) -> str:
+    n = x["node"]
+    tip = e(f"{x['kind']}: {x['detail'][:200]} [{x['source']}]", quote=True)
+    if n.startswith("theme:"):
+        stem = res.get("themes", {}).get(_name(n), "")
+        return f"<a class='lchip th' title='{tip}' onclick='goTheme({_js(stem)})'>{e(_name(n))}</a>"
+    if n.startswith("concept:"):
+        return f"<a class='lchip co' title='{tip}' onclick='openLinks({_js(n)})'>{e(_name(n))}</a>"
+    if n in res.get("names", []):
+        return f"<a class='lchip' title='{tip}' href='#name-{e(n)}'>{e(n)}</a>"
+    return f"<a class='lchip out' title='{tip}' onclick='openLinks({_js(n)})'>{e(n)}</a>"
+
+
+def linked_line(pod: Path, node: str, show: int = 8) -> str:
+    """One quiet line under a page's head: what this links to, each a click-through. Plus one line for any finding
+    worth a look that runs through it."""
+    res = latest(pod)
+    if not res or "edges" not in res:
+        return ""
+    rel = [x for x in related(res, node) if not (node.startswith("theme:") and x["kind"] == "your belief"
+                                                  and not x["node"].startswith("theme:"))]
+    finds = [f for f in res.get("found", []) if node in f["path"]]
+    if not rel and not finds:
+        return ""
+    chips = " ".join(chip(res, x) for x in rel[:show])
+    more = (f" <a class='lchip more' onclick='openLinks({_js(node)})'>all {len(rel)}</a>" if len(rel) > show else
+            (f" <a class='lchip more' onclick='openLinks({_js(node)})'>why linked</a>" if rel else ""))
+    line = f"<div class='linked small'><b>Linked to</b> {chips}{more}</div>" if rel else ""
+    if finds:
+        f = finds[0]
+        line += (f"<div class='linked small'><b>Worth a look</b> <a class='lfind{' loud' if f.get('loud') else ''}' "
+                 f"onclick='openLinks({_js(node)})'>{e(f['title'])}</a>"
+                 + (f" <span class='muted'>+{len(finds) - 1} more</span>" if len(finds) > 1 else "") + "</div>")
+    return line
+
+
+def links_html(pod: Path, node: str) -> str:
+    """The drawer behind every chip: each link with its sentence and source, then the findings through it."""
+    res = latest(pod)
+    if not res:
+        return "<p class='small muted'>No links yet: they build in the daily run.</p>"
+    rel = related(res, node)
+    finds = [f for f in res.get("found", []) if node in f["path"]]
+    kinds = {"linked themes": "Your themes that connect", "your belief": "From your map and themes",
+             "reported": "Said in filings and calls"}
+    out = [f"<p class='small muted'>Every link from {e(_name(node))}, with where it comes from. "
+           "Prompts to look, never calls.</p>"]
+    for k, title in kinds.items():
+        rows = [x for x in rel if x["kind"] == k]
+        if rows:
+            out.append(f"<div class='kick' style='margin:14px 0 6px'>{e(title)}</div><ul class='llist'>"
+                       + "".join(f"<li>{chip(res, x)} <span class='small'>{e(x['detail'][:240])}</span> "
+                                 f"<span class='small muted'>[{e(x['source'])}]</span></li>" for x in rows) + "</ul>")
+    for f in finds[:6]:
+        out.append(f"<div class='kick' style='margin:14px 0 6px'>Worth a look · {e(f['kind'])}</div>"
+                   f"<p><b>{e(f['title'])}</b></p><ol class='small'>"
+                   + "".join(f"<li>{e(x)}</li>" for x in f["steps"]) + "</ol>")
+    if len(out) == 1:
+        out.append("<p class='small muted'>Nothing links here yet.</p>")
+    return "".join(out)
+
+
+def api_links(pod: Path, node: str) -> dict:
+    node = (node or "").strip()
+    if not node or len(node) > 200:
+        return {"ok": False, "message": "Nothing to show."}
+    return {"ok": True, "title": _name(node), "html": links_html(pod, node)}
+
+
+JS = r"""
+/* ---------- links between themes, companies and ideas (tools/connections.py) ---------- */
+function openLinks(n){ api('/api/links',{node:n}).then(function(j){ if(!j.ok){toast(j.message);return;}
+  drawer("<div class='head'><h2>Linked: "+esc(j.title)+"</h2><button class='run ghost' onclick='closeDrawer()' "+
+  "aria-label='Close'>&#x2715; Close</button></div>"+j.html); }); }
+function goTheme(stem){ if(drawerOpen()) closeDrawerClean(); location.hash='#docs';
+  setTimeout(function(){ if(window.pickDoc) pickDoc('themes');
+    setTimeout(function(){ var el=document.getElementById('theme-'+stem); if(el){ el.scrollIntoView({behavior:'smooth',block:'start'});
+      el.classList.add('flash'); setTimeout(function(){el.classList.remove('flash');},1200);} },120); },60); }
+"""
+
+CSS = (".linked{margin:8px 0 0;line-height:2}.lchip{display:inline-block;padding:1px 9px;margin:0 4px 0 0;border:1px solid "
+       "var(--line);border-radius:999px;cursor:pointer;text-decoration:none;color:inherit;font-size:12px}"
+       ".lchip:hover{border-color:var(--accent)}.lchip.th{background:rgba(0,0,0,.03)}.lchip.co{font-style:italic}"
+       ".lchip.out{border-style:dashed}.lchip.more{border:none;color:var(--accent)}.lfind{cursor:pointer;color:var(--accent)}"
+       ".lfind.loud{color:var(--red,#b4423a)}.llist{list-style:none;padding:0;margin:0}.llist li{margin:0 0 8px}"
+       ".sec.flash{outline:2px solid var(--accent);outline-offset:4px;transition:outline-color .6s}")
 
 
 def main(argv=None) -> int:
