@@ -420,7 +420,7 @@ def render(pod: Path, as_of: dt.date | None = None) -> str:
         out.append(
             f"<div class='sec' id='theme-{e(p.stem)}'><div class='top'><b>{e(th['title'] or p.stem)}</b><span class='by'>Yours · "
             f"<button class='run ghost' onclick=\"editFile('{e(rel)}')\">Edit</button> "
-            f"<button class='run ghost' onclick=\"openChat('A0','')\">Talk it through</button></span></div>"
+            f"<button class='run ghost' onclick=\"openAsk('coach','')\">Talk it through</button></span></div>"
             + (f"<p class='claim' style='font-size:18px'>{e(th['question'])}</p>" if th["question"] else "")
             + _linked(pod, th["title"] or p.stem)
             + panel(pod, th["indicators"], as_of, series)

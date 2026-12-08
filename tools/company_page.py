@@ -144,7 +144,7 @@ function feedbackDraft(t,f){ DR={t:t,f:f}; drawer("<div class='head'><h2>Send fe
 function sendFeedback(){ if(!DR) return; var v=document.getElementById('fbtext').value; if(!v.trim()){toast('Write your feedback first.');return;}
   api('/api/draft',{action:'feedback',ticker:DR.t,file:DR.f,text:v}).then(function(j){ if(j.ok){DR=null; closeDrawerClean();} after(j); }); }
 function setLabel(t,v){ api('/api/label',{ticker:t,label:v}).then(after); }
-function talkIt(t){ openChat('A0',t); }
+function talkIt(t){ openAsk('coach',t); }
 
 /* ---------- Structured Bear Rebuttal ---------- */
 var RB=null;
@@ -1202,7 +1202,7 @@ def _running_card(pod: Path, t: str, cur: dict | None, pending: list) -> str:
 
 
 def rail_html(pod: Path, t: str, name_dir: Path, waiting: list, have: bool, cur=None, pending=()) -> str:
-    debate = (f"<button class='debate' onclick=\"openChat('A14','{e(t)}')\"{'' if have else ' disabled'}>"
+    debate = (f"<button class='debate' onclick=\"openAsk('debate','{e(t)}')\"{'' if have else ' disabled'}>"
               "<svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7'>"
               "<path d='M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'/></svg>Debate my thesis</button>")
     k = len(waiting)

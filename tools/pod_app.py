@@ -87,6 +87,7 @@ import review_queue  # noqa: E402
 import connections  # noqa: E402
 import look  # noqa: E402
 import calls_page  # noqa: E402
+import ask as ask_box  # noqa: E402
 import overnight  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
@@ -645,7 +646,7 @@ def steps_html(t: str, steps, have: bool) -> str:
         if s.num == 6 and s.state in ("you", "done"):
             btns += f"<button class='run ghost' onclick=\"openChat('A7','{e(t)}')\">Talk to the A7 coach</button>"
         if s.num == 12:
-            btns += "<button class='run ghost' onclick=\"openChat('A0','')\">Talk to A0</button>"
+            btns += "<button class='run ghost' onclick=\"openAsk('debate','')\">Talk to A0</button>"
         todo = f"<div class='small warn' style='margin-top:4px'><b>You:</b> {e(s.todo)}</div>" if s.todo else ""
         out.append(f"<div class='step {s.state}'><div class='n'>{s.num:02d} · {e(s.who)}</div><b>{e(s.title)}</b> "
                    f"<span class='small {STATE_TONE[s.state]}'>{STATE_WORD[s.state]}</span>"
@@ -1242,8 +1243,8 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{look.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{look.JS}</script>"),
+                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{ask_box.CSS}{look.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{ask_box.js()}{look.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     for k, label in TABS:
@@ -1957,6 +1958,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "message": str(ex)})
             if url.path == "/api/setup/contact":
                 return self._json(first_run.save_contact(self.pod, s("name"), s("email")))
+            if url.path == "/api/ask/route":
+                return self._json(ask_box.api_route(s("mode"), s("ticker")))
             if url.path == "/api/calls/new":
                 return self._json(calls_page.new_call(self.pod))
             if url.path == "/api/links":
