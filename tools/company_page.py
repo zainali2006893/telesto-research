@@ -76,6 +76,7 @@ border-radius:10px;padding:10px 12px;margin-top:10px;color:var(--muted)}
 .bearcard{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .bearcard.rebutted{border-color:#BFDCCB}
 .sens-hit{background:#EFEAF6;font-weight:700}
+.rsec.todo{border-style:dashed}
 """
 
 JS = r"""
@@ -121,6 +122,11 @@ function addModel(inp,t){ var f=inp.files&&inp.files[0]; if(!f) return;
   var name=t+'_BBG_consensus_model_'+f.name.replace(/[^\w .\-]/g,'_');
   fetch('/api/upload?filename='+encodeURIComponent(name)+'&ticker='+encodeURIComponent(t),{method:'POST',headers:{'X-Pod':'1'},body:f})
    .then(function(r){return r.json()}).then(function(j){ toast(j.message); if(j.ok) refresh(true); }); inp.value=''; }
+function updateResearch(t){ api('/api/update-research',{ticker:t}).then(function(j){ after(j); if(j.ok) railTab(t,'drafts'); }); }
+function openPosition(t){ var tp=document.getElementById('pos-'+t); if(!tp) return;
+  drawer("<div class='head'><h2>Rules and risk: "+esc(t)+"</h2><button class='run ghost' onclick='closeDrawer()' aria-label='Close'>&#x2715; Close</button></div>"+
+  "<div class='help'>About the position, so it sits outside the research report. Only you write the rules.</div>"+tp.innerHTML);
+  document.body.classList.add('drawer-wide'); }
 function askAgent(t,a,req){ api('/api/ask',{ticker:t,text:req||'',agent:a}).then(after); }
 function draftAct(t,f,act){ var s=document.getElementById('dsec_'+t+'_'+f.replace('.','_'));
   api('/api/draft',{action:act,ticker:t,file:f,section:s?s.value:''}).then(after); }
@@ -428,8 +434,8 @@ def next_step(n: dict, name_dir: Path, waiting: list, busy: bool) -> tuple[str, 
         a = n["alerts"][0]
         return f"{a.kind}: {a.message}", ""
     if not drafts.approved(name_dir, "facts") and not (name_dir / "agents" / "fact_base.md").exists():
-        return ("Start with a fact base: every number from the filings, with its quote.",
-                f"<button class='run' onclick=\"askAgent('{e(t)}','A2','')\">Ask for a starter fact base</button>")
+        return ("Start the research: the pod reads the filings and drafts every section for you to approve.",
+                update_button(t))
     if not drafts.zain_filled(name_dir, "thesis.md"):
         return ("Write your thesis in a few lines.",
                 f"<button class='run' onclick=\"editFile('names/{e(t)}/thesis.md')\">Write my thesis</button>")
@@ -630,10 +636,29 @@ def _ai_section(s: dict, t: str, name_dir: Path, waiting_in: set, num: int, extr
                       f"<div class='body'>{report_md(rest)}</div>{extra}", wait=wait)
     if wait:
         return _frame(t, s["key"], num, s["title"], s["title"], "", extra, wait=True)
-    btn = (f"<button class='run' onclick=\"askAgent('{e(t)}','{s['agent']}',{e(json.dumps(s.get('request', '')))})\">"
-           f"{e(s['btn'])}</button>") if s.get("btn") else ""
-    return _frame(t, s["key"], num, s["title"], s["title"], "",
-                  f"<div class='empty'><span>{e(s['empty'])}</span>{btn}</div>{extra}")
+    return _frame(t, s["key"], num, s["title"], s["title"], "", extra)
+
+
+def update_button(t: str, label: str = "Update the research", ghost: bool = False) -> str:
+    """The one research button on a company page: every helper that has something new to read runs, in order."""
+    return (f"<button class='run{' ghost' if ghost else ''}' onclick=\"updateResearch('{e(t)}')\">{e(label)}</button>")
+
+
+# Sections that are about the position, not the company: they live in the Rules and risk panel, not the report.
+POSITION_KEYS = ("expression", "rules")
+
+
+def _is_empty_ai(s: dict, name_dir: Path, waiting_in: set) -> bool:
+    return s["who"] == "ai" and not drafts.approved(name_dir, s["key"]) and s["key"] not in waiting_in
+
+
+def todo_card(t: str, names: list[str]) -> str:
+    """One quiet line for every section nobody has researched yet, instead of a button per section."""
+    if not names:
+        return ""
+    return (f"<div class='rsec todo' id='sec-{e(t)}-todo'>{theme.kicker('Not researched yet')}"
+            f"<p class='small muted' style='margin:8px 0 10px'>{e(', '.join(names))}. One update fills them all as "
+            f"drafts, in order; nothing enters the report until you approve it.</p>{update_button(t)}</div>")
 
 
 def _street_extra(n: dict, as_of: dt.date) -> str:
@@ -891,6 +916,8 @@ def outline_html(n: dict, name_dir: Path, waiting_in: set) -> str:
         k = s["key"]
         if s.get("hide_empty") and not drafts.approved(name_dir, k):
             continue
+        if k in POSITION_KEYS:
+            continue
         if s["who"] == "zain":
             filled = drafts.zain_filled(name_dir, s["file"])
         elif k == "sentiment":
@@ -904,9 +931,10 @@ def outline_html(n: dict, name_dir: Path, waiting_in: set) -> str:
                  "Risks and bear case": "Bear case", "How to express it": "How to express it",
                  "Signposts and exit rules": "Rules & signposts"}.get(s["title"], s["title"])
         cls = "wait" if k in waiting_in else "" if filled else "blank"
-        links.append(f"<a class='{cls}' href='#sec-{e(t)}-{k}'><i></i>{e(short)}</a>")
-        if k == "rules":
-            links.append(f"<a class='{'' if n.get('cards') else 'blank'}' href='#sec-{e(t)}-earnings'><i></i>Earnings playbook</a>")
+        target = k if (filled or k in waiting_in or s["who"] != "ai" or k in ("valuation", "street")) else "todo"
+        links.append(f"<a class='{cls}' href='#sec-{e(t)}-{target}'><i></i>{e(short)}</a>")
+    if n.get("cards"):
+        links.append(f"<a href='#sec-{e(t)}-earnings'><i></i>Earnings playbook</a>")
     return f"<nav class='outline' aria-label='On this page'>{''.join(links)}</nav>"
 
 
@@ -917,22 +945,24 @@ def _append_inside(block: str, extra: str) -> str:
 
 
 def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of: dt.date | None = None) -> str:
+    """The report: only what is written or waiting. Empty research sections collapse into one line at the end;
+    rules, risk lines and how to express it sit in the Rules and risk panel (position_html)."""
     t = n["ticker"]
     as_of = as_of or dt.date.today()
     waiting_in = {d["section"] for d in waiting}
-    out, num = [], 0
+    out, num, empty = [], 0, []
     for s in drafts.SECTIONS:
         k = s["key"]
-        if k == "log":
+        if k == "log" or k in POSITION_KEYS:
             continue
         if s.get("hide_empty") and not drafts.approved(name_dir, k) and k not in waiting_in:
             continue
+        if _is_empty_ai(s, name_dir, waiting_in) and k not in ("valuation", "street", "risks"):
+            empty.append(s["title"])
+            continue
         num += 1
         if s["who"] == "zain":
-            block = _zain_section(s, t, name_dir, num)
-            if k == "rules":
-                block = _append_inside(block, _rules_table(n))
-            out.append(block)
+            out.append(_zain_section(s, t, name_dir, num))
             if k == "thesis":
                 try:
                     card = thesis_lights.html_block(thesis_lights.score(name_dir, pod, as_of))
@@ -944,12 +974,6 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
                 if one:
                     out[-1] = _append_inside(out[-1], f"<div class='oneline'>{theme.kicker('The view in one line')}"
                                                        f"<p>{e(one)}</p></div>")
-            if k == "rules":
-                num += 1
-                btn, body = _earnings_body(n, as_of)
-                out.append(_frame(t, "earnings", num, "Earnings playbook", "Earnings playbook",
-                                  f"{len([c for c in (n.get('cards') or []) if not c.stem.endswith('_score')])} card(s)"
-                                  if btn else "", body, btn))
             continue
         if k == "sentiment":
             by, body = _sentiment_body(t, name_dir, pod)
@@ -968,12 +992,41 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
             extra = _signals_extra(name_dir)
         elif k == "management":
             extra = _changes_extra(name_dir)
+        if _is_empty_ai(s, name_dir, waiting_in) and not extra.strip():
+            empty.append(s["title"])
+            num -= 1
+            continue
         block = _ai_section(s, t, name_dir, waiting_in, num, extra)
         if k == "limits":
             block = re.sub(r"<div class='body'>(.*?)</div>(?=</div>)",
                            lambda m: _limits_body(f"<div class='body'>{m.group(1)}</div>", name_dir), block, flags=re.S)
         out.append(block)
+    if n.get("cards"):
+        num += 1
+        btn, body = _earnings_body(n, as_of)
+        out.append(_frame(t, "earnings", num, "Earnings playbook", "Earnings playbook",
+                          f"{len([c for c in (n.get('cards') or []) if not c.stem.endswith('_score')])} card(s)"
+                          if btn else "", body, btn))
+    out.append(todo_card(t, empty))
     return "".join(out)
+
+
+def position_html(n: dict, name_dir: Path, waiting: list = (), as_of: dt.date | None = None) -> str:
+    """The Rules and risk panel (opens over the page, X to close): your rules sheet with each rule against the
+    latest number, the risk line (size and loss lines), how to express it, and the earnings playbook button."""
+    t = n["ticker"]
+    as_of = as_of or dt.date.today()
+    waiting_in = {d["section"] for d in waiting}
+    parts = []
+    s = drafts.SECTION["rules"]
+    parts.append(_append_inside(_zain_section(s, t, name_dir, 1), _rules_table(n)))
+    x = drafts.SECTION["expression"]
+    if drafts.approved(name_dir, "expression") or "expression" in waiting_in:
+        parts.append(_ai_section(x, t, name_dir, waiting_in, 2))
+    if not n.get("cards"):
+        btn, body = _earnings_body(n, as_of)
+        parts.append(_frame(t, "earnings", 3, "Earnings playbook", "Earnings playbook", "", body, btn))
+    return "".join(parts).replace(" id='sec-", " id='pos-sec-")
 
 
 def next_html(t: str, agent: str) -> str:
@@ -1046,7 +1099,6 @@ def drafts_html(t: str, waiting: list) -> str:
 
 def ask_html(t: str, have: bool, busy: str) -> str:
     """The prompt box at the top of the report. Send shows a confirm card first (who runs, what it reads, how long)."""
-    who = "".join(f"<option value='{a}'>{e(drafts.AGENT_NAME[a])}</option>" for a in drafts.ASKABLE)
     warn = ("" if have else "<div class='small warn' style='margin-top:6px'>Claude Code isn't installed or signed in, "
                             "so requests can't run.</div>")
     spark = ("<svg class='spark' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' "
@@ -1057,7 +1109,6 @@ def ask_html(t: str, have: bool, busy: str) -> str:
     return (f"<div class='askwrap' id='askwrap_{e(t)}'><div class='askbar'>{spark}"
             f"<input id='ask_{e(t)}' placeholder='Ask Telesto to research, compare or update…' "
             f"onkeydown=\"if(event.key==='Enter')askPreview('{e(t)}')\" aria-label='Ask for something'>"
-            f"<select id='askwho_{e(t)}' aria-label='Who does it'><option value=''>Pick for me</option>{who}</select>"
             f"<button class='go' onclick=\"askPreview('{e(t)}')\"{'' if have else ' disabled'} title='Send'>{send}</button>"
             f"</div><div id='askconfirm_{e(t)}'></div>"
             f"<div class='asknote'>The result comes back as a draft on the right. Nothing enters the report until you "
@@ -1168,7 +1219,9 @@ def head_html(n: dict, g: dict, pod: Path, name_dir: Path, waiting: list, busy: 
         meta.append(f"<span><b>Alert</b><span class='stag {dashboard.ALERT_TONE.get(a.kind, 'info')}' "
                     f"title='{e(dashboard.ALERT_MEANING.get(a.kind, a.message))}'>{e(a.kind)}</span></span>")
     words, btn = next_step(n, name_dir, waiting, busy)
-    nextbar = (f"<div class='nextbar'><div class='w'><b>Next:</b> {e(words)}</div><div>{btn}{bits['call_btn']}</div></div>")
+    pos = (f"<button class='run ghost' onclick=\"openPosition('{e(t)}')\" title='Your rules sheet, risk line, "
+           f"how to express it and the earnings playbook'>Rules and risk</button>")
+    nextbar = (f"<div class='nextbar'><div class='w'><b>Next:</b> {e(words)}</div><div>{btn}{bits['call_btn']}{pos}</div></div>")
     return (f"<div class='cohead'><div><span class='tkbadge'>{e(t)}</span><span class='kick' style='display:inline'>"
             f"{e(sub)}</span><h1>{e(w.get('company') or t)}</h1>"
             + (f"<p class='lede'>{e(lede)}</p>" if lede else "") + f"</div>{px}</div>"
@@ -1238,6 +1291,7 @@ def render(n: dict, g: dict, pod: Path, have: bool, cur=None, pending=(), extra_
             + sections_html(n, name_dir, pod, waiting, as_of=as_of)
             + (f"<div class='rsec'>{theme.kicker('Files and journal')}<div style='margin-top:14px'>{head_extra}</div>"
                f"{extra_bottom}</div>" if extra_bottom or head_extra else "")
+            + f"<template id='pos-{e(t)}'>{position_html(n, name_dir, waiting, as_of)}</template>"
             + "</div>" + rail_html(pod, t, name_dir, waiting, have, cur, pending) + "</div>")
 
 

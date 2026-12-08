@@ -33,7 +33,7 @@ def test_todo_lists_moves_drafts_and_never_trade_words(pod):  # noqa: F811
     html = morning.todo_html(pod, g, ["FAKECO"], morning.day_moves(pod), AS_OF)
     assert "Move in a held name" in html and "-8.0%" in html and "an 8-K company announcement" in html and "FAKECO_8K.txt" not in html
     assert "Find out why" in html and "askAgent(&#x27;FAKECO&#x27;,&#x27;A9&#x27;" not in html  # quotes stay JS-safe
-    assert "AI work ready" in html and "FAKECO: 2 drafts to review" in html
+    assert "AI work ready" in html and "2 drafts to review: FAKECO (2)" in html
     for bad in ("buy", "sell", "order"):
         assert f">{bad}" not in html.lower()
 

@@ -59,6 +59,7 @@ h2.serif,.serif{font-family:var(--serif);font-weight:400}
 .colhead h2{margin:0;font-size:28px}.colhead span{color:var(--muted);font-size:13px}
 .desk{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .ditem{display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 10px;padding:26px 34px 26px 26px;border-top:1px solid var(--line)}
+.desk-more{border-top:1px solid var(--line)}.desk-more>summary{cursor:pointer;padding:14px 26px;color:var(--ink2);font-size:14px}.desk-more>summary:hover{color:var(--ink)}
 .ditem:first-child{border-top:0}
 .ditem .answer{border-left:3px solid var(--brand-red,#B83A48);background:var(--card2);border-radius:8px;padding:10px 14px;margin:8px 0 12px}.ditem .answer p{margin:6px 0 0;font-weight:500}
 .ditem .num{font:400 19px/1.3 var(--serif);color:var(--muted);padding-top:20px}

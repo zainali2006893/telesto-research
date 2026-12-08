@@ -2,6 +2,13 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## A calmer company page and desk (2026-12-08, product pass 1)
+- **The company page is the research report, nothing else.** The per-section buttons ("Ask for the street's view", "Find the limits to growth", "Check management's track record"...) are gone, and so is the helper picker next to the prompt box: the app picks the helper from what you type. Sections nobody has researched yet collapse into one quiet "Not researched yet" line at the end, with one **Update the research** button that runs every helper with something new to read, one after another (fact builder, starter pack, management check, signal hunter, bear panel). Helpers with nothing new are skipped, so it costs nothing to press twice.
+- **Rules and risk moved out of the report.** Your rules sheet (status, risk line, rules against the latest numbers), how to express it and, until you have cards, the earnings playbook now open from a **Rules and risk** button by the Next line, in a panel over the page. Close it with X to go back to where you were reading.
+- **A calmer desk on Morning.** Three items at most; the rest sit behind "More". All drafts waiting across companies are one line. A standing risk flag (like AXTI moving with semis) shows on the desk only the day it first fires; after that it lives on Book.
+- **Your own name.** The greeting uses `your_name` in pod_config.json, else the first word of your SEC contact, else no name. Nothing is hard-coded any more. "Approved by you" replaces "approved by Zain" on report sections.
+- **Adding a company fetches its filings straight away** (SEC, the last ~13 months) and files them, so the starter pack can start without running daily.sh first.
+
 ## Fix: the app no longer stops when 10+ older filings arrive at once (2026-12-08)
 - Morning crashed with "'int' object has no attribute 'capitalize'" when a name got ten or more older filings in one go. Fixed, with a test.
 

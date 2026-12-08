@@ -924,6 +924,17 @@ def alert_row(a, pod: Path, quiet: bool = False) -> str:
             f"{dashboard.pill(a.kind)} {e(a.message)}<div>{sheet}{btns}</div></div></div>")
 
 
+def first_name(pod: Path) -> str:
+    """Your first name for the greeting: pod_config "your_name", else the first word of your SEC contact
+    (name then email), else nothing. Never a name baked into the code."""
+    cfg = collector.load_config(pod)
+    name = (cfg.get("your_name") or "").strip()
+    if not name:
+        ua = (cfg.get("sec_user_agent") or "").strip()
+        name = ua.split()[0] if ua and "@" not in ua.split()[0] else ""
+    return name.split()[0][:30] if name else ""
+
+
 def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     """The Morning tab (tools/morning.py): your desk on the left, markets and Asia on the right. No clutter."""
     as_of = g["as_of"]
@@ -937,7 +948,8 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     held = [r["ticker"].upper() for r in g["pos"][2]]
     ps = portfolio.summary(pod, as_of)
     items = morning.desk_items(pod, g, held, moves, as_of, serious)
-    out = [theme.page_head(as_of.strftime("%A · %-d %B"), f"{hello}, Zain.", e(morning.headline_count(len(items), dt.datetime.now().astimezone())),
+    who = first_name(pod)
+    out = [theme.page_head(as_of.strftime("%A · %-d %B"), f"{hello}, {who}." if who else f"{hello}.", e(morning.headline_count(len(items), dt.datetime.now().astimezone())),
                            right=data_line(pod))]
     q = queue_html(pod)
     if q:
@@ -1340,10 +1352,31 @@ def create_name(pod: Path, ticker: str, sector: str = "", company: str = "") -> 
     pend = _starter_pending(pod) | {t}
     _set_starter_pending(pod, pend)
     started = maybe_starters(pod)
+    fetching = fetch_first_filings(pod, t) if t not in started else False
     then = ("The starter pack is drafting Street view, Valuation, Limits and Bear case now." if t in started else
-            "Once its first filings or a call transcript arrive (daily.sh fetches SEC filings, or drop files in), a "
-            "starter pack drafts Street view, Valuation, Limits and Bear case in one run, so the page never starts blank.")
-    return {"ok": True, "ticker": t, "message": f"Made names/{t}/. {then}"}
+            "Fetching its filings from the SEC now; when they're in, the starter pack drafts Street view, Valuation, "
+            "Limits and Bear case, so the page never starts blank." if fetching else
+            "Once its first filings or a call transcript arrive (drop files in, or set up the SEC contact so the pod "
+            "can fetch them), a starter pack drafts Street view, Valuation, Limits and Bear case in one run.")
+    return {"ok": True, "ticker": t, "message": f"Added {t}. {then}"}
+
+
+def fetch_first_filings(pod: Path, ticker: str, days: int = 400) -> bool:
+    """Right after you add a company: fetch its recent SEC filings, file them into raw/ and start the starter pack,
+    in the background, so you don't need daily.sh first. Read-only, SEC only. False if no SEC contact is set."""
+    cfg = collector.load_config(pod)
+    if not collector.sec_contact(cfg):
+        return False
+
+    def work():
+        try:
+            collector.sec_filings(pod, cfg, days=days, tickers={ticker})
+            filer.file_inbox(pod)
+            maybe_starters(pod)
+        except Exception as ex:   # a network hiccup must not take the app down; daily.sh tries again
+            print(f"fetching {ticker} filings failed: {ex}")
+    threading.Thread(target=work, daemon=True).start()
+    return True
 
 
 STARTER_KEY = "starter_pending"
@@ -1502,6 +1535,45 @@ def ask(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
     lands = landing(agent, d.name)
     return {"ok": True, "message": f"Sent to the {who.lower()} ({why}; {where}). The answer lands in {lands}.",
             "lands": f"answer lands in {lands}"}
+
+
+RESEARCH_ORDER = ("A2", "A15", "A4", "A9", "A6")
+
+
+def update_research(pod: Path, ticker: str) -> dict:
+    """The one research button on a company page. Queues, in order: the fact builder, the starter pack (Street
+    view, valuation, limits, bear case), the management check, the signal hunter and the bear panel. Helpers with
+    nothing new to read since their last run are skipped (same answer, no tokens); helpers that can't start yet
+    say why. Every result lands as a draft; nothing enters the report until you approve it."""
+    d = name_dir_of(pod, ticker)
+    if d is None:
+        return {"ok": False, "message": "Unknown company."}
+    if not agent_runner.claude_bin():
+        return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
+    queued, skipped, waits = [], [], []
+    for a in RESEARCH_ORDER:
+        who = drafts.AGENT_NAME.get(a, a).lower()
+        ok, why = agent_runner.gate(a, d.name, pod)
+        if not ok:
+            waits.append(f"the {who} ({why})")
+            continue
+        if agent_runner.unchanged(a, d.name, pod):
+            skipped.append(f"the {who}")
+            continue
+        if queue_for(pod).add({"kind": "agent", "agent": a, "ticker": d.name}) >= 0:
+            queued.append(f"the {who}")
+    if queued:
+        drafts.log_event(pod, d, "Updated the research: " + ", ".join(queued))
+    parts = []
+    if queued:
+        parts.append(f"Updating {d.name}: {', '.join(queued)}, one after another. Each lands in the Drafts tray")
+    else:
+        parts.append(f"Nothing to update on {d.name}")
+    if skipped:
+        parts.append(f"no new files for {', '.join(skipped)}")
+    if waits:
+        parts.append(f"not yet: {'; '.join(waits)}")
+    return {"ok": bool(queued), "message": ". ".join(parts) + "."}
 
 
 def landing(agent: str, ticker: str) -> str:
@@ -1840,6 +1912,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(alert_action(self.pod, s("action"), s("ticker"), s("kind")))
             if url.path == "/api/ask":
                 return self._json(ask(self.pod, s("ticker"), s("text"), s("agent")))
+            if url.path == "/api/update-research":
+                return self._json(update_research(self.pod, s("ticker")))
             if url.path == "/api/ask/preview":
                 return self._json(ask_preview(self.pod, s("ticker"), s("text"), s("agent")))
             if url.path == "/api/draft":

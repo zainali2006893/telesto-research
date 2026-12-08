@@ -277,10 +277,15 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
         flags = risk_flags.all_flags(pod, as_of)
     except Exception:
         flags = []
-    for f in flags[:3]:
-        items.append(_item(f["kind"], "alert", f["title"], f["steps"][0],
-                           f"<a class='run' href='#name-{e(f['ticker'])}'>Open {e(f['ticker'])}</a>", [],
-                           why_steps_html(f["steps"])))
+    fresh = new_flags(pod, flags, as_of)
+    if fresh:   # a standing flag shows once, the day it first fires; after that it lives on Book
+        f = fresh[0]
+        more = f" and {len(fresh) - 1} more" if len(fresh) > 1 else ""
+        title = f["title"] if len(fresh) == 1 else f"{len(fresh)} new risk flags: " + ", ".join(
+            sorted({x["ticker"] for x in fresh}))
+        items.append(_item(f["kind"] if len(fresh) == 1 else "Risk flags", "alert", title, f["steps"][0] + more + ".",
+                           "<a class='run' href='#book'>See them on Book</a>", [],
+                           why_steps_html(f["steps"]) if len(fresh) == 1 else ""))
     for r in [r for r in ideas.load_log(pod) if r.get("status") == "new"][:3]:
         t = r.get("ticker", "")
         side = (r.get("side") or "").lower()
@@ -289,17 +294,19 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
                            "<a class='run' href='#ideas'>Open the pitch</a>",
                            [f"<button class='run ghost' onclick=\"ideaAct('{e(r.get('date', ''))}','{e(t)}','later')\">Later</button>",
                             f"<button class='run ghost' onclick=\"ideaAct('{e(r.get('date', ''))}','{e(t)}','pass')\">Pass</button>"]))
+    ready = []
     for n in g.get("names", []):
         waiting = drafts.pending(pod, n["dir"])
-        if not waiting:
-            continue
-        t = n["ticker"]
-        secs = sorted({drafts.SECTION[d["section"]]["title"] for d in waiting})
-        k = len(waiting)
-        items.append(_item("AI work ready", "ai", f"{t}: {k} draft{'s' if k > 1 else ''} to review",
-                           f"New work for {', '.join(secs)}. Nothing enters the report until you approve it.",
-                           f"<a class='run' href='#drafts-{e(t)}'>Review draft{'s' if k > 1 else ''}</a>",
-                           [f"<a class='run ghost' href='#name-{e(t)}'>Open company page</a>"]))
+        if waiting:
+            ready.append((n["ticker"], len(waiting)))
+    if ready:   # one line for all AI work, however many companies
+        total = sum(k for _, k in ready)
+        t0 = ready[0][0]
+        links = "".join(f"<a class='run ghost' href='#drafts-{e(t)}'>{e(t)} · {k}</a>" for t, k in ready[1:])
+        items.append(_item("AI work ready", "ai", f"{total} draft{'s' if total > 1 else ''} to review: "
+                           + ", ".join(f"{t} ({k})" for t, k in ready),
+                           "Nothing enters a report until you approve it.",
+                           f"<a class='run' href='#drafts-{e(t0)}'>Review {e(t0)}</a>", [links] if links else []))
     for t, x in limits.alerts(g.get("names", [])):
         items.append(_item("Limits to growth", "limit", f"{t}: {x['title']} is {limits.STATUS_WORD[x['status']].lower()}",
                            f"{limits._fmt(x['value'])} {x['metric']}; it bites at {x['bites_at']}. "
@@ -308,16 +315,47 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
     return items
 
 
+DESK_MAX = 3   # the desk shows the three most urgent things; the rest wait behind "More"
+
+
+def new_flags(pod: Path, flags: list[dict], as_of: dt.date) -> list[dict]:
+    """Risk flags that first fired today (or that changed). Remembers first-seen dates in alerts/flags_seen.json."""
+    path = pod / "alerts" / "flags_seen.json"
+    try:
+        seen = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, ValueError):
+        seen = {}
+    out, keep = [], {}
+    for f in flags:
+        key = f"{f.get('ticker', '')}|{f.get('kind', '')}|{f.get('title', '')}"
+        first = seen.get(key, as_of.isoformat())
+        keep[key] = first
+        if first == as_of.isoformat():
+            out.append(f)
+    if keep != seen:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(keep, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+    return out
+
+
+def _row(i: int, x: dict) -> str:
+    return (f"<div class='ditem'><div class='num'>{i:02d}</div><div><div class='dt'><i class='{x['cls']}'></i>"
+            f"{e(x['kind'])}</div><h3>{e(x['title'])}</h3><p class='say'>{e(x['say'])}</p>{x['extra']}"
+            f"<div>{x['primary']}{''.join(x['quiet'])}</div></div></div>")
+
+
 def desk_html(items: list[dict]) -> str:
     if not items:
         return ("<div class='desk'><div class='desk-empty'>Nothing needs you this morning. No big moves in your book, "
                 "no new drafts, no alerts.</div></div>")
-    rows = []
-    for i, x in enumerate(items, 1):
-        rows.append(f"<div class='ditem'><div class='num'>{i:02d}</div><div><div class='dt'><i class='{x['cls']}'></i>"
-                    f"{e(x['kind'])}</div><h3>{e(x['title'])}</h3><p class='say'>{e(x['say'])}</p>{x['extra']}"
-                    f"<div>{x['primary']}{''.join(x['quiet'])}</div></div></div>")
-    return f"<div class='desk'>{''.join(rows)}</div>"
+    top = "".join(_row(i, x) for i, x in enumerate(items[:DESK_MAX], 1))
+    rest = items[DESK_MAX:]
+    more = (f"<details class='desk-more'><summary>More ({len(rest)})</summary>"
+            + "".join(_row(i, x) for i, x in enumerate(rest, DESK_MAX + 1)) + "</details>") if rest else ""
+    return f"<div class='desk'>{top}{more}</div>"
 
 
 def todo_html(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date, alerts_html: str = "",
