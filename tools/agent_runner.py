@@ -58,7 +58,8 @@ SKILLS = {"A0": "a0-sparring-partner", "A1": "a1-radar-hedges", "A2": "a2-fact-b
           "A3": "a3-variant-analyst", "A4": "a4-credibility-analyst", "A5": "a5-expression-analyst",
           "A6": "a6-bear-panel", "A7": "a7-synthesis-coach", "A8": "a8-post-mortem", "A9": "a9-link-hunter",
           "A10": "a10-map-coach", "A11": "a11-idea-pitcher", "A12": "a12-doc-helper",
-          "A13": "a13-limits-to-growth", "A14": "a14-investor-lens", "A15": "a15-starter-pack"}
+          "A13": "a13-limits-to-growth", "A14": "a14-investor-lens", "A15": "a15-starter-pack",
+          "A16": "a16-valuation-checker"}
 INTERACTIVE = {"A0", "A7", "A10", "A14"}          # conversations: talked to in the app (tools/agent_chat.py), never one-shot runs
 TIMEOUT_S = 45 * 60
 
@@ -84,6 +85,7 @@ NO_READ = {
     "A12": ["notes/**", "memo.md", "estimates.csv"],
     "A13": ["notes/**", "thesis.md", "memo.md", "estimates.csv"],
     "A15": ["notes/**", "thesis.md", "memo.md", "estimates.csv"],
+    "A16": ["notes/**", "thesis.md", "memo.md", "estimates.csv"],
     "A14": ["raw/**", "memo.md", "estimates.csv", "notes/journal.md", "notes/first_read*"],
 }
 # Agents whose bundle holds the read-through files: rebuilt (mechanically) before they start.
