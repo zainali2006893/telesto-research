@@ -89,6 +89,7 @@ import look  # noqa: E402
 import calls_page  # noqa: E402
 import ask as ask_box  # noqa: E402
 import articles  # noqa: E402
+import coverage  # noqa: E402
 import overnight  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
@@ -1042,6 +1043,8 @@ def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
             if group:
                 left += (f"<div class='kick'>{label}</div>"
                          f"<nav class='chips' aria-label='{label}'>{''.join(chip(n) for n in group)}</nav>")
+        left += ("<p style='margin-top:10px'><button class='run ghost' onclick='openCoverage()' title='Every company against "
+                 "the same questions (G)'>Coverage grid</button></p>")
         in_book = {n["ticker"] for n in book}
         out += [company_page.render(n, g, pod, have, cur, pending, extra_bottom=company_bottom(n),
                                     head_extra=company_files(n), left=left, in_book=n["ticker"] in in_book)
@@ -1051,6 +1054,8 @@ def names_page(g: dict, pod: Path, w: dict, have: bool) -> str:
                                    "own report page, and agents can start with a fact base."))
     packs = sector_pack.available(pod) if (pod / "sectors").exists() else []
     opts = "".join(f"<option value='{e(p)}'>{e(p)}</option>" for p in packs if not p.startswith("_"))
+    if g["names"]:
+        out.append(coverage.block(pod, g))
     out.append("<details class='card' id='newname' style='margin-top:18px'><summary><b>Add a company</b></summary>"
                "<p class='small muted'>Sets up its page and adds it to your watchlist. The sector choice gives the "
                "agents a short briefing on that industry. Then drop in filings, or ask for a starter fact base.</p>"
@@ -1244,8 +1249,8 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{ask_box.CSS}{articles.CSS}{look.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{ask_box.js()}{articles.JS}{look.JS}</script>"),
+                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{ask_box.CSS}{articles.CSS}{coverage.CSS}{look.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{ask_box.js()}{articles.JS}{coverage.JS}{look.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     for k, label in TABS:
