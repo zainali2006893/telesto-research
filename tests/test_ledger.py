@@ -54,10 +54,22 @@ def test_point_in_time(tmp_path):
 
 def test_conflicting_checked_numbers_are_flagged():
     a = {"ticker": "FAKECO", "topic": "margins", "unit": "%", "period": "Q3 2026", "value": "38.4%", "status": "checked",
-         "source": "a", "why": ""}
+         "source": "a", "why": "", "claim": "FAKE gross margin in the quarter"}
     b = dict(a, value="41.0%", source="b")
     ledger._mark_conflicts([a, b])
     assert a["status"] == b["status"] == "conflict" and "41.0%" in a["why"]
+
+
+def test_different_measures_or_one_file_are_not_conflicts():
+    base = {"ticker": "FAKECO", "topic": "capital spending", "unit": "$ billion", "period": "Q3 2026",
+            "status": "checked", "why": ""}
+    capex = dict(base, value="51.4", source="a", claim="FAKE capital spending in the third quarter")
+    ocf = dict(base, value="42.3", source="b", claim="FAKE operating cash flow in the third quarter")
+    ledger._mark_conflicts([capex, ocf])                  # different measures, same topic
+    assert capex["status"] == ocf["status"] == "checked"
+    one = dict(capex, value="60.0", source="a")           # same measure but the same file: two numbers it states
+    ledger._mark_conflicts([capex, one])
+    assert capex["status"] == "checked"
 
 
 def test_licensed_rows_left_out_of_public_markdown():
