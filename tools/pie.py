@@ -337,7 +337,17 @@ def html_block(pod: Path, name_dir: Path, as_of: dt.date | None = None, yours: d
                 f"</div><table class='tbl small'><tr><th>Driver</th><th>Priced in</th><th>Yours</th><th></th></tr>"
                 f"{rows}</table>")
     srcs = "; ".join(f"{LABEL[k].lower()}: {v}" for k, v in r["src"].items())
-    return (head + tiles + f"<ol class='small reasoning'>{steps}</ol>{diff}{grid}{trig}"
+    cr = ""
+    try:
+        import credit
+        cs = credit.summary(pod, name_dir.name.upper(), as_of)
+        if cs.get("flags"):
+            cr = (f"<div class='small' style='margin-top:6px'><b>Credit:</b> {cs['flags']} stress flag"
+                  f"{'s' if cs['flags'] > 1 else ''} (see Credit below). This box takes the debt off at face value; "
+                  f"if lenders must be refinanced on worse terms, the price needs more than it shows here.</div>")
+    except Exception:
+        cr = ""
+    return (head + cr + tiles + f"<ol class='small reasoning'>{steps}</ol>{diff}{grid}{trig}"
             f"<div class='small muted'>Starting values: {e(srcs)}. Price: {e(r['sv']['src'].get('price', ''))}.</div></div>")
 
 

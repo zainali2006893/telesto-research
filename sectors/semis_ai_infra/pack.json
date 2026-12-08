@@ -221,5 +221,15 @@
     "MTSI",
     "SMTC"
   ],
-  "universe_note": "Stocks the idea finder screens every day besides your own names (daily closes from Alpaca, read-only, into data/universe/prices/). Add or remove tickers freely; names already on your board are skipped."
+  "universe_note": "Stocks the idea finder screens every day besides your own names (daily closes from Alpaca, read-only, into data/universe/prices/). Add or remove tickers freely; names already on your board are skipped.",
+  "credit_terms": [
+    "GPU-backed",
+    "GPU financing",
+    "delayed draw",
+    "special purpose vehicle",
+    "offtake",
+    "take-or-pay",
+    "backed by our"
+  ],
+  "credit_terms_note": "Extra words the Credit box looks for in the newest 10-K/10-Q (tools/credit.py), on top of the standard ones (covenant, default, collateral, going concern...). Neoclouds often borrow against chips through separate vehicles."
 }
