@@ -341,6 +341,18 @@ def priced_cell(r: dict, a: dict) -> str:
     return f"<span title='{e(tip)}'><b>{r['implied']:+.0f}% a year</b></span>{gap}"
 
 
+def _whats_new(pod: Path, key: str, th: dict, as_of: dt.date) -> str:
+    """The same evidence stream the company pages show, for every ticker in the theme plus its indicators.
+    Also saved to data/evidence/theme_<key>.md so the helpers read the same list."""
+    try:
+        import evidence_log
+        items = evidence_log.stream(pod, th["tickers"], as_of, indicators=th["indicators"])
+        evidence_log.save(pod, f"theme_{key}", items, f"What's new: {th['title'] or key}")
+        return evidence_log.html_list(items)
+    except Exception:   # never take the page down
+        return ""
+
+
 def _p(v, unit="%", fmt="{:+.1f}") -> str:
     return "–" if v is None else fmt.format(v) + unit
 
@@ -412,6 +424,7 @@ def render(pod: Path, as_of: dt.date | None = None) -> str:
             + (f"<p class='claim' style='font-size:18px'>{e(th['question'])}</p>" if th["question"] else "")
             + panel(pod, th["indicators"], as_of, series)
             + table
+            + _whats_new(pod, p.stem, th, as_of)
             + (f"<div class='small' style='margin-top:8px'><b>Series</b><ul>{''.join(ser)}</ul></div>" if ser else "")
             + (f"<details><summary class='small'><b>Your notes</b></summary><div class='md'>{dashboard.md(notes)}</div></details>"
                if notes else "<p class='small muted'>No notes yet: write them under ## Notes with Edit.</p>")

@@ -709,6 +709,20 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
         if px:
             lines += [f"- {ticker}/recent prices (daily closes from data/prices/; cite as [src: data/prices/TICKER.csv])"]
             lines += ["", f"===== FILE: {ticker}/recent prices =====", px.rstrip(), f"===== END: {ticker}/recent prices ====="]
+    ev_text = ""
+    if name_dir is not None and not spec.desk and agent in ("A0", "A9", "A6", "A5", "A15", "A4", "A7", "A14"):
+        try:
+            import evidence_log
+            import themes as themes_mod
+            inds = [i for _, th in themes_mod.load(pod) if ticker in th["tickers"] for i in th["indicators"]]
+            items = evidence_log.stream(pod, [ticker], as_of, indicators=inds)
+            ev_text = evidence_log.markdown(items, f"What's new: {ticker}") if items else ""
+        except Exception:
+            ev_text = ""
+    if ev_text:
+        lines += [f"- {ticker}/what's new (dated stream of new files, read-throughs, big moves, tracker and indicator "
+                  "moves: leads to check against the sources it names)"]
+        lines += ["", f"===== FILE: {ticker}/what's new =====", ev_text.rstrip(), f"===== END: {ticker}/what's new ====="]
     if memo_text:
         lines += [f"- {ticker}/desk memory (what the other helpers have said: leads to check, NEVER a source)"]
         lines += ["", f"===== FILE: {ticker}/desk memory =====", memo_text.rstrip(), f"===== END: {ticker}/desk memory ====="]
