@@ -568,6 +568,7 @@ A4_MAX_CHARS = 400_000   # about 100k tokens (it was over 450k on a name with 8 
 # for the agents that only need the recent trend. A2 and A4 keep whole files: they check numbers against raw.
 CSV_WINDOW_DAYS = {"A5": 730, "A6": 730, "A9": 730}
 LEDGER_AGENTS = ("A0", "A3", "A4", "A5", "A6", "A7", "A9", "A13", "A14", "A15")   # read checked facts first
+CONNECTION_AGENTS = ("A0", "A1", "A9", "A10")   # read the connections engine's findings as leads
 LEDGER_ROWS = 150
 
 
@@ -738,6 +739,19 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
         lines += [f"- {ticker}/what's new (dated stream of new files, read-throughs, big moves, tracker and indicator "
                   "moves: leads to check against the sources it names)"]
         lines += ["", f"===== FILE: {ticker}/what's new =====", ev_text.rstrip(), f"===== END: {ticker}/what's new ====="]
+    conn_text = ""
+    if agent in CONNECTION_AGENTS and as_of is None:
+        try:
+            import connections
+            res = connections.latest(pod)
+            if res and ticker and not spec.desk:
+                res = dict(res, found=[x for x in res["found"] if ticker in x["path"]])
+            conn_text = connections.markdown(res, limit=12) if res and res["found"] else ""
+        except Exception:
+            conn_text = ""
+    if conn_text:
+        lines += ["- connections (links between your themes, map and filings: leads to look at, NEVER a source)"]
+        lines += ["", "===== FILE: connections =====", conn_text.rstrip(), "===== END: connections ====="]
     if memo_text:
         lines += [f"- {ticker}/desk memory (what the other helpers have said: leads to check, NEVER a source)"]
         lines += ["", f"===== FILE: {ticker}/desk memory =====", memo_text.rstrip(), f"===== END: {ticker}/desk memory ====="]

@@ -1,0 +1,425 @@
+"""Connections engine: links between your themes, the companies you follow and the ideas they depend on. No AI.
+
+Why (Zain, 2026-12-08): SemiAnalysis and Citrini stay ahead by seeing links other people miss: one chain followed
+end to end, and a theme followed out to its second-order losers. The pod already holds the raw material: your
+supply-chain map, your theme files, your rules sheets and every company's filings and calls.
+
+What it builds: a map of THINGS (companies, themes, concepts such as HBM, CoWoS or power) joined by LINKS. Each
+link says where it came from:
+    your belief   written by you: a line on your supply-chain map, a ticker or indicator in a theme file
+    reported      found in a filing or call in names/<T>/raw/, with the exact sentence and its date
+Nothing here is inferred by AI. The pod only joins links that already exist.
+
+Five ways it finds something worth a look:
+    1. hidden bridge      a theme links to a company or concept, which links to a company NOT in the theme
+                          (Swanson's method: two literatures that never cite each other, joined by a middle term)
+    2. shared weak point  two of your positions or themes depend on the same concept or bottleneck, so if one
+                          is wrong the other may be too; flagged loudest when one is a long and the other a short
+    3. spreading          a concept that 3 or more companies mention in their newest filings or calls but at most
+                          one mentioned in the 100 days before: how a new theme shows up before it has a name
+    4. who loses          peers on your map of a theme's companies that are not in the theme: candidates for
+                          "who loses to the winners?" (house rule 11), to look at, never a call
+    5. not moved yet      two companies linked on your map where one moved 8% or more over 5 trading days and the
+                          other moved under 2%: a prompt to look, never a trade
+
+Guardrails:
+    - hubs count less: a company or concept linked to more than 40% of everything (NVDA, TSMC, "AI") is left out
+      of bridges, or every chain would run through it
+    - mentions go stale: a "reported" link only counts from mentions in the last 365 days, and spreading only
+      compares the last 100 days with the 100 before
+    - point in time: only raw folders dated on or before as_of are read
+    - your map stays yours: the engine never writes desk/supply_chain_map.md or your theme files; suggested links
+      go to the map coach as questions
+
+Usage:
+    python3 tools/connections.py build [--as-of DATE]   # save data/connections/links_DATE.json
+    python3 tools/connections.py show                   # print the latest findings
+"""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import html
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+POD = Path(__file__).resolve().parent.parent
+e = html.escape
+HUB_SHARE = 0.4
+HUB_MIN_GRAPH = 12      # in a tiny map everything looks like a hub, so only judge hubs once there are 12+ things
+STALE_DAYS = 365
+SPREAD_WINDOW = 100
+SPREAD_MIN = 3
+MOVE_BIG, MOVE_SMALL, MOVE_DAYS = 8.0, 2.0, 5
+TEXT_KINDS = ("TRANSCRIPT", "10Q", "10K", "8K", "EX99", "PR", "PRESS", "S1", "424B", "20F", "6K")
+
+
+# ---------- the things and links ----------
+
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", s.strip().lower())
+
+
+def concepts(pod: Path) -> list[str]:
+    """Words worth tracking: your map's bottlenecks, every sector pack's KPI terms, each name's kpi_terms.txt."""
+    out: dict[str, str] = {}
+    try:
+        import supply_map
+        for n in supply_map.load(pod)["nodes"].values():
+            for b in n.bottlenecks:
+                out.setdefault(_norm(b), b)
+    except Exception:
+        pass
+    try:
+        import sector_pack
+        for name in sector_pack.available(pod):
+            for k in sector_pack.load(name, pod).get("kpi_terms", []):
+                out.setdefault(_norm(k), k)
+    except Exception:
+        pass
+    for p in (pod / "names").glob("*/kpi_terms.txt") if (pod / "names").exists() else []:
+        for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.strip() and not line.startswith("#"):
+                out.setdefault(_norm(line), line.strip())
+    return [v for k, v in sorted(out.items()) if len(k) >= 2]
+
+
+def _term_re(term: str) -> re.Pattern:
+    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])",
+                      0 if term.isupper() and len(term) <= 5 else re.I)
+
+
+def mentions(pod: Path, terms: list[str], as_of: dt.date) -> dict[str, dict[str, list[tuple[dt.date, str, str]]]]:
+    """ticker -> term -> [(date, file, sentence)] from text filings and calls in raw/, newest first."""
+    import rawtext
+    pats = [(t, _term_re(t)) for t in terms]
+    out: dict[str, dict[str, list]] = {}
+    for nd in sorted((pod / "names").glob("*")) if (pod / "names").exists() else []:
+        raw = nd / "raw"
+        if not raw.exists():
+            continue
+        for folder in sorted(raw.iterdir(), reverse=True):
+            try:
+                day = dt.date.fromisoformat(folder.name)
+            except ValueError:
+                continue
+            if day > as_of or (as_of - day).days > STALE_DAYS:
+                continue
+            for f in sorted(folder.iterdir()):
+                if not f.is_file() or not any(k in f.name.upper().replace("-", "") for k in TEXT_KINDS):
+                    continue
+                try:
+                    text = rawtext.normalise(rawtext.read_text(f))
+                except Exception:
+                    continue
+                for term, pat in pats:
+                    m = pat.search(text)
+                    if m:
+                        a = max(0, text.rfind(". ", 0, m.start()) + 2)
+                        b = text.find(". ", m.end())
+                        sent = text[a: (b + 1 if b > 0 else m.end() + 160)][:300]
+                        out.setdefault(nd.name.upper(), {}).setdefault(term, []).append(
+                            (day, f"{folder.name}/{f.name}", sent))
+    return out
+
+
+def _status(pod: Path, t: str) -> str:
+    p = pod / "names" / t / "rules_sheet.md"
+    if not p.exists():
+        return ""
+    m = re.search(r"(?im)^\|\s*Status\s*\|\s*([A-Za-z]+)", p.read_text(encoding="utf-8", errors="replace"))
+    return m.group(1).capitalize() if m else ""
+
+
+def graph(pod: Path, as_of: dt.date) -> dict:
+    """{edges: [(a, b, kind, source, detail)], themes: {title: [tickers]}, mentions, status}."""
+    edges: list[tuple[str, str, str, str, str]] = []
+    th: dict[str, dict] = {}
+    try:
+        import themes
+        for path, t in themes.load(pod):
+            title = t.get("title") or path.stem
+            th[title] = {"tickers": t.get("tickers", []), "indicators": [i["series"] for i in t.get("indicators", [])],
+                         "file": f"desk/themes/{path.name}"}
+            for tk in t.get("tickers", []):
+                edges.append((f"theme:{title}", tk, "your belief", f"desk/themes/{path.name}", "in your theme"))
+    except Exception:
+        pass
+    smap = {"nodes": {}}
+    try:
+        import supply_map
+        smap = supply_map.load(pod)
+        for t, n in smap["nodes"].items():
+            for k in supply_map.LIST_FIELDS:
+                for o in getattr(n, k):
+                    edges.append((t, o, "your belief", supply_map.MAP, supply_map.WORD[k]))
+            for b in n.bottlenecks:
+                edges.append((t, f"concept:{b}", "your belief", supply_map.MAP, "shared bottleneck"))
+    except Exception:
+        pass
+    terms = concepts(pod)
+    ment = mentions(pod, terms, as_of)
+    for t, by in ment.items():
+        for term, hits in by.items():
+            d, f, sent = hits[0]
+            edges.append((t, f"concept:{term}", "reported", f"names/{t}/raw/{f}", sent))
+    names = sorted(d.name.upper() for d in (pod / "names").glob("*") if d.is_dir()) if (pod / "names").exists() else []
+    return {"edges": edges, "themes": th, "mentions": ment, "names": names, "map": smap,
+            "status": {t: _status(pod, t) for t in names}}
+
+
+def _neighbours(edges) -> dict[str, set]:
+    nb: dict[str, set] = {}
+    for a, b, *_ in edges:
+        nb.setdefault(a, set()).add(b)
+        nb.setdefault(b, set()).add(a)
+    return nb
+
+
+def hubs(edges) -> set:
+    nb = _neighbours(edges)
+    things = len(nb)
+    if things < HUB_MIN_GRAPH:
+        return set()
+    return {k for k, v in nb.items() if len(v) / things > HUB_SHARE and len(v) >= 4}
+
+
+def _edge_detail(edges, a, b) -> tuple[str, str, str]:
+    for x, y, kind, src, det in edges:
+        if {x, y} == {a, b}:
+            return kind, src, det
+    return "", "", ""
+
+
+# ---------- the five finders ----------
+
+def bridges(g: dict) -> list[dict]:
+    edges, hub = g["edges"], hubs(g["edges"])
+    nb = _neighbours(edges)
+    out = []
+    for title, x in g["themes"].items():
+        mine = set(x["tickers"])
+        for mid in sorted(set().union(*[nb.get(t, set()) for t in mine]) if mine else set()):
+            if mid in mine or mid in hub or mid.startswith("theme:"):
+                continue
+            for far in sorted(nb.get(mid, set())):
+                if far in mine or far in hub or far.startswith(("theme:", "concept:")) or far == mid:
+                    continue
+                if not mid.startswith("concept:") and far not in g["names"]:
+                    continue
+                near = sorted(t for t in mine if mid in nb.get(t, set()))[0]
+                k1, s1, d1 = _edge_detail(edges, near, mid)
+                k2, s2, d2 = _edge_detail(edges, mid, far)
+                out.append({"kind": "hidden bridge", "title": f"{far} may matter to your theme \"{title}\"",
+                            "path": [f"theme:{title}", near, mid, far],
+                            "steps": [f"Your theme \"{title}\" includes {near} ({x['file']}).",
+                                      f"{near} links to {_name(mid)} ({k1}: {d1[:140]}) [{s1}].",
+                                      f"{_name(mid)} links to {far} ({k2}: {d2[:140]}) [{s2}].",
+                                      f"{far} is not in the theme. Weakest link: two links in a row can be a "
+                                      "coincidence of words; read both sources before adding it."],
+                            "sources": [s1, s2]})
+    return _dedupe(out, key=lambda x: (x["path"][0], x["path"][-1]))
+
+
+def _name(node: str) -> str:
+    return node.split(":", 1)[1] if node.startswith(("concept:", "theme:")) else node
+
+
+def shared_weak_points(g: dict) -> list[dict]:
+    edges, hub = g["edges"], hubs(g["edges"])
+    nb = _neighbours(edges)
+    st = g["status"]
+    active = [t for t in g["names"] if st.get(t) in ("Long", "Short", "Watch")]
+    out = []
+    for i, a in enumerate(active):
+        for b in active[i + 1:]:
+            common = sorted(c for c in nb.get(a, set()) & nb.get(b, set()) if c.startswith("concept:") and c not in hub)
+            if not common:
+                continue
+            opposite = {st.get(a), st.get(b)} == {"Long", "Short"}
+            c = common[0]
+            ka, sa, da = _edge_detail(edges, a, c)
+            kb, sb, db = _edge_detail(edges, b, c)
+            out.append({"kind": "shared weak point", "loud": opposite,
+                        "title": (f"Your {st.get(a).lower()} {a} and {st.get(b).lower()} {b} both depend on "
+                                  f"{_name(c)}"),
+                        "path": [a, c, b],
+                        "steps": [f"{a} links to {_name(c)} ({ka}: {da[:140]}) [{sa}].",
+                                  f"{b} links to {_name(c)} ({kb}: {db[:140]}) [{sb}].",
+                                  ("One is a long and the other a short, so a surprise in " + _name(c) + " could "
+                                   "help one and hurt the other, or the two calls may quietly disagree."
+                                   if opposite else "If your view of " + _name(c) + " is wrong, both may be wrong "
+                                   "together."),
+                                  "Weakest link: sharing a word is not the same as depending on it equally; the "
+                                  "size of each company's exposure is not measured here."],
+                        "sources": [sa, sb]})
+    out.sort(key=lambda x: not x["loud"])
+    return out
+
+
+def spreading(g: dict, as_of: dt.date) -> list[dict]:
+    out = []
+    cut = as_of - dt.timedelta(days=SPREAD_WINDOW)
+    old = cut - dt.timedelta(days=SPREAD_WINDOW)
+    by_term: dict[str, dict[str, list]] = {}
+    for t, terms in g["mentions"].items():
+        for term, hits in terms.items():
+            by_term.setdefault(term, {})[t] = hits
+    for term, who in sorted(by_term.items()):
+        now = {t for t, h in who.items() if any(d > cut for d, _, _ in h)}
+        before = {t for t, h in who.items() if any(old < d <= cut for d, _, _ in h)}
+        if len(now) >= SPREAD_MIN and len(before) <= 1:
+            ex = [(t, [h for h in who[t] if h[0] > cut][0]) for t in sorted(now)][:3]
+            out.append({"kind": "spreading", "title": f"\"{term}\" is new in {len(now)} companies' filings or calls",
+                        "path": [f"concept:{term}"] + sorted(now),
+                        "steps": [f"In the last {SPREAD_WINDOW} days {len(now)} companies mention \"{term}\": "
+                                  f"{', '.join(sorted(now))}.",
+                                  f"In the {SPREAD_WINDOW} days before, {len(before)} did.",
+                                  "First mentions: " + " | ".join(f"{t}: \"{h[2][:120]}\" [{h[1]}]" for t, h in ex),
+                                  "Weakest link: a word can spread because of boilerplate or one news event; read "
+                                  "how each company uses it."],
+                        "sources": [f"names/{t}/raw/{h[1]}" for t, h in ex]})
+    return out
+
+
+def who_loses(g: dict) -> list[dict]:
+    m = g["map"].get("nodes", {})
+    out = []
+    for title, x in g["themes"].items():
+        mine = set(x["tickers"])
+        for t in sorted(mine):
+            n = m.get(t)
+            for p in sorted(getattr(n, "peers", []) if n else []):
+                if p not in mine:
+                    out.append({"kind": "who loses", "title": f"{p} competes with {t}, in your theme \"{title}\"",
+                                "path": [f"theme:{title}", t, p],
+                                "steps": [f"Your theme \"{title}\" includes {t}.",
+                                          f"Your supply-chain map lists {p} as a peer or competitor of {t}.",
+                                          f"If {t} wins share, {p} may be the one losing it (house rule 11: shorts "
+                                          "are first-class). This is a name to look at, never a call.",
+                                          "Weakest link: competitors can both win in a growing market."],
+                                "sources": ["desk/supply_chain_map.md", x["file"]]})
+    return _dedupe(out, key=lambda x: x["path"][-1])
+
+
+def _ret(pod: Path, t: str, as_of: dt.date, days: int) -> float | None:
+    p = pod / "data" / "prices" / f"{t}.csv"
+    if not p.exists():
+        return None
+    px = []
+    with open(p, newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            try:
+                d, c = dt.date.fromisoformat(r["date"][:10]), float(r["close"])
+            except (KeyError, ValueError, TypeError):
+                continue
+            if d <= as_of:
+                px.append((d, c))
+    px.sort()
+    if len(px) <= days or not px[-days - 1][1]:
+        return None
+    return (px[-1][1] / px[-days - 1][1] - 1) * 100
+
+
+def not_moved(pod: Path, g: dict, as_of: dt.date) -> list[dict]:
+    out, seen = [], set()
+    for a, b, kind, src, det in g["edges"]:
+        if a.startswith(("theme:", "concept:")) or b.startswith(("theme:", "concept:")) or kind != "your belief":
+            continue
+        ra, rb = _ret(pod, a, as_of, MOVE_DAYS), _ret(pod, b, as_of, MOVE_DAYS)
+        if ra is None or rb is None:
+            continue
+        for x, rx, y, ry in ((a, ra, b, rb), (b, rb, a, ra)):
+            if abs(rx) >= MOVE_BIG and abs(ry) < MOVE_SMALL and (x, y) not in seen:
+                seen.add((x, y))
+                out.append({"kind": "not moved yet", "title": f"{x} moved {rx:+.1f}% in {MOVE_DAYS} days; {y} "
+                            f"({det} on your map) moved {ry:+.1f}%", "path": [x, y],
+                            "steps": [f"{x} moved {rx:+.1f}% over the last {MOVE_DAYS} trading days [src: data/prices/{x}.csv].",
+                                      f"{y}, linked as {det} on your supply-chain map, moved {ry:+.1f}% [src: data/prices/{y}.csv].",
+                                      "Research on linked companies (Ali and Hirshleifer, NBER) found linked stocks' "
+                                      "moves often follow each other with a lag. This is a prompt to look at why.",
+                                      f"Weakest link: {x} may have moved for a reason that has nothing to do with {y}."],
+                            "sources": [f"data/prices/{x}.csv", f"data/prices/{y}.csv"]})
+    return out
+
+
+def _dedupe(items: list[dict], key) -> list[dict]:
+    seen, out = set(), []
+    for x in items:
+        k = key(x)
+        if k not in seen:
+            seen.add(k)
+            out.append(x)
+    return out
+
+
+ORDER = {"shared weak point": 0, "hidden bridge": 1, "spreading": 2, "not moved yet": 3, "who loses": 4}
+
+
+def build(pod: Path = POD, as_of: dt.date | None = None) -> dict:
+    as_of = as_of or dt.date.today()
+    g = graph(pod, as_of)
+    found = (shared_weak_points(g) + bridges(g) + spreading(g, as_of) + not_moved(pod, g, as_of) + who_loses(g))
+    found.sort(key=lambda x: (not x.get("loud"), ORDER.get(x["kind"], 9)))
+    res = {"as_of": as_of.isoformat(), "links": len(g["edges"]), "found": found,
+           "hubs": sorted(hubs(g["edges"]))}
+    d = pod / "data" / "connections"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"links_{as_of.isoformat()}.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    return res
+
+
+def latest(pod: Path) -> dict | None:
+    d = pod / "data" / "connections"
+    ps = sorted(d.glob("links_*.json")) if d.exists() else []
+    return json.loads(ps[-1].read_text(encoding="utf-8")) if ps else None
+
+
+def markdown(res: dict, limit: int = 40) -> str:
+    lines = [f"# Connections {res['as_of']}", "",
+             f"{res['links']} links on the map (your beliefs plus mentions found in filings and calls). Prompts to "
+             "look, never calls. Hubs left out of bridges: " + (", ".join(res["hubs"]) or "none") + ".", ""]
+    for x in res["found"][:limit]:
+        lines += [f"## {x['kind'].capitalize()}: {x['title']}", "", "Reasoning:"]
+        lines += [f"{i}. {s}" for i, s in enumerate(x["steps"], 1)] + [""]
+    return "\n".join(lines) + "\n"
+
+
+def cards_html(pod: Path, limit: int = 2) -> str:
+    """Up to `limit` link cards for Morning's Overnight strip: shared weak points first."""
+    res = latest(pod)
+    if not res or not res.get("found"):
+        return ""
+    out = []
+    for x in res["found"][:limit]:
+        steps = "".join(f"<li>{e(s)}</li>" for s in x["steps"])
+        out.append(f"<div class='ovcard link{' loud' if x.get('loud') else ''}'><div class='kick'>New link · "
+                   f"{e(x['kind'])}</div><p class='ovsaid'><b>{e(x['title'])}</b></p>"
+                   f"<div class='small muted'>{e(' → '.join(_name(p) for p in x['path']))}</div>"
+                   f"<details class='why'><summary class='small'>Why this link?</summary><ol>{steps}</ol></details>"
+                   "<div class='small muted'>A prompt to look, never a call</div></div>")
+    return "".join(out)
+
+
+def main(argv=None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    as_of = dt.date.fromisoformat(args[args.index("--as-of") + 1]) if "--as-of" in args else None
+    if args and args[0] == "build":
+        res = build(POD, as_of)
+        print(f"Connections: {res['links']} links, {len(res['found'])} worth a look "
+              f"(data/connections/links_{res['as_of']}.json)")
+        return 0
+    if args and args[0] == "show":
+        res = latest(POD)
+        print(markdown(res) if res else "Nothing yet: run `python3 tools/connections.py build`.")
+        return 0
+    print(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

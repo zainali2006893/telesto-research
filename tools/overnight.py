@@ -94,6 +94,12 @@ def run(pod: Path = POD, as_of: dt.date | None = None, dry_run: bool = False) ->
         out["charts"] = f"{len(res['found'])} of {res['tests']} tests cleared the bar"
     except Exception as ex:
         out["charts"] = f"skipped ({ex})"
+    try:
+        import connections
+        res = connections.build(pod, as_of)
+        out["links"] = f"{res['links']} links, {len(res['found'])} worth a look"
+    except Exception as ex:
+        out["links"] = f"skipped ({ex})"
     jobs = triggers(pod, as_of, last_run(pod))
     cap = budget(pod)
     for j in jobs:
@@ -123,6 +129,7 @@ def write_log(pod: Path, out: dict) -> Path:
     line = lambda j: f"- {j['ticker']}: the {WHO.get(j['agent'], j['agent'])} ({j['why']})" + (  # noqa: E731
         f" -> {j['result']}" if j.get("result") else "")
     lines = [f"# Overnight run {out['date']}", "", f"- Evidence ledger: {out['ledger']}", f"- Chart finder: {out['charts']}",
+             f"- Connections: {out.get('links', 'not run')}",
              "", "## Drafts started", ""] + ([line(j) for j in out["started"]] or ["- none"])
     if out["skipped"]:
         lines += ["", "## Nothing new to read (no tokens used)", ""] + [line(j) for j in out["skipped"]]
@@ -151,7 +158,12 @@ def morning_html(pod: Path) -> str:
     """The Overnight strip on Morning (top charts) with one line on what ran. Empty when nothing has run yet."""
     import html
     import chart_finder
+    import connections
     strip = chart_finder.strip_html(pod)
+    links = connections.cards_html(pod, limit=2)
+    if links:
+        strip = (strip.replace("</section>", f"<div class='ovgrid'>{links}</div></section>", 1) if strip else
+                 f"<section class='overnight'><div class='kick'>Overnight</div><div class='ovgrid'>{links}</div></section>")
     line = summary_line(pod)
     if not line:
         return strip

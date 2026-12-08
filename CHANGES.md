@@ -2,6 +2,17 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Connections: links between your themes, companies and ideas (2026-12-08)
+- **A connections engine** (`tools/connections.py`, plain Python, no AI, no tokens) joins what the pod already knows into one map: your supply-chain map and theme files (labelled "your belief") and the words companies use in their filings and calls, such as HBM, CoWoS or power (labelled "reported", with the exact sentence and date). Nothing is guessed: it only joins links that already exist.
+- **It looks for five things worth a look:**
+  1. **Shared weak point:** two of your positions depend on the same bottleneck or idea. Loudest when one is a long and the other a short, because a surprise there could help one and hurt the other.
+  2. **Hidden bridge:** a theme of yours links to something, which links to a company outside the theme.
+  3. **Spreading:** a word that three or more companies started using in the last 100 days, when at most one did before. New themes often show up this way before they have a name.
+  4. **Who loses:** competitors on your map of the companies in a theme (house rule 11: look for shorts on purpose).
+  5. **Not moved yet:** two companies linked on your map where one moved 8% or more in 5 days and the other under 2%.
+- **Guardrails:** names linked to almost everything (think NVDA or TSMC) are left out of bridges, or every chain would run through them; mentions older than a year don't count; only files dated on or before the day are read; your map and theme files are never written.
+- **Where you see it:** up to two "New link" cards in Morning's Overnight strip, each with "Why this link?" (numbered steps ending with the weakest link). The sparring partner, radar, signal hunter and map coach get the findings as leads to check, never as sources. It rebuilds in the daily run and the overnight run. Try it: `python3 tools/connections.py build` then `python3 tools/connections.py show`.
+
 ## The overnight analyst: charts and drafts that come to you (2026-12-08)
 - **A chart finder** (`tools/chart_finder.py`, plain Python, no AI, no tokens). Each night it graphs the data the pod already has (trackers such as Korea exports, Taiwan monthly sales, DRAM spot, GPU rent; share prices; your metrics) and looks for six kinds of pattern: a turn, an outlier, two linked lines parting, one series leading another, one company standing apart from its peers, and a broken seasonal pattern. The best three appear at the top of Morning under "Overnight", each with a small chart, the source, and "Why this chart?" (what it shows, why it might matter to you, how unusual, and its weakest link).
 - **Guardrails so it doesn't find nonsense.** It only tests what something links to you: an indicator in one of your theme files, the tickers a tracker names, a name you hold or follow, or a link on your supply-chain map. Every card says how many tests ran that night. A pattern must be 3 standard deviations out (the usual bar is 2). A lead is found on the older two-thirds of the history and must still hold on the newest third. Every card says "Pattern, not proof".

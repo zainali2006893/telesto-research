@@ -525,7 +525,7 @@ def strip_html(pod: Path, as_of: dt.date | None = None) -> str:
 CSS = (".overnight{margin:0 0 22px}.ovgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;"
        "margin-top:10px}.ovcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}"
        ".ovcard .ovsaid{margin:6px 0 8px;font-size:14px;line-height:1.45}.ovchart{width:100%;height:110px;color:var(--accent);"
-       "display:block;margin:4px 0}.ovbtns{display:flex;gap:8px;margin-top:10px}.ovcard.gone{opacity:.35}")
+       "display:block;margin:4px 0}.ovbtns{display:flex;gap:8px;margin-top:10px}.ovcard.gone{opacity:.35}.ovcard.loud{border-color:var(--red,#b4423a)}.ovcard .why ol{margin:6px 0 0 18px;padding:0}")
 
 
 def markdown(res: dict) -> str:
