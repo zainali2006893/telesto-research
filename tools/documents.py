@@ -113,7 +113,7 @@ def render(pod: Path, have: bool, extra: list | None = None) -> str:
                       f"<button class='run ghost' onclick=\"docFeedback('{rel}')\">Send feedback</button>"
                       f"<button class='run ghost' onclick=\"docAside('{e(d['file'])}')\">Not useful</button></div></div>")
         panes.append(f"<div class='docpane' data-doc='{k}'><div class='co-head'><div><div class='lbl'>Document</div>"
-                     f"<h2 style='font-size:34px;margin:6px 0 0'>{e(title)}</h2></div><span class='by'>{'Written by Zain · last edit ' + when if when else 'Empty'} "
+                     f"<h2 style='font-size:34px;margin:6px 0 0'>{e(title)}</h2></div><span class='by'>{'Written by you · last edit ' + when if when else 'Empty'} "
                      f"<button class='run ghost' onclick=\"editFile('{rel}')\">Edit</button></span></div>"
                      f"<div class='row askrow'><input class='txt' id='docask_{k}' aria-label='Ask about this document' "
                      f"placeholder='Ask AI to add something (it comes back as a draft), e.g. map the layers of the AI "

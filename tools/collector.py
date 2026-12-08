@@ -201,7 +201,7 @@ def ticker_ciks(get: Getter, headers: dict) -> dict[str, int]:
 
 
 def sec_filings(pod: Path, cfg: dict, get: Getter = http_get, days: int = 120,
-                today: dt.date | None = None, pause: float = 0.15) -> list[str]:
+                today: dt.date | None = None, pause: float = 0.15, tickers: set | None = None) -> list[str]:
     headers = sec_headers(cfg)
     today = today or dt.date.today()
     watch = filer.load_watchlist(pod / "watchlist.csv")
@@ -214,6 +214,8 @@ def sec_filings(pod: Path, cfg: dict, get: Getter = http_get, days: int = 120,
     (pod / "inbox").mkdir(exist_ok=True)
     saved = []
     for ticker in watch:
+        if tickers and ticker not in tickers:   # e.g. only the company you just added
+            continue
         cik = tick_map.get(ticker)
         if cik is None:
             print(f"  {ticker}: not on EDGAR (private, foreign without a CIK, or ticker differs); skipped")

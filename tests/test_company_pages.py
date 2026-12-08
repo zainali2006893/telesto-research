@@ -30,7 +30,7 @@ def test_agent_output_is_a_draft_until_approved(pod):  # noqa: F811
     r = drafts.approve(pod, d, "fact_base.md", now=NOW)
     assert r["ok"] and "Facts" in r["message"]
     a = drafts.approved(d, "facts")
-    assert a["by"] == "AI draft (Fact builder), approved by Zain" and a["text"] == (d / "agents" / "fact_base.md").read_text()
+    assert a["by"] == "AI draft (Fact builder), approved by you" and a["text"] == (d / "agents" / "fact_base.md").read_text()
     assert "fact_base.md" not in {x["file"] for x in drafts.pending(pod, d)}
     # the agent writes a new version: it comes back as a revised draft; the report keeps the approved one
     (d / "agents" / "fact_base.md").write_text("FAKE new fact base\n")
@@ -46,7 +46,7 @@ def test_edit_then_approve_saves_zains_text_exactly(pod):  # noqa: F811
     mine = "FAKE: my trimmed version.\n\n  keep   spacing  \n"
     drafts.approve(pod, d, "bear_panel.md", "risks", text=mine, now=NOW)
     a = drafts.approved(d, "risks")
-    assert a["text"] == mine and "edited and approved by Zain" in a["by"]
+    assert a["text"] == mine and "edited and approved by you" in a["by"]
     assert (d / "agents" / "bear_panel.md").read_text() == before        # the agent's file is untouched
     assert "bear_panel.md" not in {x["file"] for x in drafts.pending(pod, d)}
 

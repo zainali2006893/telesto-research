@@ -381,7 +381,7 @@ def approve(pod: Path, name_dir: Path, file: str, section: str = "", text: str |
     agent = OUTPUT_AGENT[file]
     edited = text is not None and text.replace("\r\n", "\n") != draft
     body = text.replace("\r\n", "\n") if edited else draft
-    by = f"AI draft ({AGENT_NAME[agent]}), " + ("edited and approved by Zain" if edited else "approved by Zain")
+    by = f"AI draft ({AGENT_NAME[agent]}), " + ("edited and approved by you" if edited else "approved by you")
     meta = {"by": by, "when": now.isoformat(timespec="minutes"), "source": f"agents/{file}", "draft": sha(draft)}
     _write(pod, report_dir(name_dir) / f"{section}.md", f"<!-- telesto-report {json.dumps(meta)} -->\n{body}")
     st = load_state(name_dir)
