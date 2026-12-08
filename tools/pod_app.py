@@ -81,6 +81,7 @@ import supply_map  # noqa: E402
 import primer  # noqa: E402
 import usage  # noqa: E402
 import themes  # noqa: E402
+import first_run  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
 import morning  # noqa: E402
@@ -952,6 +953,10 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     who = first_name(pod)
     out = [theme.page_head(as_of.strftime("%A · %-d %B"), f"{hello}, {who}." if who else f"{hello}.", e(morning.headline_count(len(items), dt.datetime.now().astimezone())),
                            right=data_line(pod))]
+    try:
+        out.append(first_run.card_html(pod))
+    except Exception:   # the setup card must never take Morning down
+        pass
     q = queue_html(pod)
     if q:
         out.append(q)
@@ -1930,6 +1935,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(drafts.set_label(self.pod, d, s("label")))
                 except drafts.Refused as ex:
                     return self._json({"ok": False, "message": str(ex)})
+            if url.path == "/api/setup/contact":
+                return self._json(first_run.save_contact(self.pod, s("name"), s("email")))
+            if url.path == "/api/setup/hide-first-run":
+                return self._json(first_run.hide(self.pod))
             if url.path == "/api/theme/starter":
                 return self._json(themes.add_starter(self.pod))
             if url.path == "/api/model/starter":

@@ -130,7 +130,7 @@ def test_book_institutional_risk_metrics_and_attribution(port_pod):  # noqa: F81
             )
         )
     html = portfolio.render(port_pod, dt.date(2026, 12, 5), app=True)
-    for want in ("Contrib", "Loss to review / exit", "to its exit line", "Worst fall from a high",
+    for want in ("Share of P/L", "Loss to review / exit", "to its exit line", "Worst fall from a high",
                  "60-day correlation matrix", "14-day catalyst exposure"):
         assert want in html, want
     stats = book_risk.perf_stats(portfolio.history(port_pod))
