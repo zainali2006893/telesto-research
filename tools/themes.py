@@ -10,8 +10,19 @@ desk/themes/ (agents never edit it):
     Series: twrev:2408, tracker:hf:downloads-llama
     Links: https://... (anything you want to keep)
 
+    ## Indicators
+    - kr_exports:chips:yoy_pct | up | Korea ships most of the world's memory; its customs numbers come first
+    - dram:ddr5_16gb | up | Spot prices lead the contract prices memory makers are paid
+    - twrev:2330:yoy_pct | up | TSMC's monthly sales are the earliest hard number on AI chip demand
+
     ## Notes
     Your thinking, in your words.
+
+Indicators are the 3-5 numbers that would move first if your call is right. Each line is
+    series | up or down (what your call needs) | why it matters, in your words
+The series is any tracker series (data/trackers/, e.g. twrev:, kr_exports:, dram:, gpu:) or macro:SERIES
+(FRED, data/macro/). The theme page shows the latest value, the change since the print before, whether that
+change goes your way, when the next print is due, and flags a number that is late.
 
 What the pod does with it (all mechanical):
     1. Each ticker joins the idea finder's universe, so its daily prices (Alpaca, read-only) and SEC numbers
@@ -53,7 +64,171 @@ def parse(text: str) -> dict:
     notes = re.search(r"(?ms)^##\s+Notes\s*\n(.*?)(?=^##\s|\Z)", text)
     return {"title": title.group(1).strip() if title else "", "question": field("Question"),
             "tickers": [t for t in tickers if TICK.match(t)], "series": series,
-            "links": field("Links"), "notes": notes.group(1).strip() if notes else ""}
+            "links": field("Links"), "notes": notes.group(1).strip() if notes else "",
+            "indicators": indicators(text)}
+
+
+INDICATOR = re.compile(r"^\s*[-*]\s*([A-Za-z0-9_:.\-]+)\s*\|\s*(up|down)\s*(?:\|\s*(.*))?$", re.I)
+
+
+def indicators(text: str) -> list[dict]:
+    """Lines under '## Indicators': series | up/down | why."""
+    sec = re.search(r"(?ms)^##\s+Indicators\s*\n(.*?)(?=^##\s|\Z)", text)
+    out = []
+    for line in (sec.group(1).splitlines() if sec else []):
+        m = INDICATOR.match(line)
+        if m:
+            out.append({"series": m.group(1).lower(), "needs": m.group(2).lower(), "why": (m.group(3) or "").strip()})
+    return out
+
+
+# How often each kind of series prints, when the next one is due, and what to call it on screen.
+def schedule(series: str) -> tuple[int | None, str]:
+    """(days after which a number is late, plain words for when the next one comes)."""
+    if series.startswith("twrev:"):
+        return 45, "monthly, by the 10th"
+    if series.startswith("kr_exports:"):
+        return 50, "monthly, around the 15th"
+    if series.startswith("seaj:"):
+        return 50, "monthly, SEAJ express report late in the month"
+    if series.startswith("dram:"):
+        return 5, "every Taiwan trading day"
+    if series.startswith(("gpu:", "or:", "hf:", "wiki:")):
+        return 10, "with the daily tracker run"
+    if series.startswith("macro:"):
+        return None, "on FRED's schedule"
+    return None, "when you or a tracker add it"
+
+
+def next_due(series: str, as_of: dt.date) -> dt.date | None:
+    day = {"twrev:": 10, "kr_exports:": 15}.get(next((k for k in ("twrev:", "kr_exports:") if series.startswith(k)), ""), None)
+    if day:
+        d = as_of.replace(day=day)
+        if d < as_of:
+            d = dt.date(as_of.year + (as_of.month == 12), as_of.month % 12 + 1, day)
+        return d
+    if series.startswith("dram:"):
+        d = as_of + dt.timedelta(days=1)
+        while d.weekday() >= 5:
+            d += dt.timedelta(days=1)
+        return d
+    return None
+
+
+def label(series: str) -> str:
+    parts = series.split(":")
+    yoy = series.endswith(":yoy_pct")
+    mom = series.endswith(":mom_pct")
+    core = parts[1] if len(parts) > 1 else series
+    base = {"twrev": f"Taiwan monthly sales, {core}", "kr_exports": f"Korea exports, {core}",
+            "dram": f"DRAM spot price, {core.replace('_', ' ')}", "seaj": f"Japan chip-equipment billings, {core}",
+            "macro": f"FRED {core.upper()}", "gpu": f"GPU rental, {core}"}.get(parts[0], series)
+    return base + (", vs a year ago" if yoy else ", vs last month" if mom else "")
+
+
+def _macro(pod: Path, sid: str, as_of: dt.date) -> list:
+    import csv
+    p = pod / "data" / "macro" / f"{sid.upper()}.csv"
+    out = []
+    if p.exists():
+        for r in csv.DictReader(p.read_text(encoding="utf-8").splitlines()):
+            try:
+                d, v = dt.date.fromisoformat(r["date"][:10]), float(r["value"])
+            except (KeyError, ValueError, TypeError):
+                continue
+            if d <= as_of:
+                out.append((d, v, "", "", f"FRED {sid.upper()} (data/macro/{sid.upper()}.csv)"))
+    return sorted(out, key=lambda x: x[0])
+
+
+def reading(ind: dict, pts: list, as_of: dt.date) -> dict:
+    """Latest point, change since the one before, whether it goes the way the call needs, and lateness."""
+    late_after, cadence = schedule(ind["series"])
+    r = {**ind, "label": label(ind["series"]), "cadence": cadence, "next": next_due(ind["series"], as_of),
+         "last": None, "prev": None, "change": None, "unit_pts": False, "status": "no data", "late": False}
+    if not pts:
+        return r
+    last = pts[-1]
+    r["last"] = last
+    r["late"] = bool(late_after and (as_of - last[0]).days > late_after)
+    if len(pts) < 2:
+        r["status"] = "one print so far"
+        return r
+    prev = pts[-2]
+    r["prev"] = prev
+    r["unit_pts"] = last[2] in ("pct", "prob", "index_0_100")
+    if r["unit_pts"]:
+        r["change"] = (last[1] - prev[1]) * (100 if last[2] == "prob" else 1)
+    elif prev[1]:
+        r["change"] = (last[1] / prev[1] - 1) * 100
+    c = r["change"]
+    if c is None:
+        r["status"] = "no data"
+    elif abs(c) < 0.5:
+        r["status"] = "flat"
+    else:
+        r["status"] = "your way" if (c > 0) == (ind["needs"] == "up") else "against you"
+    return r
+
+
+def fmt_value(v: float, unit: str) -> str:
+    if unit == "pct":
+        return f"{v:+.1f}%"
+    if unit == "prob":
+        return f"{v * 100:.0f}%"
+    if unit == "usd":
+        for div, suf in ((1e9, "bn"), (1e6, "m")):
+            if abs(v) >= div:
+                return f"${v / div:,.1f}{suf}"
+        return f"${v:,.2f}"
+    if unit == "twd_thousand":
+        return f"TWD {v / 1e6:,.1f}bn"
+    return f"{v:,.4g}" + (f" {unit.replace('_', ' ')}" if unit else "")
+
+
+def panel(pod: Path, inds: list[dict], as_of: dt.date, series: dict | None = None) -> str:
+    if not inds:
+        return ("<p class='small muted'>No leading indicators yet. Under <b>## Indicators</b> write 3-5 lines like "
+                "<code>- kr_exports:chips:yoy_pct | up | why it matters</code>: the numbers that would move first if "
+                "your call is right.</p>")
+    if series is None:
+        try:
+            import trackers
+            series = trackers.load_all(pod, as_of)
+        except Exception:
+            series = {}
+    rs = []
+    for ind in inds:
+        s = ind["series"]
+        pts = _macro(pod, s.split(":", 1)[1], as_of) if s.startswith("macro:") else series.get(s, [])
+        rs.append(reading(ind, pts, as_of))
+    n = lambda k: sum(1 for r in rs if r["status"] == k)  # noqa: E731
+    summary = (f"{n('your way')} of {len(rs)} moving your way, {n('against you')} against you"
+               + (f", {n('flat')} flat" if n("flat") else "")
+               + (f", {len(rs) - n('your way') - n('against you') - n('flat')} without two prints yet"
+                  if len(rs) - n("your way") - n("against you") - n("flat") else ""))
+    pill = ("good" if n("against you") == 0 and n("your way") else "crit" if n("against you") > n("your way") else "warn")
+    body = []
+    for r in rs:
+        last, prev = r["last"], r["prev"]
+        val = "–" if not last else e(fmt_value(last[1], last[2] or "")) + f" <span class='muted'>on {last[0]:%-d %b %Y}</span>"
+        chg = ("–" if r["change"] is None else f"{r['change']:+.1f}{' pts' if r['unit_pts'] else '%'}"
+               + (f" <span class='muted'>since {prev[0]:%-d %b}</span>" if prev else ""))
+        st = {"your way": "<span class='pill good'>Your way</span>", "against you": "<span class='pill crit'>Against you</span>",
+              "flat": "<span class='pill'>Flat</span>"}.get(r["status"], f"<span class='muted'>{e(r['status'].capitalize())}</span>")
+        due = (f"{r['next']:%-d %b}" if r["next"] else "") + f" <span class='muted'>({e(r['cadence'])})</span>"
+        late = " <span class='pill warn'>Late</span>" if r["late"] else ""
+        src = e(last[4]) if last else ""
+        body.append(f"<tr><td><b>{e(r['label'])}</b><div class='small muted'>{e(r['why'])}</div></td>"
+                    f"<td title='{src}'>{val}{late}</td><td>{chg}</td><td>{'Up' if r['needs'] == 'up' else 'Down'}</td>"
+                    f"<td>{st}</td><td class='small'>{due}</td></tr>")
+    return (f"<div class='indicators'><div class='small' style='margin:6px 0'><b>Leading indicators</b> · "
+            f"<span class='pill {pill}'>{e(summary)}</span></div>"
+            "<div class='scroll'><table><thead><tr><th>Indicator and why</th><th>Latest</th><th>Change</th>"
+            "<th>Your call needs</th><th>Reading</th><th>Next print</th></tr></thead><tbody>" + "".join(body)
+            + "</tbody></table></div><p class='small muted'>A reading compares the newest print with the one before. "
+              "One print rarely settles anything: look for three in a row. Hover a value to see where it came from."
+              "</p></div>")
 
 
 def load(pod: Path) -> list[tuple[Path, dict]]:
@@ -167,6 +342,7 @@ def render(pod: Path, as_of: dt.date | None = None) -> str:
             f"<button class='run ghost' onclick=\"editFile('{e(rel)}')\">Edit</button> "
             f"<button class='run ghost' onclick=\"openChat('A0','')\">Talk it through</button></span></div>"
             + (f"<p class='claim' style='font-size:18px'>{e(th['question'])}</p>" if th["question"] else "")
+            + panel(pod, th["indicators"], as_of, series)
             + table
             + (f"<div class='small' style='margin-top:8px'><b>Series</b><ul>{''.join(ser)}</ul></div>" if ser else "")
             + (f"<details><summary class='small'><b>Your notes</b></summary><div class='md'>{dashboard.md(notes)}</div></details>"
@@ -181,6 +357,9 @@ Question: ?
 Tickers: MU, NVDA
 Series:
 Links:
+
+## Indicators
+- twrev:2330:yoy_pct | up | replace with why this number would move first if you're right
 
 ## Notes
 Your thinking, in your words. The pod never writes here.

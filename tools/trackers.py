@@ -16,6 +16,10 @@ Automatic trackers (python tools/trackers.py run [--only NAME ...]):
     kalshi             probability (last price of YES) on chosen Kalshi markets
     form_d             Form D filings (private raises) for chosen private companies, from SEC EDGAR;
                        uses "sec_user_agent" from pod_config.json, like the Collector
+    tw_revenue         Taiwan monthly revenue (TWSE/TPEx open data, no key)
+    korea_trade        Korea's exports by HS code, e.g. chips (Korea Customs Service, free data.go.kr key
+                       in DATA_GO_KR_KEY)
+    dram_spot          DRAM spot prices from TrendForce's public price page (no key)
 
 By hand:
     import-trends FILE   a CSV downloaded from trends.google.com (Google has no free API: the official
@@ -45,6 +49,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import html
 import io
 import json
 import os
@@ -437,11 +442,113 @@ def t_tw_revenue(cfg, fetch: Fetch, today: dt.date, env: dict):
     return rows, raw
 
 
+# Korea Customs Service open API (data.go.kr, free key; checked 2026-12-08 on the portal's page, not yet live-tested):
+# exports and imports by HS code for one country per call, monthly, out around the 15th for last month.
+KR_TRADE = ("https://apis.data.go.kr/1220000/nitemtrade/getNitemtradeList?serviceKey={key}"
+            "&strtYymm={start}&endYymm={end}&cntyCd={country}&hsSgn={hs}")
+KR_COUNTRIES = ["CN", "HK", "TW", "VN", "US", "JP", "SG", "PH", "MY"]
+
+
+def _xml_items(xml: str) -> list[dict]:
+    return [{m.group(1): m.group(2).strip() for m in re.finditer(r"<(\w+)>([^<]*)</\1>", it)}
+            for it in re.findall(r"<item>(.*?)</item>", xml, re.S)]
+
+
+def _ym_back(y: int, m: int, n: int) -> tuple[int, int]:
+    k = y * 12 + (m - 1) - n
+    return k // 12, k % 12 + 1
+
+
+def t_korea_trade(cfg, fetch: Fetch, today: dt.date, env: dict):
+    """Korea's chip exports by HS code (8542 = integrated circuits, memory included): Korea ships most of the
+    world's memory, and its customs numbers come out weeks before Samsung, SK hynix or Micron report.
+    Needs a FREE key from data.go.kr in DATA_GO_KR_KEY. The API wants one country per call, so the value is the
+    sum over the countries you list (default: the nine biggest chip buyers). Dated the 15th of the next month,
+    the day the portal says it updates (or today if that's earlier)."""
+    key = env.get("DATA_GO_KR_KEY", "").strip()
+    if not key:
+        raise ValueError("needs a free data.go.kr key in DATA_GO_KR_KEY (Korea Customs Service trade API)")
+    items = _live(cfg if isinstance(cfg, list) else cfg.get("items", []), "hs")
+    last = _ym_back(today.year, today.month, 1)
+    rows, raw = [], {}
+    for e in items:
+        hs, name = str(e["hs"]), e.get("name") or f"hs{e['hs']}"
+        totals: dict[tuple[int, int], float] = {}
+        for country in e.get("countries") or KR_COUNTRIES:
+            for back in (12, 0):      # two calls: the API allows at most 12 months per call, a year ago is needed
+                end = _ym_back(*last, back)
+                start = _ym_back(*end, 11)
+                url = KR_TRADE.format(key=urllib.parse.quote(key, safe="%"), start=f"{start[0]}{start[1]:02d}",
+                                      end=f"{end[0]}{end[1]:02d}", country=country, hs=hs)
+                xml = fetch(url, {"User-Agent": UA, "Accept": "application/xml"}, None).decode("utf-8", "replace")
+                its = _xml_items(xml)
+                raw.setdefault(f"{name}:{country}", []).extend(its)
+                for it in its:
+                    ym = re.findall(r"\d+", it.get("year", ""))
+                    v = _num(it.get("expDlr"))
+                    if len(ym) >= 2 and v is not None and str(it.get("hsCd", hs)).startswith(hs):
+                        k = (int(ym[0]), int(ym[1]))
+                        totals[k] = totals.get(k, 0.0) + v
+        src = (f"Korea Customs Service trade API (data.go.kr nitemtrade), HS {hs}, exports to "
+               f"{', '.join(e.get('countries') or KR_COUNTRIES)}")
+        for (y, m), v in sorted(totals.items()):
+            out = dt.date(y + (m == 12), m % 12 + 1, 15)
+            day = min(out, today)
+            rows.append(_row(day, f"kr_exports:{name}", v, "usd", _tick(e), src + f", {y}-{m:02d}"))
+            prev = totals.get((y - 1, m))
+            if prev:
+                rows.append(_row(day, f"kr_exports:{name}:yoy_pct", round((v / prev - 1) * 100, 2), "pct", _tick(e),
+                                 src + f", {y}-{m:02d} vs {y - 1}-{m:02d} [calc]"))
+    return rows, raw
+
+
+# TrendForce's public DRAM spot price page (no login; checked 2026-12-08). Read once a day for personal research.
+# Check trendforce.com/about/terms before turning it on: the pod only keeps the numbers, never republishes them.
+DRAM_SPOT = "https://www.trendforce.com/price/dram/dram_spot"
+
+
+def _cells(row_html: str) -> list[str]:
+    return [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", c))).strip()
+            for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row_html, re.S)]
+
+
+def t_dram_spot(cfg, fetch: Fetch, today: dt.date, env: dict):
+    """Memory spot prices (DDR5 16Gb, DDR4...): the earliest daily read on memory supply and demand. Spot leads
+    the contract prices that Micron, SK hynix and Samsung are paid by a month or two. Series dram:<key> =
+    the session average in US dollars; key is what you name it in trackers.json."""
+    want = _live(cfg if isinstance(cfg, list) else cfg.get("items", []), "match")
+    if not want:
+        return [], {}
+    page = fetch(cfg.get("url", DRAM_SPOT) if isinstance(cfg, dict) else DRAM_SPOT,
+                 {"User-Agent": "Mozilla/5.0 (telesto-research pod; personal research)", "Accept": "text/html"},
+                 None).decode("utf-8", "replace")
+    upd = re.search(r"Last Update\s*(\d{4}-\d{2}-\d{2})", page)
+    day = min(dt.date.fromisoformat(upd.group(1)), today) if upd else today
+    table = []
+    for r in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
+        c = _cells(r)
+        if len(c) >= 6:
+            table.append(c)
+    rows, raw = [], {"last_update": upd.group(1) if upd else None, "rows": table}
+    for e in want:
+        hit = next((c for c in table if e["match"].lower() in c[0].lower()), None)
+        if not hit:
+            raw.setdefault("missing", []).append(e["match"])
+            continue
+        v = _num(hit[5])      # columns: item, daily high, daily low, session high, session low, session average, change
+        if v is not None:
+            rows.append(_row(day, f"dram:{e.get('key') or e['match']}", v, "usd", _tick(e),
+                             f"TrendForce DRAM spot price page, {hit[0]}, session average, last update {day.isoformat()}"))
+    if want and not rows:
+        raise ValueError("dram_spot: none of the items were on the page (check 'match' against the item names)")
+    return rows, raw
+
+
 TRACKERS = {
     "wikipedia": t_wikipedia, "jobs": t_jobs, "huggingface": t_huggingface,
     "openrouter_prices": t_openrouter_prices, "openrouter_usage": t_openrouter_usage,
     "gpu_prices": t_gpu_prices, "polymarket": t_polymarket, "kalshi": t_kalshi, "form_d": t_form_d,
-    "tw_revenue": t_tw_revenue,
+    "tw_revenue": t_tw_revenue, "korea_trade": t_korea_trade, "dram_spot": t_dram_spot,
 }
 
 
