@@ -103,6 +103,11 @@ def universe(pod: Path) -> list[str]:
         out += [t for t in themes.tickers(pod) if t not in out]
     except Exception:
         pass
+    try:   # peers named on your valuation files' Peers: lines (tools/comps.py)
+        import comps
+        out += [t for t in comps.all_peer_tickers(pod) if t not in out]
+    except Exception:
+        pass
     ours = {p.name.upper() for p in (pod / "names").glob("*") if p.is_dir()} if (pod / "names").exists() else set()
     return [t for t in out if t not in ours and t not in SKIP]
 

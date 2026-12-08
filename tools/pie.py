@@ -270,7 +270,8 @@ def reasoning(r: dict) -> list[str]:
         return []
     sv, d = r["sv"], r["d"]
     steps = [f"Today's price ${r['price']:,.2f} x {sv['shares']:,.0f}m shares, "
-             + (f"plus net debt ${sv['net_debt']:,.0f}m" if sv["net_debt"] >= 0 else f"less net cash ${-sv['net_debt']:,.0f}m")
+             + ("with net debt not found in the filings (taken as 0)" if "not found" in sv["src"].get("net_debt", "")
+                else f"plus net debt ${sv['net_debt']:,.0f}m" if sv["net_debt"] >= 0 else f"less net cash ${-sv['net_debt']:,.0f}m")
              + f", is what the business must be worth [calc]."]
     steps.append(f"Starting from the last 12 months: sales ${sv['sales']:,.0f}m growing {pct(d['growth'])}, an operating "
                  f"margin of {pct(d['margin'])}, {pct(d['tax'])} tax, and {d['invest'] * 100:.0f} cents of investment for "

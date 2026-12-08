@@ -21,6 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import comps  # noqa: E402
 import dashboard  # noqa: E402
 import drafts  # noqa: E402
 import earnings  # noqa: E402
@@ -1027,7 +1028,7 @@ def sections_html(n: dict, name_dir: Path, pod: Path, waiting: list = (), as_of:
             extra = _street_extra(n, as_of)
         elif k == "valuation":
             extra = (pie.html_block(pod, name_dir, as_of, valuation.yours(name_dir))
-                     + valuation.html_block(pod, name_dir, as_of) + implied_tiles(n, pod) + models.render(name_dir, as_of, t)
+                     + valuation.html_block(pod, name_dir, as_of) + comps.html_block(pod, t, as_of) + models.render(name_dir, as_of, t)
                      + _rdcf_widget(n, pod))
         elif k == "facts":
             extra = _facts_extra(n, as_of)
