@@ -95,10 +95,42 @@ def new_files(pod: Path, t: str, as_of: dt.date, days: int = 3) -> list[tuple[dt
     return out
 
 
+BACKFILL_DAYS = 7
+
+
+def doc_date(name: str) -> dt.date | None:
+    """The date a file was filed or published, from its name ('filed_2026-11-05', or the period date)."""
+    m = re.search(r"filed[_ ](\d{4}-\d{2}-\d{2})", name) or re.search(r"(\d{4}-\d{2}-\d{2})", name.split("__", 1)[0])
+    try:
+        return dt.date.fromisoformat(m.group(1)) if m else None
+    except ValueError:
+        return None
+
+
+def is_backfill(day: dt.date, name: str) -> bool:
+    """A file that arrived in the pod more than a week after it was published: background, not news."""
+    d = doc_date(name)
+    return bool(d and (day - d).days > BACKFILL_DAYS)
+
+
+def split_news(files: list[tuple[dt.date, str]]) -> tuple[list, list]:
+    """(news, backfill): files published around when they arrived, and older files added later."""
+    news = [f for f in files if not is_backfill(*f)]
+    return news, [f for f in files if is_backfill(*f)]
+
+
 def files_sentence(files: list[tuple[dt.date, str]]) -> str:
-    """'3 new files since Sat 5 Dec: two 13G/13D ownership filings and a Form 4 insider trade.' Never raw file names."""
+    """'3 new files since Sat 5 Dec: two 13G/13D ownership filings and a Form 4 insider trade.' Never raw file names.
+    Older filings that only just reached the pod (a backfill) are counted apart: they are background, not news."""
     if not files:
         return ""
+    news, old = split_news(files)
+    tail = (f" {NUM_WORDS.get(len(old), len(old)).capitalize()} older filing{'s' if len(old) != 1 else ''} also reached "
+            f"the pod (published more than a week before {'they' if len(old) != 1 else 'it'} arrived): background, "
+            "not news." if old else "")
+    if not news:
+        return "No new filings." + tail
+    files = news
     counts: dict = {}
     for _, name in files:
         _, one, many = file_kind(name)
@@ -108,7 +140,7 @@ def files_sentence(files: list[tuple[dt.date, str]]) -> str:
              for (one, many), n in sorted(counts.items(), key=lambda kv: -kv[1])]
     first = min(d for d, _ in files)
     n = len(files)
-    return f"{n} new file{'s' if n != 1 else ''} in the pod since {first:%a} {first.day} {first:%b}: {_join(parts)}."
+    return f"{n} new file{'s' if n != 1 else ''} in the pod since {first:%a} {first.day} {first:%b}: {_join(parts)}." + tail
 
 
 def file_labels(files: list[tuple[dt.date, str]]) -> list[str]:
@@ -192,6 +224,19 @@ def why_steps_html(steps: list[str]) -> str:
             f"<p class='small muted'>{e(steps[-1])}</p></details>")
 
 
+def answer_ready(pod: Path, g: dict, t: str, move_day: dt.date) -> dict | None:
+    """The signal hunter's answer to 'why did it move', if it was written after the move and still waits in Drafts:
+    {'when', 'verdict'} with the one-line verdict from the top of the draft."""
+    n = next((x for x in g.get("names", []) if x["ticker"] == t), None)
+    if not n:
+        return None
+    for d in drafts.pending(pod, n["dir"]):
+        if d["agent"] == "A9" and d["when"].date() >= move_day:
+            return {"when": f"{d['when']:%a %H:%M}", "verdict": drafts.verdict_line(d["text"]) or
+                    "The answer is in the Drafts tray."}
+    return None
+
+
 def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date, alerts=None) -> list[dict]:
     """Everything that deserves a look this morning, most urgent first. Each has ONE obvious next step."""
     items = []
@@ -209,17 +254,24 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
                         (big_moves(pod, watch, moves), "Move on your watchlist")):
         for t, pct in group:
             files = new_files(pod, t, as_of)
-            reading = move_reading.explain(pod, t, as_of, files, moves, files_sentence(files))
+            day_word, move_day = move_when(moves.get(t, (None, ""))[1], as_of)
+            reading = move_reading.explain(pod, t, as_of, split_news(files)[0], moves, files_sentence(files),
+                                           day_word=day_word)
             say = reading["say"]
             labels = file_labels(files)
             extra = why_steps_html(reading["steps"]) + ((
                 f"<details class='files'><summary>Show the {len(labels)} file{'s' if len(labels) != 1 else ''}"
                 f"</summary><ul>{''.join(f'<li>{e(x)}</li>' for x in labels[:12])}"
                 f"{'<li>…</li>' if len(labels) > 12 else ''}</ul></details>") if labels else "")
-            req = (f"Why did {t} move {pct:+.1f}% on {as_of:%d %b %Y}? Find the news or filing behind it and explain it "
-                   "in plain English, with sources, and say whether it touches the thesis.")
-            items.append(_item(kind, "move", f"{t} {pct:+.1f}% today", say,
-                               f"<button class='run' onclick=\"askAgent('{e(t)}','A9',{e(json.dumps(req))})\">Find out why</button>",
+            req = (f"Why did {t} move {pct:+.1f}% on {move_day:%a %d %b %Y}? Find the news or filing behind it and "
+                   "explain it in plain English, with sources, and say whether it touches the thesis.")
+            primary = f"<button class='run' onclick=\"askAgent('{e(t)}','A9',{e(json.dumps(req))})\">Find out why</button>"
+            ans = answer_ready(pod, g, t, move_day)
+            if ans:
+                extra += (f"<div class='answer'><div class='kick'>Answer from the signal hunter · {e(ans['when'])}</div>"
+                          f"<p>{e(ans['verdict'])}</p></div>")
+                primary = f"<a class='run' href='#drafts-{e(t)}'>Read the full answer</a>"
+            items.append(_item(kind, "move", f"{t} {pct:+.1f}% {day_word}", say, primary,
                                [f"<a class='run ghost' href='#name-{e(t)}'>Open company page</a>"], extra))
     try:
         flags = risk_flags.all_flags(pod, as_of)
@@ -295,6 +347,30 @@ def market_phase(now: dt.datetime | None = None) -> str:
     if mins < 16 * 60:
         return "today"
     return "before tomorrow's open"
+
+
+def move_when(stamp: str, as_of: dt.date, now: dt.datetime | None = None) -> tuple[str, dt.date]:
+    """('today' or 'on Mon 7 Dec', the trading day) for a price move. 'today' only while the US market is open
+    on the same New York day; after midnight the last session is named by its day."""
+    day = None
+    try:
+        from zoneinfo import ZoneInfo
+        day = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(ZoneInfo("America/New_York")).date()
+    except Exception:
+        try:
+            day = dt.date.fromisoformat((stamp or "")[:10])
+        except ValueError:
+            day = None
+    try:
+        from zoneinfo import ZoneInfo
+        ny_now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(ZoneInfo("America/New_York"))
+    except Exception:
+        ny_now = now or dt.datetime.now()
+    if day is None:
+        day = as_of
+    if day == ny_now.date() and market_phase(now) == "today":
+        return "today", day
+    return f"on {day:%a} {day.day} {day:%b}", day
 
 
 def headline_count(n: int, now: dt.datetime | None = None) -> str:

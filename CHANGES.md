@@ -2,6 +2,25 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Fixes from the test drive, part 1: the bugs you could see (2026-12-08)
+- **Rules table reads in words.** Each rule shows as "drawdown from entry >= 20% (any time)" instead of Python code. Loss-line rules say "Watching" rather than "No deadline".
+- **Loss lines work for names you hold.** The rules table and Thesis scorecard measure drawdown from your Alpaca average cost (and Alpaca's latest price) when the rules sheet has no entry price, the same way the Monitor does. Your rules sheet is never written to.
+- **Rule names find their numbers.** A rule on "Q4-26 revenue" now finds "Q4-26 revenue $bn" in metrics.csv: case, units and notes in brackets are ignored. If two different metrics could fit, it says "No data" rather than guess.
+- **Thesis scorecard shows your review rules too** (Review due / Near review / Holding), so it no longer shows 1 rule out of 6. Loss lines stay on Book, and the card says so.
+- **Beta-adjusted net is explained.** One number with "How is it worked out?": weight x beta added up, why it differs from your plain net, and which positions were left out for lack of price history (and whether that overstates or understates it).
+- **Pairs card for a pair on Watch** shows both legs' latest prices and how an equal-weight pair has done over the last week and month, and says exactly what's missing (an entry price, not prices).
+- **Alerts never read as orders.** The exit and review alerts now say the line comes from your losers rule and that what you do is your call.
+- **Earnings dates on the Calendar.** Each SEC fetch saves past results dates (8-K Item 2.02). The Calendar estimates the next one (52 weeks on from last year's, or 13 weeks after the last report for new listings), labelled "estimated" with how it was worked out. A date you put in desk/calendar.csv replaces it.
+- **No more false "same wording" warnings** on monthly rows like Taiwan sales or CPI.
+- **Morning separates news from backfill.** Older filings that only just reached the pod are counted apart ("background, not news"), and the move reading only uses the real news.
+- **Morning names the day of a move.** After the US close and after midnight, moves say "on Mon 7 Dec" instead of "today", and "Find out why" asks about that day.
+- **The answer to "Find out why" lands on the Morning card** with its one-line answer and a "Read the full answer" button.
+- **Buttons show they're working.** Pressed buttons spin until the app answers; buttons that start an agent then say "Started · answer lands in ANT's Drafts tray (...)". The confirm card before a run says where the answer lands and what past runs cost in API-priced terms.
+- **The right panel no longer goes blank** after a live refresh.
+- **Companies remembers the company you had open**, and links to a section that isn't on the page open its company instead of falling back to Morning.
+- **No pod plumbing in agent text.** Drafts, report sections and chat replies show "the fact builder" instead of "A2", drop reading-pack paths and "check PASS" lines. Agents are also told not to write them.
+- **Fact tables in the review drawer** show as a table, not raw | pipes.
+
 ## The idea finder only brings you names you don't have (2026-12-07)
 - **Your book is never pitched.** Every name you hold, follow (has a company page), have as a pair leg or chose "Look closer" on is left out of every screen, before the pitch writer sees anything. The candidates file lists them on a "Left out" line, and the pod's check fails any pitch of one.
 - **Rebuilt around a standard idea-generation method.** Screens by style on free SEC numbers for about 65 semis and AI-infrastructure stocks you don't follow: growth (sales growth over 15% and speeding up, margins holding), value (free cash flow yield over 5%, or among the cheapest on price-to-sales while growing faster than peers), quality (high, steady margins, cash, little dilution), short (two or more warning signs: slowing growth, shrinking margins, receivables or inventory outrunning sales, dilution, an expensive price while growth slows) and special situations (recent listings and lock-up ends). Names on your own supply-chain or bottleneck maps that you don't follow yet show up too.

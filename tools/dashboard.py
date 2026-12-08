@@ -393,9 +393,13 @@ def gather(pod: Path, as_of: dt.date) -> dict:
                 lines["Target"] = sheet.number("target price")
         rules = []
         if sheet:
-            values = {**metrics, **monitor.derived(sheet, prices, as_of)}
+            live = prices
+            if held_row and held_row.get("current") and pos_day and (not prices or prices[-1][0] < pos_day):
+                live = prices + [(pos_day, held_row["current"])]   # Alpaca's latest price, as the Monitor uses
+            values = {**monitor.trackers.latest_values(pod, as_of), **metrics,
+                      **monitor.derived(sheet, live, as_of, entry if entry_note else None)}
             for r in sheet.rules:
-                v = values.get(r.metric)
+                v = rs.lookup(values, r.metric)
                 rules.append({"rule": r, "latest": f"{v[1]:g} ({v[0].isoformat()})" if v else "no data",
                               "met": bool(v) and rs.compare(v[1], r.comparison, r.value),
                               "stale": bool(v) and (as_of - v[0]).days > STALE_METRIC_DAYS})
@@ -501,6 +505,11 @@ JS = """
 function show(keep){var first=document.querySelector('nav.tabs a');var def=first?first.getAttribute('href').slice(1):'board';
 var id=(location.hash||'#'+def).slice(1);var el=id?document.getElementById(id):null;var isName=id.indexOf('name-')===0;
 var target=null;
+if(!el&&id.indexOf('sec-')===0){ /* a section that isn't on the page (e.g. empty and hidden): open its company */
+  document.querySelectorAll('.namecard').forEach(function(c){ if(id.indexOf('sec-'+c.id.slice(5)+'-')===0){ id=c.id; isName=true; el=c; } }); }
+if(id==='names'){ /* the Companies tab remembers the company you had open */
+  var last=null; try{last=localStorage.getItem('lastco');}catch(x){}
+  if(last&&document.getElementById(last)){ id=last; isName=true; el=document.getElementById(last); } }
 if(el&&!isName&&!(el.tagName==='SECTION'&&el.classList.contains('page'))){
   /* an anchor inside a page (e.g. #sec-AXTI-differ): open its page and company, then scroll to it */
   var sp=el.closest('section.page');var nc=el.closest('.namecard');
@@ -511,6 +520,7 @@ document.querySelectorAll('section.page').forEach(function(s){s.classList.toggle
 document.querySelectorAll('nav.tabs a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+pg||(isName&&a.getAttribute('href')==='#names'))});
 var cards=document.querySelectorAll('.namecard');var want=isName?id:(cards[0]?cards[0].id:'');
 cards.forEach(function(c){c.classList.toggle('on',c.id===want)});
+if(isName&&want){ try{localStorage.setItem('lastco',want);}catch(x){} }
 document.querySelectorAll('.chips a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+want)});
 if(target&&keep!==true){setTimeout(function(){target.scrollIntoView({block:'start'});},0);}
 else if(keep!==true)setTimeout(function(){window.scrollTo(0,0)},0);}

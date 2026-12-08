@@ -188,6 +188,12 @@ border:1px solid var(--line);background:var(--card2);color:var(--ink);resize:non
 background:var(--card2);color:var(--ink)}
 #drawer .foot{margin-top:8px}#drawer .warns{font-size:12px;color:var(--warn)}#drawer .warns div{margin:2px 0}
 .thinking:after{content:'…';animation:blink 1.2s infinite}@keyframes blink{50%{opacity:.2}}
+.run.working{position:relative;color:transparent !important;pointer-events:none}
+.run.working:after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
+border:2px solid currentColor;border-color:var(--muted) transparent var(--muted) transparent;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.run.queued{background:var(--card2) !important;color:var(--ink2) !important;border:1px dashed var(--line) !important;cursor:default}
+.run.queued:before{content:"";display:inline-block;width:7px;height:7px;border-radius:9px;background:var(--good,#2f7d4f);margin-right:7px;animation:blink 1.2s infinite}
 #cmdk-btn{position:fixed;right:24px;top:14px;z-index:5;font:400 13px/1 Inter,system-ui,sans-serif;padding:10px 14px;min-width:200px;text-align:left;
 border-radius:8px;border:1px solid #3A3150;background:#251D3B;color:#A9A2BD;cursor:pointer}
 #cmdk-btn:hover{border-color:#5A4F75;color:#fff}
@@ -207,8 +213,23 @@ border:0;border-bottom:1px solid var(--line);outline:none}
 
 APP_JS = r"""
 var POD_STAMP=null, POD_BUSY=false, POD_PENDING_SYNC=false;
-function api(path, body){return fetch(path,{method:'POST',headers:{'X-Pod':'1','Content-Type':'application/json'},
-  body:JSON.stringify(body||{})}).then(function(r){return r.json()});}
+/* Running state: the button you pressed shows it is working until the app answers, and a button that starts
+   an agent keeps saying so (and where the answer will land) until the page refreshes with the result. */
+var LAST_BTN=null, LAST_AT=0;
+document.addEventListener('click',function(ev){ var b=ev.target.closest&&ev.target.closest('button,a.run');
+  if(b){ LAST_BTN=b; LAST_AT=Date.now(); } },true);
+var RUN_PATHS={'/api/ask':1,'/api/run':1,'/api/run-all':1,'/api/ideas':1,'/api/draft':1};
+function api(path, body){
+  var b=(LAST_BTN&&Date.now()-LAST_AT<800)?LAST_BTN:null, label=b?b.innerHTML:'';
+  if(b){ b.classList.add('working'); b.setAttribute('aria-busy','true'); if(b.tagName==='BUTTON') b.disabled=true; }
+  return fetch(path,{method:'POST',headers:{'X-Pod':'1','Content-Type':'application/json'},
+  body:JSON.stringify(body||{})}).then(function(r){return r.json()}).then(function(j){
+    if(b){ b.classList.remove('working'); b.removeAttribute('aria-busy');
+      if(RUN_PATHS[path]&&j&&j.ok&&!j.skipped&&(path!=='/api/draft'||(body&&body.action==='feedback'))){
+        b.classList.add('queued'); b.innerHTML='Started · '+(j.lands||'the answer lands in Drafts'); }
+      else { if(b.tagName==='BUTTON') b.disabled=false; } }
+    return j; }).catch(function(err){ if(b){ b.classList.remove('working'); b.innerHTML=label; if(b.tagName==='BUTTON') b.disabled=false; }
+    toast('The app did not answer. Is ./pod still running?'); throw err; }); }
 function toast(m){var b=document.getElementById('toast'); if(!b||!m) return; b.textContent=m; b.style.display='block';
   clearTimeout(window._tt); window._tt=setTimeout(function(){b.style.display='none'},9000);}
 function typing(){var a=document.activeElement; return a&&(a.tagName==='INPUT'||a.tagName==='SELECT'||a.tagName==='TEXTAREA');}
@@ -244,6 +265,7 @@ function refresh(force){ if(POD_BUSY||(!force&&(typing()||drawerOpen()))){ if(!f
   setSyncNote(false);
   fetch('/api/main').then(function(r){return r.text()}).then(function(h){
     var y=window.scrollY; patchMain(h); show(true); if(window.vsInit) vsInit(); if(window.docShow) docShow();
+    if(window.railInit) railInit(); if(window.outlineSpy) outlineSpy();
     window.scrollTo(0,y);
     var lv=document.getElementById('livelog'); if(lv) lv.scrollTop=lv.scrollHeight; });}
 function poll(){fetch('/api/stamp').then(function(r){return r.json()}).then(function(j){
@@ -1365,7 +1387,7 @@ CHAT_HELP = {"A0": "Bring a view, a headline or a half-formed idea. It asks what
 def chat_view(c: dict) -> dict:
     """The chat for the drawer. Agent replies are rendered from markdown here (bold, lists, paragraphs), so the
     panel never shows raw ** or - marks; your own messages stay exactly as typed."""
-    msgs = [{**m, "html": dashboard.md(m.get("text") or "", compact_tags=True)} if m.get("who") == "agent" else m
+    msgs = [{**m, "html": dashboard.md(drafts.deplumb(m.get("text") or ""), compact_tags=True)} if m.get("who") == "agent" else m
             for m in c.get("messages", [])]
     return {**c, "messages": msgs, "label": agent_chat.label(c), "help": CHAT_HELP.get(c["agent"], "")}
 
@@ -1464,7 +1486,26 @@ def ask(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
     drafts.log_event(pod, d, f"Asked the {who.lower()}" + (f": {text[:160]}" if text else ""))
     time.sleep(0.2)
     where = "starting now" if ahead == 0 else f"{ahead} job(s) ahead"
-    return {"ok": True, "message": f"Sent to the {who.lower()} ({why}; {where}). The result comes back as a draft."}
+    lands = landing(agent, d.name)
+    return {"ok": True, "message": f"Sent to the {who.lower()} ({why}; {where}). The answer lands in {lands}.",
+            "lands": f"answer lands in {lands}"}
+
+
+def landing(agent: str, ticker: str) -> str:
+    """Where an agent's answer shows up, in words: '{T}'s Drafts tray (Risks and bear case)'."""
+    files = [f for f, a in drafts.OUTPUT_AGENT.items() if a == agent]
+    sec = drafts.SECTION[drafts.section_for(files[0])]["title"] if files else ""
+    return f"{ticker}'s Drafts tray" + (f" ({sec})" if sec else "")
+
+
+def cost_hint(pod: Path, agent: str) -> str:
+    """'Uses about 6% of a typical day's Pro allowance' is unknowable from here; what we know is the API-price
+    estimate of past runs, so say that plainly."""
+    t = usage.typical(pod, agent)
+    if not t:
+        return "No past runs to estimate its cost from yet"
+    return (f"Its last runs used about ${t['cost_usd']:.2f} of API-priced work each (on Pro this comes out of your "
+            "weekly limit, not your wallet)")
 
 
 def rough_time(pod: Path, agent: str) -> str:
@@ -1522,6 +1563,7 @@ def ask_preview(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
     if ok and not agent_runner.claude_bin():
         blocked = "Claude Code isn't installed or isn't on PATH, so it can't start."
     return {"ok": True, "agent": agent, "who": drafts.AGENT_NAME[agent], "why": why, "time": rough_time(pod, agent),
+            "cost": cost_hint(pod, agent), "lands": f"The answer lands in {landing(agent, d.name)}",
             "sources": preview_sources(d), "blocked": blocked}
 
 

@@ -17,9 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_new_files_become_one_plain_sentence_with_details_behind_a_click(pod):  # noqa: F811
     d = pod / "names" / "FAKECO" / "raw" / "2026-12-06"
     d.mkdir(parents=True, exist_ok=True)
-    for f in ("FAKECO_SEC_13G_2026-11-09__FAKE SCHEDULE 13G 0001595888-26-000160.xml",
-              "FAKECO_SEC_13G_2026-11-06__FAKE SCHEDULE 13G-A 0001595888-26-000130.xml",
-              "FAKECO_SEC_FORM4_2026-11-17__FAKE FORM 4 0001437749-26-037777.xml"):
+    for f in ("FAKECO_SEC_13G_2026-12-04__FAKE SCHEDULE 13G 0001595888-26-000160.xml",
+              "FAKECO_SEC_13G_2026-12-03__FAKE SCHEDULE 13G-A 0001595888-26-000130.xml",
+              "FAKECO_SEC_FORM4_2026-12-05__FAKE FORM 4 0001437749-26-037777.xml"):
         (d / f).write_text("FAKE")
     s = morning.files_sentence(morning.new_files(pod, "FAKECO", AS_OF))
     assert s == "3 new files in the pod since Sun 6 Dec: two 13G ownership filings and a Form 4 insider trade."
