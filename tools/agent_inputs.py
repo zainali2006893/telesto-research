@@ -567,6 +567,8 @@ A4_MAX_CHARS = 400_000   # about 100k tokens (it was over 450k on a name with 8 
 # Dated tables (macro series, alternative data, Bloomberg/Capital IQ exports) are cut to their most recent rows
 # for the agents that only need the recent trend. A2 and A4 keep whole files: they check numbers against raw.
 CSV_WINDOW_DAYS = {"A5": 730, "A6": 730, "A9": 730}
+LEDGER_AGENTS = ("A0", "A3", "A4", "A5", "A6", "A7", "A9", "A13", "A14", "A15")   # read checked facts first
+LEDGER_ROWS = 150
 
 
 def a4_plan(files: list[tuple[str, Path]]) -> dict:
@@ -719,6 +721,19 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
             ev_text = evidence_log.markdown(items, f"What's new: {ticker}") if items else ""
         except Exception:
             ev_text = ""
+    led_text = ""
+    if name_dir is not None and not spec.desk and agent in LEDGER_AGENTS:
+        try:
+            import ledger
+            rows = ledger.facts(pod, ticker=ticker, as_of=as_of, limit=LEDGER_ROWS)
+            led_text = ledger.markdown(rows, f"Checked facts: {ticker}") if rows else ""
+        except Exception:
+            led_text = ""
+    if led_text:
+        lines += [f"- {ticker}/checked facts (the evidence ledger: quotes already found word for word in raw/; "
+                  "cite each with the [src: ...] it carries)"]
+        lines += ["", f"===== FILE: {ticker}/checked facts =====", led_text.rstrip(),
+                  f"===== END: {ticker}/checked facts ====="]
     if ev_text:
         lines += [f"- {ticker}/what's new (dated stream of new files, read-throughs, big moves, tracker and indicator "
                   "moves: leads to check against the sources it names)"]

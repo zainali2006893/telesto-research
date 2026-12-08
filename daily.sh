@@ -26,6 +26,7 @@ echo "== What changed (calls, reports, footnotes, insiders) =="; python3 tools/c
 echo "== Trackers (incl. Taiwan monthly revenue from the sector packs) =="
 python3 tools/trackers.py run || echo "(a tracker had a problem; carrying on)"
 python3 tools/trackers.py digest --save > /dev/null && echo "Tracker digest saved in data/trackers/"
+echo "== Evidence ledger (facts checked word for word against raw/) =="; python3 tools/ledger.py build || echo "(ledger rebuild had a problem; carrying on)"
 echo "== Read-throughs (facts from companies linked on your supply-chain map) =="
 python3 tools/read_throughs.py build || echo "(read-throughs had a problem; carrying on)"
 echo "== Idea screens (free; the pitch writer runs from the Ideas tab) =="; python3 tools/ideas.py screen || echo "(idea screens had a problem; carrying on)"
