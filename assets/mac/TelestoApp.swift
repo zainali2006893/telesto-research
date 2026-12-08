@@ -7,12 +7,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelega
     var webView: WKWebView!
     var server: Process?
     var port: Int = 8765
+    var podRoot: String = ""
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenus()
-        let podRoot = resolvePodRoot()
-        port = pickPort(start: 8765)
-        startServer(podRoot: podRoot, port: port)
+        podRoot = resolvePodRoot()
+        // If the app is already running (./pod in Terminal), show that one instead of starting a second server
+        // on the same files: two servers would both refresh prices and run the same queue.
+        if serverAnswers(port: 8765) {
+            port = 8765
+        } else {
+            port = pickPort(start: 8765)
+            startServer(podRoot: podRoot, port: port)
+        }
 
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1360, height: 880)
         let width = min(1440, max(1080, screen.width * 0.88))
@@ -24,7 +31,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelega
                           backing: .buffered, defer: false)
         window.title = "Telesto Research"
         window.delegate = self
-        window.backgroundColor = NSColor(red: 0.071, green: 0.051, blue: 0.133, alpha: 1.0)
+        window.backgroundColor = NSColor.windowBackgroundColor   // follows the Mac's light or dark mode
 
         let config = WKWebViewConfiguration()
         webView = WKWebView(frame: window.contentView!.bounds, configuration: config)
@@ -34,7 +41,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelega
         window.contentView?.addSubview(webView)
         window.makeKeyAndOrderFront(nil)
 
-        waitAndLoad(attempts: 40)
+        waitAndLoad(attempts: 100)   // up to 20 seconds: the first page reads every company
     }
 
     func resolvePodRoot() -> String {
@@ -43,6 +50,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelega
             return configured
         }
         return Bundle.main.bundleURL.deletingLastPathComponent().path
+    }
+
+    func serverAnswers(port: Int) -> Bool {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/api/stamp") else { return false }
+        var ok = false
+        let done = DispatchSemaphore(value: 0)
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 0.6
+        URLSession.shared.dataTask(with: req) { _, resp, _ in
+            if let http = resp as? HTTPURLResponse, http.statusCode == 200 { ok = true }
+            done.signal()
+        }.resume()
+        _ = done.wait(timeout: .now() + 1.0)
+        return ok
     }
 
     func pickPort(start: Int) -> Int {
@@ -77,6 +98,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelega
         let extraPaths = "\(home)/.local/bin:\(home)/.claude/local:\(home)/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin"
         env["PATH"] = extraPaths + ":" + (env["PATH"] ?? "/usr/bin:/bin")
         proc.environment = env
+        // The server's messages go to runs/mac_app.log, so a blank window can be explained.
+        let logDir = podRoot + "/runs"
+        try? FileManager.default.createDirectory(atPath: logDir, withIntermediateDirectories: true)
+        let logPath = logDir + "/mac_app.log"
+        FileManager.default.createFile(atPath: logPath, contents: nil)
+        if let log = FileHandle(forWritingAtPath: logPath) {
+            proc.standardOutput = log
+            proc.standardError = log
+        }
         try? proc.run()
         server = proc
     }
@@ -94,6 +124,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelega
                 DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
                     self.waitAndLoad(attempts: attempts - 1)
                 }
+            } else {
+                DispatchQueue.main.async { self.showStartError() }
             }
         }
         task.resume()
@@ -135,7 +167,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelega
         return nil
     }
 
+    func showStartError() {
+        let page = """
+        <html><body style="font: 14px -apple-system, sans-serif; padding: 40px; max-width: 640px; color: #1C1B18">
+        <h2>Telesto Research didn't start</h2>
+        <p>The app server in <code>\(podRoot)</code> did not answer within 20 seconds.</p>
+        <p>What it printed is in <code>\(podRoot)/runs/mac_app.log</code>.</p>
+        <p>To see it working another way, open Terminal and run <code>cd ~/Documents/pod</code> then <code>./pod</code>.</p>
+        </body></html>
+        """
+        webView.loadHTMLString(page, baseURL: nil)
+    }
+
     @objc func reloadPage(_ sender: Any?) { webView?.reload() }
+
+    @objc func openInBrowser(_ sender: Any?) {
+        if let url = webView?.url, url.scheme == "http" { NSWorkspace.shared.open(url) }
+    }
 
     func setupMenus() {
         let bar = NSMenu()
@@ -161,6 +209,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelega
         bar.addItem(viewItem)
         let viewMenu = NSMenu(title: "View")
         viewMenu.addItem(withTitle: "Reload", action: #selector(reloadPage(_:)), keyEquivalent: "r")
+        viewMenu.addItem(withTitle: "Open in Browser", action: #selector(openInBrowser(_:)), keyEquivalent: "O")
+        viewMenu.addItem(NSMenuItem.separator())
+        viewMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         viewItem.submenu = viewMenu
 
         NSApp.mainMenu = bar

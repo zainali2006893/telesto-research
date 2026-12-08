@@ -8,6 +8,7 @@
     ./pod agent A6 CBRS       run one agent (gate first, guard your files, check the output)
     ./pod file                file everything in inbox/ into raw/ and lock it (filer + raw_guard)
     ./pod daily               the daily mechanical run (daily.sh)
+    ./pod mac [--applications]  build the Telesto Research Mac app (a window around ./pod app; Mac only)
 
 `pod run` never writes your words. When it reaches a step that is yours (first read, estimates, thesis,
 rebuttals, memo, rules sheet, your call) it stops and says exactly what to do, then you run it again.
@@ -124,8 +125,14 @@ def main(argv=None) -> int:
     a_pr.add_argument("--layer", type=int, default=0)
     a_rt = sub.add_parser("readthroughs", help="rebuild the read-through log from your supply-chain map (facts only)")
     a_rt.add_argument("ticker", nargs="?")
+    a_mac = sub.add_parser("mac", help="build the Telesto Research Mac app (Mac only)")
+    a_mac.add_argument("--applications", action="store_true", help="also put a copy in ~/Applications")
     a = ap.parse_args(argv)
     pod = Path(a.pod)
+    if a.cmd == "mac":
+        import build_mac_app
+        print(f"Built {build_mac_app.build(pod, applications=a.applications)}")
+        return 0
     if a.cmd is None:  # plain ./pod, or a double-click in Finder: start the app
         import pod_app
         return pod_app.serve(pod, 8765, open_browser=True)

@@ -4,12 +4,18 @@
 What it is: a Dock app that starts the pod's app server in the background, shows it in its own window
 (not a browser tab), and stops the server when you quit. Same pages, same files, same rules: nothing new
 can trade, and the server still only listens on 127.0.0.1.
-Needs: Apple's free Command Line Tools (for `swiftc`). If `swiftc` is missing: run `xcode-select --install`.
-Output: "Telesto Research.app" in the pod folder (gitignored). Drag it to the Dock. Re-run after moving the pod.
+Thin on purpose: the .app holds no copy of the pod. It runs tools/pod_app.py from your pod folder
+(~/Documents/pod), so `git pull` updates what you see; rebuild only when assets/mac/TelestoApp.swift changes
+(the changelog says so). If the app is already running from Terminal (./pod), the window shows that one instead
+of starting a second server. The server's messages go to runs/mac_app.log.
+Needs: Apple's free Command Line Tools (for `swiftc`; you have them if git works). Without `swiftc` it builds a
+plain launcher instead: the same app icon, but the pages open in your browser.
+Output: "Telesto Research.app" in the pod folder (gitignored). Drag it to the Dock, or use --applications to
+put a copy in ~/Applications too. Re-run after moving the pod.
 You never need it: `./pod` (or double-clicking Pod.command) does the same in your browser.
 
 Usage:
-    python3 tools/build_mac_app.py
+    python3 tools/build_mac_app.py [--applications]     (or ./pod mac)
 """
 from __future__ import annotations
 
@@ -44,12 +50,46 @@ def build_icns(png: Path, out_icns: Path) -> bool:
         return False
 
 
-def build(pod: Path = POD) -> Path:
+def info_plist(pod: Path, has_icon: bool, executable: str = "TelestoResearch") -> str:
+    icon_xml = "  <key>CFBundleIconFile</key><string>AppIcon</string>\n" if has_icon else ""
+    root = str(pod.resolve()).replace("&", "&amp;").replace("<", "&lt;")
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+        '<plist version="1.0"><dict>\n'
+        '  <key>CFBundleName</key><string>Telesto Research</string>\n'
+        '  <key>CFBundleIdentifier</key><string>local.telesto.research</string>\n'
+        f'  <key>CFBundleExecutable</key><string>{executable}</string>\n'
+        '  <key>CFBundlePackageType</key><string>APPL</string>\n'
+        '  <key>CFBundleShortVersionString</key><string>1.1</string>\n'
+        '  <key>LSMinimumSystemVersion</key><string>13.0</string>\n'
+        '  <key>NSHighResolutionCapable</key><true/>\n'
+        # the window loads http://127.0.0.1 only: allow plain http to this computer and nothing else
+        '  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>\n'
+        f'{icon_xml}'
+        f'  <key>PodRoot</key><string>{root}</string>\n'
+        '</dict></plist>\n'
+    )
+
+
+def launcher_script(pod: Path) -> str:
+    """Used when swiftc is missing: start the same app server from the pod folder and open it in the browser."""
+    root = str(pod.resolve()).replace("'", "'\\''")
+    return ("#!/bin/bash\n"
+            "# Telesto Research launcher (no Swift compiler on this Mac): runs the app from the pod folder.\n"
+            f"cd '{root}' || exit 1\n"
+            'export PATH="$HOME/.local/bin:$HOME/.claude/local:$HOME/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"\n'
+            "PY=/usr/bin/python3\n"
+            "[ -x .venv/bin/python ] && PY=.venv/bin/python\n"
+            "if curl -s -m 1 http://127.0.0.1:8765/api/stamp >/dev/null; then open http://127.0.0.1:8765/; exit 0; fi\n"
+            "mkdir -p runs\n"
+            'exec "$PY" tools/pod_cli.py app >> runs/mac_app.log 2>&1\n')
+
+
+def build(pod: Path = POD, applications: bool = False) -> Path:
     if sys.platform != "darwin":
         raise SystemExit("This builds a Mac app, so it only runs on a Mac. Use ./pod instead.")
     swiftc = shutil.which("swiftc")
-    if not swiftc:
-        raise SystemExit("swiftc (Apple's Swift compiler) is missing. Run: xcode-select --install  then try again.")
     src = pod / "assets" / "mac" / "TelestoApp.swift"
     app = pod / "Telesto Research.app"
     contents = app / "Contents"
@@ -61,22 +101,15 @@ def build(pod: Path = POD) -> Path:
     res.mkdir(parents=True)
 
     has_icon = build_icns(pod / "assets" / "brand" / "mark.png", res / "AppIcon.icns")
-    icon_xml = "  <key>CFBundleIconFile</key><string>AppIcon</string>\n" if has_icon else ""
-    plist = (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
-        '<plist version="1.0"><dict>\n'
-        '  <key>CFBundleName</key><string>Telesto Research</string>\n'
-        '  <key>CFBundleIdentifier</key><string>local.telesto.research</string>\n'
-        '  <key>CFBundleExecutable</key><string>TelestoResearch</string>\n'
-        '  <key>CFBundlePackageType</key><string>APPL</string>\n'
-        '  <key>CFBundleShortVersionString</key><string>1.0</string>\n'
-        '  <key>LSMinimumSystemVersion</key><string>13.0</string>\n'
-        f'{icon_xml}'
-        f'  <key>PodRoot</key><string>{pod.resolve()}</string>\n'
-        '</dict></plist>\n'
-    )
-    (contents / "Info.plist").write_text(plist, encoding="utf-8")
+    if not swiftc:
+        exe = macos / "TelestoLauncher"
+        exe.write_text(launcher_script(pod), encoding="utf-8")
+        exe.chmod(0o755)
+        (contents / "Info.plist").write_text(info_plist(pod, has_icon, "TelestoLauncher"), encoding="utf-8")
+        print("swiftc isn't installed, so this is the simple launcher: it opens the app in your browser. For the "
+              "app's own window, run  xcode-select --install  and build again.")
+        return _copy_to_applications(app) if applications else app
+    (contents / "Info.plist").write_text(info_plist(pod, has_icon), encoding="utf-8")
     env = {**os.environ, "CLANG_MODULE_CACHE_PATH": "/tmp/telesto_clang_cache"}
     subprocess.run(
         [swiftc, str(src), "-O", "-module-cache-path", "/tmp/telesto_swift_cache",
@@ -84,9 +117,25 @@ def build(pod: Path = POD) -> Path:
          "-o", str(macos / "TelestoResearch")],
         check=True, env=env,
     )
-    return app
+    return _copy_to_applications(app) if applications else app
+
+
+def _copy_to_applications(app: Path) -> Path:
+    dest_dir = Path.home() / "Applications"
+    dest_dir.mkdir(exist_ok=True)
+    dest = dest_dir / app.name
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(app, dest, symlinks=True)
+    return dest
+
+
+def main(argv=None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    out = build(applications="--applications" in args)
+    print(f"Built {out}")
+    return 0
 
 
 if __name__ == "__main__":
-    out = build()
-    print(f"Built {out}")
+    sys.exit(main())

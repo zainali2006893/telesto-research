@@ -2,6 +2,12 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## The Mac app, tidied up (2026-12-08)
+- **`./pod mac` builds Telesto Research.app** (add `--applications` to also put it in your Applications folder). It is a thin window: it runs the app straight from ~/Documents/pod, so `git pull` keeps it up to date. Rebuild only when a changelog entry says the Mac app changed.
+- If the app is already running from Terminal, the window shows that one instead of starting a second copy.
+- If it can't start, the window says so and points to runs/mac_app.log instead of staying blank. The window follows your Mac's light or dark mode. New menu items: Open in Browser (Shift+Cmd+O) and Close Window (Cmd+W).
+- Without Apple's Swift compiler, it builds a simple launcher instead that opens the app in your browser.
+
 ## Coverage grid (2026-12-08)
 - **Every company against the same ten questions, in one table.** Open it with **Coverage grid** on the Companies tab, or press **G**. The questions: is your thesis written, is your edge written, how many facts are checked (and have new filings arrived since), is the street view in, has the bear case been answered, is management's track record in, how many rules are precise, days to the next event, drafts waiting, and how many of your themes name it.
 - Companies with the most gaps come first, so the top rows show where your next hour of research should go. Hover a cell for why; click a row to open the company. Answers are cached and only rebuilt when that company's files change.
