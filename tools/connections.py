@@ -88,15 +88,19 @@ def concepts(pod: Path) -> list[str]:
     return [v for k, v in sorted(out.items()) if len(k) >= 2]
 
 
+def _exact(term: str) -> bool:
+    """Short capital-letter terms (HBM, CPO) match case-sensitively, so 'hbm' in a URL doesn't count."""
+    return term.isupper() and len(term) <= 5
+
+
 def _term_re(term: str) -> re.Pattern:
-    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])",
-                      0 if term.isupper() and len(term) <= 5 else re.I)
+    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", 0 if _exact(term) else re.I)
 
 
 def mentions(pod: Path, terms: list[str], as_of: dt.date) -> dict[str, dict[str, list[tuple[dt.date, str, str]]]]:
     """ticker -> term -> [(date, file, sentence)] from text filings and calls in raw/, newest first."""
     import rawtext
-    pats = [(t, _term_re(t)) for t in terms]
+    pats = [(t, _term_re(t), t if _exact(t) else t.lower(), _exact(t)) for t in terms]
     out: dict[str, dict[str, list]] = {}
     for nd in sorted((pod / "names").glob("*")) if (pod / "names").exists() else []:
         raw = nd / "raw"
@@ -116,7 +120,12 @@ def mentions(pod: Path, terms: list[str], as_of: dt.date) -> dict[str, dict[str,
                     text = rawtext.normalise(rawtext.read_text(f))
                 except Exception:
                     continue
-                for term, pat in pats:
+                low = text.lower()
+                for term, pat, needle, exact in pats:
+                    # fast first pass: a plain substring check skips the regex for terms the file never mentions
+                    # (Zain's real filings are megabytes long; a case-blind regex per term per file hung the build)
+                    if needle not in (text if exact else low):
+                        continue
                     m = pat.search(text)
                     if m:
                         a = max(0, text.rfind(". ", 0, m.start()) + 2)

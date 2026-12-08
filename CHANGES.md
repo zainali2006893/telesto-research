@@ -2,6 +2,9 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Fix: connections build no longer hangs (2026-12-08)
+- `python3 tools/connections.py build` got stuck on long filings: it ran a slow search for every tracked word over every file. It now does a quick check first and only searches files that contain the word. On a 4 MB test filing with 300 words it went from 16 seconds to under 1.
+
 ## The Mac app, tidied up (2026-12-08)
 - **`./pod mac` builds Telesto Research.app** (add `--applications` to also put it in your Applications folder). It is a thin window: it runs the app straight from ~/Documents/pod, so `git pull` keeps it up to date. Rebuild only when a changelog entry says the Mac app changed.
 - If the app is already running from Terminal, the window shows that one instead of starting a second copy.

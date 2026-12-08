@@ -187,3 +187,17 @@ def test_company_page_and_theme_page_show_the_line(tmp_path):
     assert "Linked to" in company_page._linked_themes(pod, "FAKEA", AS_OF)
     page = themes.render(pod, AS_OF)
     assert "id='theme-fake2'" in page and "Linked to" in page
+
+
+def test_mentions_fast_on_big_filings(tmp_path):
+    """FAKE: a 4 MB filing and 300 terms, most never mentioned, must scan in well under a few seconds."""
+    import time
+    d = tmp_path / "names" / "FAKEZ" / "raw" / "2026-12-01"
+    d.mkdir(parents=True)
+    (d / "FAKEZ_SEC_10K_2026-12-01.txt").write_text(("FAKE filler about revenue and costs. " * 110_000)
+                                                     + "Supply of HBM stayed tight. ")
+    terms = ["HBM"] + [f"fake term {i}" for i in range(300)]
+    t0 = time.time()
+    m = cx.mentions(tmp_path, terms, dt.date(2026, 12, 8))
+    assert time.time() - t0 < 5
+    assert "HBM" in m["FAKEZ"] and len(m["FAKEZ"]) == 1
