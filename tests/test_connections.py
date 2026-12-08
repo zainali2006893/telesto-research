@@ -1,0 +1,146 @@
+"""Connections engine: links between themes, companies and concepts. FAKE data only."""
+import datetime as dt
+import json
+
+import connections as cx
+
+AS_OF = dt.date(2026, 12, 8)
+
+MAP = """# FAKE supply-chain map
+### FAKEA
+Suppliers: FAKEB
+Peers: FAKEP
+Shared bottlenecks: FAKEHBM
+
+### FAKEB
+Customers: FAKEA
+
+### FAKEL
+Shared bottlenecks: FAKEHBM
+
+### FAKES
+Shared bottlenecks: FAKEHBM
+"""
+
+
+def make_pod(tmp_path):
+    p = tmp_path / "pod"
+    (p / "desk" / "themes").mkdir(parents=True)
+    (p / "desk" / "supply_chain_map.md").write_text(MAP)
+    (p / "desk" / "themes" / "fake.md").write_text("# FAKE memory theme\nQuestion: ?\nTickers: FAKEA\n")
+    for t in ("FAKEA", "FAKEB", "FAKEL", "FAKES", "FAKEP", "FAKEC", "FAKED", "FAKEE"):
+        (p / "names" / t / "raw").mkdir(parents=True)
+    (p / "names" / "FAKEL" / "rules_sheet.md").write_text("| Field | Value |\n|---|---|\n| Status | Long |\n")
+    (p / "names" / "FAKES" / "rules_sheet.md").write_text("| Field | Value |\n|---|---|\n| Status | Short |\n")
+    return p
+
+
+def call(pod, t, day, text):
+    d = pod / "names" / t / "raw" / day
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{t}_TRANSCRIPT_FAKE.txt").write_text(text)
+
+
+def prices(pod, t, vals):
+    d = pod / "data" / "prices"
+    d.mkdir(parents=True, exist_ok=True)
+    start = AS_OF - dt.timedelta(days=len(vals) - 1)
+    (d / f"{t}.csv").write_text("date,close\n" + "".join(
+        f"{start + dt.timedelta(days=i)},{v}\n" for i, v in enumerate(vals)))
+
+
+def test_long_and_short_sharing_a_bottleneck_is_loud(tmp_path):
+    pod = make_pod(tmp_path)
+    res = cx.build(pod, AS_OF)
+    swp = [x for x in res["found"] if x["kind"] == "shared weak point"]
+    loud = [x for x in swp if x["loud"]]
+    assert loud and {"FAKEL", "FAKES"} <= set(loud[0]["path"])
+    assert res["found"][0]["loud"]                       # loud ones lead
+    assert "Weakest link" in loud[0]["steps"][-1]
+    assert (pod / "data" / "connections" / f"links_{AS_OF}.json").exists()
+
+
+def test_who_loses_names_map_peers_outside_the_theme(tmp_path):
+    pod = make_pod(tmp_path)
+    res = cx.build(pod, AS_OF)
+    wl = [x for x in res["found"] if x["kind"] == "who loses"]
+    assert [x["path"][-1] for x in wl] == ["FAKEP"]
+    assert "never a call" in wl[0]["steps"][2]
+
+
+def test_bridge_via_a_reported_concept(tmp_path):
+    pod = make_pod(tmp_path)
+    call(pod, "FAKEC", "2026-11-20", "Our FAKEHBM supply is tight. Demand for FAKEHBM grew.")
+    res = cx.build(pod, AS_OF)
+    br = [x for x in res["found"] if x["kind"] == "hidden bridge"]
+    ends = {x["path"][-1] for x in br}
+    assert "FAKEC" in ends                               # theme -> FAKEA -> FAKEHBM -> FAKEC
+    one = [x for x in br if x["path"][-1] == "FAKEC"][0]
+    assert any("FAKEC_TRANSCRIPT_FAKE.txt" in s for s in one["sources"])
+
+
+def test_spreading_needs_three_new_and_few_before(tmp_path):
+    pod = make_pod(tmp_path)
+    (pod / "names" / "FAKEC" / "kpi_terms.txt").write_text("FAKEWORD\n")
+    for t in ("FAKEC", "FAKED", "FAKEE"):
+        call(pod, t, "2026-11-30", f"We now see FAKEWORD everywhere at {t}.")
+    res = cx.build(pod, AS_OF)
+    sp = [x for x in res["found"] if x["kind"] == "spreading"]
+    assert sp and "FAKEWORD" in sp[0]["title"]
+    # the same word mentioned by two firms in the window before: no longer new
+    for t in ("FAKEC", "FAKED"):
+        call(pod, t, "2026-07-01", "FAKEWORD was already here.")
+    res = cx.build(pod, AS_OF)
+    assert not [x for x in res["found"] if x["kind"] == "spreading"]
+
+
+def test_future_and_stale_files_are_not_read(tmp_path):
+    pod = make_pod(tmp_path)
+    call(pod, "FAKEC", "2026-12-20", "FAKEHBM from the future.")
+    call(pod, "FAKED", "2025-06-01", "FAKEHBM from long ago.")
+    g = cx.graph(pod, AS_OF)
+    assert "FAKEC" not in g["mentions"] and "FAKED" not in g["mentions"]
+
+
+def test_not_moved_yet_on_map_links(tmp_path):
+    pod = make_pod(tmp_path)
+    prices(pod, "FAKEA", [100] * 5 + [100, 103, 106, 108, 110, 112])
+    prices(pod, "FAKEB", [50] * 11)
+    res = cx.build(pod, AS_OF)
+    nm = [x for x in res["found"] if x["kind"] == "not moved yet"]
+    assert nm and nm[0]["path"] == ["FAKEA", "FAKEB"]
+
+
+def test_hubs_are_left_out_of_bridges():
+    edges = [("H", f"X{i}", "b", "", "") for i in range(8)] + [(f"Y{i}", f"Z{i}", "b", "", "") for i in range(3)]
+    assert "H" in cx.hubs(edges)
+    assert cx.hubs(edges[:5]) == set()                   # too small a map to judge
+
+
+def test_map_and_themes_never_written(tmp_path):
+    pod = make_pod(tmp_path)
+    before = (pod / "desk" / "supply_chain_map.md").read_text(), (pod / "desk" / "themes" / "fake.md").read_text()
+    cx.build(pod, AS_OF)
+    after = (pod / "desk" / "supply_chain_map.md").read_text(), (pod / "desk" / "themes" / "fake.md").read_text()
+    assert before == after
+
+
+def test_cards_and_markdown(tmp_path):
+    pod = make_pod(tmp_path)
+    assert cx.cards_html(pod) == ""
+    cx.build(pod, AS_OF)
+    h = cx.cards_html(pod, limit=2)
+    assert h.count("ovcard link") == 2 and "never a call" in h
+    md = cx.markdown(cx.latest(pod))
+    assert "Reasoning:" in md and "1. " in md
+    json.loads((pod / "data" / "connections" / f"links_{AS_OF}.json").read_text())
+
+
+def test_overnight_builds_links_and_morning_shows_them(tmp_path):
+    import overnight
+    pod = make_pod(tmp_path)
+    out = overnight.run(pod, AS_OF, dry_run=True)
+    assert "worth a look" in out["links"]
+    assert "Connections:" in (pod / "data" / "overnight" / f"log_{AS_OF}.md").read_text()
+    h = overnight.morning_html(pod)
+    assert "New link" in h and "ovgrid" in h
