@@ -167,5 +167,5 @@ def test_principles_quotes_are_marked_and_skill_never_claims_to_be_him():
     for f in ("SKILL.md", "principles.md"):
         text = (POD / "skills" / "a14-investor-lens" / f).read_text()
         assert "Pasquet" not in text and "Alix" not in text
-    page_btn = company_page.rail_html(POD, "FAKECO", POD / "examples" / "FAKECO", [], True)
-    assert "openChat('A14','FAKECO')" in page_btn and "Debate my thesis" in page_btn
+    import ask
+    assert ask.route("debate", "FAKECO")["agent"] == "A14"   # the dock's Debate mode on a company page

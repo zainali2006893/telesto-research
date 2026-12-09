@@ -27,7 +27,8 @@ def _page(pod):  # noqa: F811
 
 
 def test_report_has_no_per_section_ask_buttons(pod):  # noqa: F811
-    page = _page(pod).split("<aside class='rail'")[0]   # the Drafts tray keeps its one "Then" step per draft
+    full = _page(pod)   # the Drafts tray (folded under the header) keeps its one "Then" step per draft
+    page = full.split("<details class='rail tray'")[0] + full.split("<div class='rpane' data-k='activity'>")[1]
     for gone in ("Ask for the street&#x27;s view", "Find the limits to growth", "Check management&#x27;s track record",
                  "Ask for a valuation draft", "Find outside signals", "Compare ways to express it", "Pick for me"):
         assert gone not in page, gone

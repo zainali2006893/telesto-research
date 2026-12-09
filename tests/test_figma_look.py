@@ -137,7 +137,7 @@ def test_morning_desk_cards_have_one_primary_button(pod):  # noqa: F811
 def test_company_page_has_three_columns_and_no_order_controls(pod):  # noqa: F811
     html = pod_app.page(pod, main_only=True)
     names = html.split('id="names"')[1].split("<section")[0]
-    assert "<nav class='lnav'" in names and "<div class='rep'>" in names and "<aside class='rail'" in names
+    assert "<nav class='lnav'" in names and "<div class='rep'>" in names and "<details class='rail tray'" in names
     assert "askPreview('FAKECO')" in names and "Review side by side" in names and "THE VIEW IN ONE LINE" in names
     assert "data-k='activity'" in names and "Running quietly" not in names
     assert not re.search(r"(?i)\b(buy|sell) (now|order)\b|place order", names)

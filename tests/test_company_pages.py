@@ -105,8 +105,9 @@ def test_company_page_reads_like_a_report(pod):  # noqa: F811
     page = html.split('id="names"')[1].split("<section")[0]
     for title in ("Next:", "Thesis", "What the street thinks", "Why we differ", "Facts", "Valuation",
                   "Sentiment and positioning", "Risks and bear case", "Signposts and exit rules", "Activity",
-                  "Ask for something", "Drafts", "On this page", "Debate my thesis"):
+                  "Ask for something", "Drafts", "On this page"):
         assert title in page, title
+    assert "Debate my thesis" not in page   # one chat: the dock on the right (Zain, 2026-12-09)
     assert "Only you write this" in page and "Approve" in page and "Comment" in page and "Review side by side" in page
     assert "Write your rebuttals" in page and "Talk it through" in page     # bear panel draft: could change the thesis
     import re

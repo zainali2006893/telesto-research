@@ -54,6 +54,33 @@ def ideas_dir(pod: Path) -> Path:
     return pod / "desk" / "ideas"
 
 
+BRIEF_MAX = 1200   # characters
+
+
+def brief_path(pod: Path) -> Path:
+    return ideas_dir(pod) / "brief.md"
+
+
+def read_brief(pod: Path) -> str:
+    """Zain's optional line on what kind of ideas he wants. Empty = the default mix of screens."""
+    try:
+        return brief_path(pod).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def save_brief(pod: Path, text: str) -> dict:
+    """Saves exactly what Zain typed (his words; agents only read it). Blank clears it back to the default."""
+    text = (text or "").strip()
+    if len(text) > BRIEF_MAX:
+        return {"ok": False, "message": f"Keep it under {BRIEF_MAX} characters."}
+    p = brief_path(pod)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text + ("\n" if text else ""), encoding="utf-8")
+    return {"ok": True, "message": "Saved. The next pitches lean that way." if text else
+            "Cleared. The pitch writer goes back to the default mix."}
+
+
 def _prices(p: Path, as_of: dt.date) -> list[tuple[dt.date, float]]:
     out = []
     with open(p, newline="") as f:
@@ -435,6 +462,8 @@ def since_move(pod: Path, row: dict, as_of: dt.date) -> float | None:
 # ---------- the Ideas tab ----------
 
 CSS = """
+.ibrief{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end}.ibrief label{flex:1 1 100%}
+.ibrief textarea{flex:1;min-width:240px;font:14px/1.5 Inter,system-ui,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical}
 .idea{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:12px}
 .idea .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
 .idea .tk{font:600 20px/1.2 var(--serif)}.idea details .md{background:var(--card2);border-radius:8px;padding:10px 14px;margin-top:6px}
@@ -481,19 +510,20 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
         texts[(d, t)] = p.read_text(encoding="utf-8", errors="replace")
     cand = sorted(ideas_dir(pod).glob("candidates_*.md")) if ideas_dir(pod).exists() else []
     today_done = any(p.stem == as_of.isoformat() for p in pitch_files(pod))
+    brief = read_brief(pod)
     out = [theme.page_head("Ideas · 1 to 3 pitches a day", "Idea log", "Every pitch, including the ones you passed on."),
-           "<p class='purpose'>Free Python screens run growth, value, quality, short and special-situation tests on "
-           "SEC numbers, and look for sell-offs, cheap multiples, stocks splitting away from semis, Taiwan sales "
-           "speeding up, names on your maps you don't follow yet, and the weekly radar's cards. Names you already hold "
-           "or follow are always left out. The pitch writer turns the best 1 to 3 into short "
-           "analyst-to-PM pitches. You decide: Look closer (sets up a company page), Pass, or Later. Not a buy or "
-           "sell list.</p>",
+           "<div class='card ibrief'><label for='idea_brief'><b>What kind of ideas do you want?</b> "
+           "<span class='muted small'>Optional. Leave it empty for the default mix.</span></label>"
+           f"<textarea id='idea_brief' rows='2' maxlength='{BRIEF_MAX}' placeholder='For example: shorts among "
+           f"AI hardware suppliers, or Asian memory names priced for a downturn'>{e(brief)}</textarea>"
+           "<button class='run ghost' onclick='saveBrief()'>Save</button></div>",
            f"<div class='card'><button class='run' onclick='findIdeas()'{'' if have else ' disabled'}>"
            f"{'Find more ideas now' if today_done else 'Find today’s ideas'}</button> "
            "<button class='run ghost' onclick='runScreens()'>Run the free screens only</button>"
-           + "<div class='small muted' style='margin-top:6px'>The screens cost nothing. The pitch writer uses your "
-             f"Claude plan once per click. Screened: your names plus {len(universe(pod))} stocks you don't follow yet "
-             "(the sector packs' universe lists).</div>"
+           + "<details class='small muted' style='margin-top:8px'><summary>How it works</summary>Free screens on SEC "
+             "numbers find candidates (growth, value, quality, short, special situations, sell-offs, names on your maps). "
+             f"Your own names are left out. The pitch writer uses your Claude plan once per click and writes the best "
+             f"1 to 3. Screened: {len(universe(pod))} stocks you don't follow yet.</details>"
            + (f"<details style='margin-top:8px'><summary>Latest screen results ({e(cand[-1].stem.split('_')[-1])})"
               f"</summary>{dashboard.md(cand[-1].read_text(encoding='utf-8', errors='replace').split(chr(10), 1)[-1], compact_tags=True)}"
               "</details>" if cand else "") + "</div>", run_state(pod)]
@@ -541,7 +571,9 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
 
 
 JS = r"""
-function ideaAct(d,t,s){ api('/api/idea',{date:d,ticker:t,status:s}).then(function(j){ after(j); if(j.ok&&s==='look') setTimeout(function(){location.hash='#name-'+t;},700); }); }
+function ideaAct(d,t,s,el){ el=el||(window.event&&window.event.target); if(s!=='later'&&window.deskGone&&el&&el.closest('.ditem')) deskGone(el);
+  api('/api/idea',{date:d,ticker:t,status:s}).then(function(j){ after(j); if(j.ok&&s==='look') setTimeout(function(){location.hash='#name-'+t;},700); }); }
+function saveBrief(){ var b=document.getElementById('idea_brief'); api('/api/ideas/brief',{text:b?b.value:''}).then(function(j){ toast(j.message); if(j.ok) b.blur(); }); }
 function findIdeas(){ api('/api/ideas/find',{}).then(after); }
 function runScreens(){ api('/api/ideas/screen',{}).then(after); }
 """

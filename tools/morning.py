@@ -210,9 +210,42 @@ def markets_html(moves: dict, book_pct: float | None = None) -> str:
     return f"<div class='mkts'>{''.join(cells)}</div>"
 
 
-def _item(kind: str, cls: str, title: str, say: str, primary: str, quiet: list[str], extra: str = "") -> dict:
+def _item(kind: str, cls: str, title: str, say: str, primary: str, quiet: list[str], extra: str = "",
+          key: str = "") -> dict:
     say = (say[:1].upper() + say[1:]) if say else say
-    return {"kind": kind, "cls": cls, "title": title, "say": say, "primary": primary, "quiet": quiet, "extra": extra}
+    return {"kind": kind, "cls": cls, "title": title, "say": say, "primary": primary, "quiet": quiet, "extra": extra,
+            "key": key}
+
+
+# ---------- dismissing a desk card (the x on a move, a risk-flag line or a limit) ----------
+
+DISMISS_DAYS = 30   # a dismissed card's key is forgotten after this; keys carry their day, so it can't come back sooner
+
+
+def _dismiss_path(pod: Path) -> Path:
+    return pod / "alerts" / "desk_dismissed.json"
+
+
+def dismissed(pod: Path) -> dict:
+    try:
+        return json.loads(_dismiss_path(pod).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def dismiss(pod: Path, key: str, today: dt.date | None = None) -> dict:
+    """Hide one desk card for good (display only: alerts, logs and the evidence stream keep everything)."""
+    key = (key or "").strip()
+    if not key or len(key) > 200:
+        return {"ok": False, "message": "Nothing to dismiss."}
+    today = today or dt.date.today()
+    keep = {k: d for k, d in dismissed(pod).items()
+            if (today - dt.date.fromisoformat(d)).days <= DISMISS_DAYS}
+    keep[key] = today.isoformat()
+    p = _dismiss_path(pod)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(keep, indent=1), encoding="utf-8")
+    return {"ok": True, "message": "Dismissed. It won't come back to your desk."}
 
 
 def why_steps_html(steps: list[str]) -> str:
@@ -272,7 +305,8 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
                           f"<p>{e(ans['verdict'])}</p></div>")
                 primary = f"<a class='run' href='#drafts-{e(t)}'>Read the full answer</a>"
             items.append(_item(kind, "move", f"{t} {pct:+.1f}% {day_word}", say, primary,
-                               [f"<a class='run ghost' href='#name-{e(t)}'>Open company page</a>"], extra))
+                               [f"<a class='run ghost' href='#name-{e(t)}'>Open company page</a>"], extra,
+                               key=f"move|{t}|{move_day.isoformat()}"))
     try:
         flags = risk_flags.all_flags(pod, as_of)
     except Exception:
@@ -285,11 +319,11 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
             sorted({x["ticker"] for x in fresh}))
         items.append(_item(f["kind"] if len(fresh) == 1 else "Risk flags", "alert", title, f["steps"][0] + more + ".",
                            "<a class='run' href='#book'>See them on Book</a>", [],
-                           why_steps_html(f["steps"]) if len(fresh) == 1 else ""))
+                           why_steps_html(f["steps"]) if len(fresh) == 1 else "", key=f"flags|{as_of.isoformat()}"))
     for r in [r for r in ideas.load_log(pod) if r.get("status") == "new"][:3]:
         t = r.get("ticker", "")
         side = (r.get("side") or "").lower()
-        items.append(_item("New idea", "idea", f"{t}{(' · ' + side) if side else ''}: {r.get('idea', '')[:90]}",
+        items.append(_item("New idea", "newidea", f"{t}{(' · ' + side) if side else ''}: {r.get('idea', '')[:90]}",
                            "From the idea finder. A short analyst-to-PM pitch is ready to read; it never says buy or sell.",
                            "<a class='run' href='#ideas'>Open the pitch</a>",
                            [f"<button class='run ghost' onclick=\"ideaAct('{e(r.get('date', ''))}','{e(t)}','later')\">Later</button>",
@@ -312,8 +346,10 @@ def desk_items(pod: Path, g: dict, held: list[str], moves: dict, as_of: dt.date,
         items.append(_item("Limits to growth", "limit", f"{t}: {x['title']} is {limits.STATUS_WORD[x['status']].lower()}",
                            f"{limits._fmt(x['value'])} {x['metric']}; it bites at {x['bites_at']}. "
                            f"{limits.STATUS_HELP[x['status']]}",
-                           f"<a class='run' href='#sec-{e(t)}-limits'>Open the limits</a>", []))
-    return items
+                           f"<a class='run' href='#sec-{e(t)}-limits'>Open the limits</a>", [],
+                           key=f"limit|{t}|{x['title']}|{x['status']}"))
+    gone = dismissed(pod)
+    return [x for x in items if not x.get("key") or x["key"] not in gone]
 
 
 DESK_MAX = 3   # the desk shows the three most urgent things; the rest wait behind "More"
@@ -343,7 +379,9 @@ def new_flags(pod: Path, flags: list[dict], as_of: dt.date) -> list[dict]:
 
 
 def _row(i: int, x: dict) -> str:
-    return (f"<div class='ditem'><div class='num'>{i:02d}</div><div><div class='dt'><i class='{x['cls']}'></i>"
+    dx = (f"<button class='dx' title='Dismiss: hide this from your desk' aria-label='Dismiss' "
+          f"onclick=\"deskDismiss(this,{e(json.dumps(x['key']))})\">×</button>") if x.get("key") else ""
+    return (f"<div class='ditem'>{dx}<div class='num'>{i:02d}</div><div><div class='dt'><i class='{x['cls']}'></i>"
             f"{e(x['kind'])}</div><h3>{e(x['title'])}</h3><p class='say'>{e(x['say'])}</p>{x['extra']}"
             f"<div>{x['primary']}{''.join(x['quiet'])}</div></div></div>")
 
@@ -447,7 +485,17 @@ def catalysts_week_html(pod: Path, g: dict, as_of: dt.date) -> str:
             f"<a class='small' href='#calendar'>The full quarter →</a></div>")
 
 
+JS = r"""
+function deskGone(el){ var c=el&&el.closest('.ditem,div.idea'); if(!c) return;
+  c.style.transition='opacity .15s ease'; c.style.opacity='0'; setTimeout(function(){ c.style.display='none'; },160); }
+function deskDismiss(el,k){ deskGone(el); api('/api/desk/dismiss',{key:k}).then(after); }
+"""
+
 CSS = """
+.ditem{position:relative}
+.ditem .dx{position:absolute;top:14px;right:14px;width:28px;height:28px;border-radius:8px;border:0;background:transparent;
+  color:var(--muted);font-size:18px;line-height:1;cursor:pointer}
+.ditem .dx:hover{background:var(--card2);color:var(--ink)}
 .morning{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}.morning>.a{flex:999 1 560px;min-width:0}
 .morning>.b{flex:1 1 320px}.morning h3{font:500 18px/1.3 var(--serif);margin:12px 0 6px}
 details.move{border-top:1px solid var(--line);padding:8px 0}details.move summary{cursor:pointer;list-style:none}

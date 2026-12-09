@@ -78,9 +78,12 @@ main,footer{margin-left:var(--side-w)}main{padding:32px 40px 28px;max-width:none
   color:var(--side-ink);font:500 12.5px/1 "Inter",system-ui,sans-serif;text-align:left;padding:8px 10px;border-radius:7px;cursor:pointer}
 #look-btn:hover{background:rgba(255,255,255,.06);color:var(--side-on)}
 @media(max-width:1500px){:root{--side-w:60px}header.top .brand>div,nav.tabs a span,#look-btn .lbl{display:none}
-  nav.tabs a{justify-content:center;padding:0;font-size:0}nav.tabs a svg{width:18px;height:18px;margin:0}
+  nav.tabs a{justify-content:center;padding:0;font-size:0;gap:0;width:36px;height:36px;min-height:36px;margin:0 auto}
+  nav.tabs a svg{width:18px;height:18px;margin:0}
+  header.top{padding-left:0;padding-right:0;align-items:center}header.top .brand{padding:2px 0;justify-content:center;gap:0;margin:0 auto}
+  #cmdk-btn,#look-btn{left:12px;width:36px;padding:9px 0;text-align:center}
   #cmdk-btn{font-size:0;padding:9px}#cmdk-btn:before{content:"⌘K";font-size:11px}#cmdk-btn span{display:none}}
-.lnav,.rail{top:0;max-height:100vh}.namecard.on{margin:-32px -40px 0}
+.lnav{top:0;max-height:100vh}.namecard.on{margin:-32px -40px 0}
 
 /* type: Inter for the app, serif only inside research reports */
 h1{font:600 26px/1.2 "Inter",system-ui,sans-serif;letter-spacing:-.022em}

@@ -1217,26 +1217,19 @@ def _running_card(pod: Path, t: str, cur: dict | None, pending: list) -> str:
 
 
 def rail_html(pod: Path, t: str, name_dir: Path, waiting: list, have: bool, cur=None, pending=()) -> str:
-    debate = (f"<button class='debate' onclick=\"openAsk('debate','{e(t)}')\"{'' if have else ' disabled'}>"
-              "<svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7'>"
-              "<path d='M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'/></svg>Debate my thesis</button>")
+    """Drafts and Activity, folded into the report under the header. The chat lives only in the dock on the right
+    (Zain, 2026-12-09: one chat window, not two); its Debate mode is the thesis debate."""
     k = len(waiting)
+    running = _running_card(pod, t, cur, list(pending))
     tabs = (f"<div class='rtabs'><button data-k='drafts' onclick=\"railTab('{e(t)}','drafts')\">Drafts{f' · {k}' if k else ''}"
-            f"</button><button data-k='debate' onclick=\"railTab('{e(t)}','debate')\">Debate</button>"
-            f"<button data-k='activity' onclick=\"railTab('{e(t)}','activity')\">Activity</button></div>")
-    debate_pane = (
-        "<div class='dcard'><div class='kick'>Behavioural sparring partner</div><h4>Argue the thesis, one question at a time</h4>"
-        "<p class='snip'>A back-and-forth on this company's thesis with an investor who thinks about risk and reward, "
-        "what the market knows and where growth stops. It argues; you decide; it never writes your thesis.</p>"
-        f"<button class='run' onclick=\"openChat('A14','{e(t)}')\"{'' if have else ' disabled'}>Start the debate</button></div>"
-        "<div class='dcard'><div class='kick'>Sparring partner</div><h4>Talk a new fact through</h4>"
-        "<p class='snip'>Bring a headline or a half-formed idea. It asks what you would need to believe.</p>"
-        f"<button class='run ghost' onclick=\"talkIt('{e(t)}')\"{'' if have else ' disabled'}>Talk it through</button></div>")
-    return (f"<aside class='rail' id='rail-{e(t)}'>{debate}{tabs}"
-            f"<div class='rpane' data-k='drafts' id='drafts-{e(t)}'>{_running_card(pod, t, cur, list(pending))}"
-            f"{drafts_html(t, waiting)}</div>"
-            f"<div class='rpane' data-k='debate'>{debate_pane}</div>"
-            f"<div class='rpane' data-k='activity'>{_activity(pod, t, name_dir)}</div></aside>")
+            f"</button><button data-k='activity' onclick=\"railTab('{e(t)}','activity')\">Activity</button></div>")
+    label = (f"{k} draft{'s' if k != 1 else ''} waiting for you" if k else
+             "Working on it now" if running else "Drafts and activity")
+    return (f"<details class='rail tray' id='rail-{e(t)}'{' open' if (k or running) else ''}>"
+            f"<summary><span>{e(label)}</span><span class='muted small'>Nothing enters the report until you approve "
+            f"it</span></summary>{tabs}"
+            f"<div class='rpane' data-k='drafts' id='drafts-{e(t)}'>{running}{drafts_html(t, waiting)}</div>"
+            f"<div class='rpane' data-k='activity'>{_activity(pod, t, name_dir)}</div></details>")
 
 
 def head_html(n: dict, g: dict, pod: Path, name_dir: Path, waiting: list, busy: bool, in_book: bool) -> str:
@@ -1325,7 +1318,7 @@ def chart_markers(pod: Path, n: dict, as_of: dt.date) -> list[tuple[dt.date, str
 
 def render(n: dict, g: dict, pod: Path, have: bool, cur=None, pending=(), extra_bottom: str = "",
            head_extra: str = "", left: str = "", in_book: bool = False) -> str:
-    """One company: left = companies + 'On this page', middle = the report, right = Drafts / Debate / Activity.
+    """One company: left = companies + 'On this page', middle = the report (Drafts and Activity folded under the header); the docked chat is on the right.
     left: the company chips (the same for every company); the outline is added here."""
     t = n["ticker"]
     name_dir = n["dir"]
@@ -1347,12 +1340,13 @@ def render(n: dict, g: dict, pod: Path, have: bool, cur=None, pending=(), extra_
     return (f"<div class='namecard' id='name-{e(t)}'>{lnav}<div class='rep'>"
             + ask_html(t, have, busy)
             + head_html(n, g, pod, name_dir, waiting, bool(busy), in_book)
+            + rail_html(pod, t, name_dir, waiting, have, cur, pending)
             + _context_banners(n, pod, as_of) + price
             + sections_html(n, name_dir, pod, waiting, as_of=as_of)
             + (f"<div class='rsec'>{theme.kicker('Files and journal')}<div style='margin-top:14px'>{head_extra}</div>"
                f"{extra_bottom}</div>" if extra_bottom or head_extra else "")
             + f"<template id='pos-{e(t)}'>{position_html(n, name_dir, waiting, as_of)}</template>"
-            + "</div>" + rail_html(pod, t, name_dir, waiting, have, cur, pending) + "</div>")
+            + "</div></div>")
 
 
 CSS += limits.CSS

@@ -2,6 +2,14 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Your patch list: desk, company page, Ideas, sidebar (2026-12-09)
+- **Passed ideas leave Morning straight away.** Pressing Pass (or Look closer) on a New idea card now removes the card at once; the log on the Ideas tab still keeps every pitch.
+- **An x on desk cards you want gone.** Moves ("X moved y%"), the day's risk-flag line and limits-to-growth cards have an x in the corner. A dismissed card stays away (a new move on another day still shows). Alerts keep Acknowledge and Snooze.
+- **One chat on the company page.** The right-hand Drafts / Debate / Activity column is gone. Drafts and Activity now sit in one fold under the company header (open when drafts are waiting), and the chat on the right is the only chat: its Debate mode is the thesis debate that "Debate my thesis" used to open.
+- **Ideas tab is shorter.** The long paragraph moved under "How it works". New optional box: "What kind of ideas do you want?" Type it in your own words and Save; the pitch writer ranks candidates that fit it first. Leave it empty for the default mix. It is saved word for word in desk/ideas/brief.md, which agents can read but never change.
+- **Sidebar icons line up.** On narrower windows the logo and every icon now sit on the same centre line.
+- The small purple square beside "New idea" on Morning is a dot again.
+
 ## Fixes from your first `./pod check` (2026-12-09)
 - **Unwritten starters stay out of the way.** A theme from "Start a theme" or a call from "New call" that you haven't written in yet no longer shows as "A theme question (rename me)" or "A call (rename me)". The Themes page lists it once under "Not written yet" with a button to open it. Its placeholder tickers (MU, NVDA) and indicator no longer feed connections, competition, comps, charts or the chat's theme list. If you write a call but leave the title alone, it counts and shows as "Untitled call".
 - **The full page redraws faster.** The app redraws every tab on each refresh. It used to re-run the agent-output checker and re-fingerprint every raw file each time, and it worked out credit twice per company. It now reuses those answers until the files they depend on change. `./pod check` now times the first draw (app opening) and the redraw separately.
