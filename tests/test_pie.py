@@ -68,3 +68,38 @@ def test_valuation_file_unchanged_by_pie(pod):  # noqa: F811
     before = (nd / "valuation.md").read_text()
     pie.analyse(pod, nd, AS_OF, yours=valuation.yours(nd))
     assert (nd / "valuation.md").read_text() == before == FILE
+
+
+# ---------- new listings (FAKE) ----------
+
+def test_matched_growth_with_a_gap_in_the_quarters():
+    D = dt.date
+    rev = [(D(2025, 3, 31), 100.0, ""), (D(2025, 6, 30), 100.0, ""), (D(2025, 9, 30), 100.0, ""),
+           (D(2026, 3, 31), 150.0, ""), (D(2026, 6, 30), 150.0, ""), (D(2026, 9, 30), 200.0, "")]
+    g, n = pie.matched_growth(rev)
+    assert n == 3 and abs(g - (500 / 300 - 1)) < 1e-9
+    assert pie.matched_growth(rev[:2]) is None
+
+
+def test_new_listing_with_no_sec_numbers_uses_its_metrics_and_your_margin(pod):  # noqa: F811
+    nd = pod / "names" / "FAKEN"
+    nd.mkdir(parents=True)
+    (pod / "data" / "prices").mkdir(parents=True, exist_ok=True)
+    (pod / "data" / "prices" / "FAKEN.csv").write_text("date,close\n2026-12-04,50\n")
+    (nd / "metrics.csv").write_text(
+        "date,metric,value,source\n"
+        "2026-11-18,Class A shares sold by company m,10,FAKE prospectus\n"
+        "2026-11-18,total shares outstanding after offering m,1000,FAKE prospectus\n"
+        "2026-11-18,Q3-26 revenue $bn,2.5,FAKE prospectus\n"
+        "2026-11-18,Q3-26 cloud revenue $bn,1.0,FAKE prospectus\n"
+        "2026-11-18,cash and equivalents 30-Sep-26 $bn,4.0,FAKE prospectus\n"
+        "2026-11-18,short-term investments 30-Sep-26 $bn,1.0,FAKE prospectus\n")
+    sv = pie.start_values(pod, nd, AS_OF)
+    assert sv["shares"] == 1000 and sv["sales"] == 10000 and sv["net_debt"] == -5000
+    assert "x 4" in sv["src"]["sales"] and "not yet checked" in sv["src"]["shares"]
+    r = pie.analyse(pod, nd, AS_OF)
+    assert not r["ok"] and "Operating margin in your valuation file" in r["why"]
+    r = pie.analyse(pod, nd, AS_OF, yours={"margin": 0.2})
+    assert r["ok"], r
+    assert r["src"]["margin"].startswith("yours") and "priced in at 10 years" in r["src"]["growth"]
+    assert abs(pie.per_share(sv, {**r["d"], "cap": 10}) - 50) < 0.01

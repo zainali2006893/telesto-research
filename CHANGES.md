@@ -2,6 +2,15 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Fresh data every morning, seeded numbers checked, valuation for new listings (2026-12-09)
+- **The daily data run now happens inside the app.** The first time the app is open after 6 AM, it runs the free steps of daily.sh in the background: new SEC filings, SEC numbers, macro, short data, trackers, the evidence ledger, connections, read-throughs, idea screens, competition, valuation logs and the Monitor. No AI and no tokens. A step that fails is noted and the rest carry on. Running `bash daily.sh` yourself counts too, so it never runs twice in a day. To run it by hand: `python3 tools/daily_run.py`.
+- **"Data as of" line on Morning**, top right: one date for each source (daily run, filings, SEC numbers, prices, trackers, macro). A source more than 2 days old turns amber, so a gap shows up instead of hiding. If a step had a problem, it says how many; hover to see which.
+- **Your 114 seeded numbers in metrics.csv are checked against the filings.** `tools/metrics_check.py` looks for each number in the company's own filings in raw/, near the metric's words (the SEC link's exact filing first, then the filings nearest the row's date). Found numbers become checked facts in the evidence ledger with the filing's sentence as the quote, so helpers can use them. On your data today: 99 of 114 found. The 15 left over are listed by `python3 tools/metrics_check.py all`: fix or delete those by hand.
+- **Price-implied expectations now work for new listings.**
+  - CBRS has fewer than 8 quarters on file, with a gap. Growth now comes from the quarters that have a year-earlier match: Q1 to Q3 2026 against Q1 to Q3 2025 (about +73%).
+  - ANT has no SEC numbers yet. Shares, sales (Q3 revenue x 4, as a yearly run rate) and net cash now come from its metrics.csv. Each one says where it came from and whether it was checked against the filing.
+  - With no operating profit on file, the section asks for an Operating margin in your valuation file. Once you write one, it shows the sales growth today's price needs.
+
 ## Tasks inbox, chat docked on the right, standing requests, one question across all names (2026-12-09)
 - **New Tasks tab (second in the sidebar, key 2).** Every job the pod does for you in one list, grouped by day: research runs, conversations, standing requests and questions across your names. Filters along the top: All, Working, Needs you, Error, Queued and Done, each with a count. Click a task to see what you asked, which helper did it, what the check found, its last steps, and the result as a file card (Open takes you to the draft). Failed runs get a **Try again** button.
 - **Mark done or Delete on every task.** Done moves it to the Done filter (Undo puts it back). Delete takes it off the list. Neither removes the files the job made: the run record stays in runs/ and any draft stays in the Drafts tray.

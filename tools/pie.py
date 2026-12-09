@@ -24,7 +24,10 @@ and the value triggers: sales, costs and investment. Each is moved by a realisti
 past swing: how much its sales growth and margin moved over the last two years) and the one that moves the value
 most is the trigger to research first.
 
-Starting values come from SEC XBRL (last four quarters); every one says where it came from. Your own valuation
+Starting values come from SEC XBRL (last four quarters); every one says where it came from. A new listing with
+fewer than 8 quarters gets growth from the quarters that have a year-earlier match; one with no SEC numbers at all
+takes shares, sales (one quarter x 4) and net cash from its metrics.csv (marked checked or not by
+tools/metrics_check.py), your operating margin from valuation.md, and shows the growth the price needs. Your own valuation
 assumptions (tools/valuation.py) are set against these: "where you differ from what's priced in".
 
 Usage:
@@ -36,6 +39,7 @@ import argparse
 import datetime as dt
 import html
 import math
+import re
 import statistics
 import sys
 from pathlib import Path
@@ -158,6 +162,7 @@ def start_values(pod: Path, name_dir: Path, as_of: dt.date | None = None) -> dic
            "hist": {"growth": [], "margin": []}}
     if out["src"].get("revenue"):
         out["src"]["sales"] = out["src"].pop("revenue")
+    _fill_from_metrics(name_dir, out)
     if not facts:
         out["missing"].append("no SEC numbers for the drivers (run the collector's XBRL step)")
         return out
@@ -168,6 +173,11 @@ def start_values(pod: Path, name_dir: Path, as_of: dt.date | None = None) -> dic
         now, before = _ttm(rev), sum(v for _, v, _ in rev[-8:-4])
         if before:
             out["drivers"]["growth"] = (now / before - 1, dsrc)
+    else:
+        g = matched_growth(rev)
+        if g:
+            out["drivers"]["growth"] = (g[0], f"{fsrc} (SEC, {g[1]} quarters each set against the same quarter a "
+                                              f"year earlier; fewer than 8 quarters on file)")
     op = idea_screens._q(facts, ["OperatingIncomeLoss"])
     rttm = _ttm(rev) if len(rev) >= 4 else None
     if len(op) >= 4 and rttm:
@@ -189,6 +199,120 @@ def start_values(pod: Path, name_dir: Path, as_of: dt.date | None = None) -> dic
             if 0 <= rate <= 3:
                 out["drivers"]["invest"] = (rate, dsrc + ", capex minus depreciation / extra sales")
     return out
+
+
+# ---------- new listings: fewer than 8 quarters, or no SEC numbers at all ----------
+
+def matched_growth(rev: list, need: int = 2) -> tuple[float, int] | None:
+    """Sales growth from the newest quarters that have the same quarter a year earlier on file (a new listing's
+    SEC history has gaps). (growth, how many quarters matched) or None."""
+    by_end = {e_: v for e_, v, _ in rev}
+    now = before = 0.0
+    n = 0
+    for e_, v, _ in reversed(rev[-4:]):
+        prev = [w for d_, w in by_end.items() if 350 <= (e_ - d_).days <= 380]
+        if prev and prev[0]:
+            now, before, n = now + v, before + prev[0], n + 1
+    return (now / before - 1, n) if n >= need and before > 0 else None
+
+
+MILLIONS = re.compile(r"\bm\b|million", re.I)
+BILLIONS = re.compile(r"\bbn\b|billion", re.I)
+QUARTER = re.compile(r"\bQ([1-4])-?(\d{2})\b", re.I)
+NOT_TOTAL = re.compile(r"guide|segment|cloud|hardware|services|product|core|non-gaap|backlog|rpo|run.?rate|low|high",
+                       re.I)
+
+
+def _num(v: str) -> float | None:
+    try:
+        return float((v or "").replace(",", "").replace("$", "").strip())
+    except ValueError:
+        return None
+
+
+def _in_millions(metric: str, v: float) -> float | None:
+    if BILLIONS.search(metric):
+        return v * 1000
+    if MILLIONS.search(metric) or "$m" in metric.lower():
+        return v
+    return None
+
+
+def metric_rows(name_dir: Path) -> list[dict]:
+    """names/T/metrics.csv rows, each with 'checked' True when metrics_check found it in the filing."""
+    import csv
+    p = name_dir / "metrics.csv"
+    if not p.exists():
+        return []
+    try:
+        import metrics_check
+        found = metrics_check.lookup(name_dir.parent.parent, name_dir.name)
+    except Exception:
+        found = {}
+    with open(p, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        hit = found.get(((r.get("date") or "").strip(), (r.get("metric") or "").strip(), (r.get("value") or "").strip()))
+        r["checked"] = bool(hit and str(hit.get("status", "")).startswith("checked"))
+    return rows
+
+
+def _label(r: dict) -> str:
+    return (f"metrics.csv {r.get('date', '')} '{r.get('metric', '')}'"
+            + (", checked against the filing" if r["checked"] else ", not yet checked against the filing"))
+
+
+def _pick(rows: list[dict], want, avoid=None) -> dict | None:
+    hits = [r for r in rows if want.search(r.get("metric") or "") and not (avoid and avoid.search(r.get("metric") or ""))
+            and _num(r.get("value")) is not None]
+    hits.sort(key=lambda r: (r.get("date") or "", r["checked"]))
+    return hits[-1] if hits else None
+
+
+SHARES_TOTAL = re.compile(r"total shares outstanding|shares outstanding", re.I)
+SHARES_ANY = re.compile(r"diluted shares|shares outstanding", re.I)
+REVENUE_Q = re.compile(r"\brevenue", re.I)
+CASH = re.compile(r"^cash and (cash )?equivalents|short-term investments", re.I)
+DEBT = re.compile(r"\b(loan|debt|notes|borrowings)\b", re.I)
+
+
+def _fill_from_metrics(name_dir: Path, out: dict) -> None:
+    """For a new listing with no (or too few) SEC XBRL numbers: share count, sales and net debt from the company's
+    own metrics.csv (numbers taken from the prospectus or results release). Each says where it came from and
+    whether metrics_check found it in the filing. Never used when SEC numbers exist."""
+    rows = metric_rows(name_dir)
+    if not rows:
+        return
+    if not out.get("shares"):
+        r = _pick(rows, SHARES_TOTAL, re.compile(r"sold|option|class", re.I)) or _pick(rows, SHARES_ANY)
+        v = r and _in_millions(r["metric"], _num(r["value"]))
+        if v:
+            out["shares"], out["src"]["shares"] = v, _label(r)
+            out["missing"] = [m for m in out["missing"] if "share count" not in m]
+    if not out.get("sales"):
+        qs = [r for r in rows if REVENUE_Q.search(r.get("metric") or "") and QUARTER.search(r.get("metric") or "")
+              and not NOT_TOTAL.search(re.sub(r"\bGAAP\b", "", r.get("metric") or ""))
+              and _num(r.get("value")) is not None]
+        qs.sort(key=lambda r: (r.get("date") or "", r["checked"]))
+        if qs:
+            r = qs[-1]
+            v = _in_millions(r["metric"], _num(r["value"]))
+            if v:
+                out["sales"] = v * 4
+                out["src"]["sales"] = _label(r).replace(", ", " x 4 (one quarter as a yearly run rate), ", 1)
+                out["missing"] = [m for m in out["missing"] if "sales figure" not in m]
+    if "not found" in out["src"].get("net_debt", "") or not out["src"].get("net_debt"):
+        newest = max((r.get("date") or "" for r in rows if CASH.search(r.get("metric") or "")), default="")
+        cash = [r for r in rows if r.get("date") == newest and CASH.search(r.get("metric") or "")]
+        debt = [r for r in rows if r.get("date") == newest and DEBT.search(r.get("metric") or "")
+                and not re.search(r"guide|capex|cash flow", r.get("metric") or "", re.I)]
+        c = sum(_in_millions(r["metric"], _num(r["value"])) or 0 for r in cash)
+        d_ = sum(_in_millions(r["metric"], _num(r["value"])) or 0 for r in debt)
+        if cash:
+            out["net_debt"] = d_ - c
+            out["src"]["net_debt"] = (f"metrics.csv {newest}: debt ${d_:,.0f}m less cash and short-term investments "
+                                      f"${c:,.0f}m" + ("" if all(r["checked"] for r in cash + debt) else
+                                                       " (some rows not yet checked against the filing)"))
 
 
 def drivers(sv: dict, overrides: dict | None = None) -> tuple[dict, dict]:
@@ -216,15 +340,30 @@ def realistic(sv: dict, key: str) -> float:
 
 def analyse(pod: Path, name_dir: Path, as_of: dt.date | None = None, yours: dict | None = None) -> dict:
     sv = start_values(pod, name_dir, as_of)
-    if sv["missing"] or not sv.get("price"):
-        return {"ok": False, "why": "; ".join(sv["missing"]) or "no price", "sv": sv}
+    blocking = [m for m in sv["missing"] if "drivers" not in m]
+    if blocking or not sv.get("price"):
+        return {"ok": False, "why": "; ".join(blocking) or "no price", "sv": sv}
     d, src = drivers(sv)
-    if d["growth"] is None or d["margin"] is None:
-        return {"ok": False, "why": "needs two years of SEC sales and operating profit", "sv": sv}
+    for k in ("growth", "margin"):   # a new listing: your own number from valuation.md stands in
+        if d[k] is None and yours and yours.get(k) is not None:
+            d[k], src[k] = yours[k], "yours (valuation.md), no SEC history"
+    if d["margin"] is None:
+        return {"ok": False, "sv": sv, "why": "no operating margin yet: the SEC numbers on file have no operating "
+                "profit for this company. Write an Operating margin in your valuation file and this section fills in"}
     out = {"ok": True, "sv": sv, "d": d, "src": src, "price": sv["price"]}
+    if d["growth"] is None:          # no growth history: start from what the price needs at 10 years of advantage
+        g = solve(sv, {**d, "growth": 0.0, "cap": DEFAULTS["cap"]}, "growth")
+        if "value" not in g:
+            return {"ok": False, "sv": sv, "why": "no sales growth history, and " + g["why"]}
+        d["growth"], src["growth"] = g["value"], "priced in at 10 years of advantage (no growth history yet)"
+        out["growth_from_price"] = True
     out["cap"] = solve(sv, d, "cap")
     out["growth"] = {c: solve(sv, {**d, "cap": c}, "growth") for c in CAPS}
     out["margin"] = {c: solve(sv, {**d, "cap": c}, "margin") for c in CAPS}
+    if out.get("growth_from_price"):   # these would only hand back the numbers they started from
+        nogrowth = "no sales growth history on file yet, so this can't be solved separately"
+        out["cap"] = {"why": nogrowth}
+        out["margin"] = {c: {"why": nogrowth} for c in CAPS}
     # value triggers, at the advantage period the price implies (or 10 years if it can't be solved)
     base_cap = out["cap"].get("value", DEFAULTS["cap"])
     bd = {**d, "cap": base_cap}
@@ -273,9 +412,16 @@ def reasoning(r: dict) -> list[str]:
              + ("with net debt not found in the filings (taken as 0)" if "not found" in sv["src"].get("net_debt", "")
                 else f"plus net debt ${sv['net_debt']:,.0f}m" if sv["net_debt"] >= 0 else f"less net cash ${-sv['net_debt']:,.0f}m")
              + f", is what the business must be worth [calc]."]
-    steps.append(f"Starting from the last 12 months: sales ${sv['sales']:,.0f}m growing {pct(d['growth'])}, an operating "
-                 f"margin of {pct(d['margin'])}, {pct(d['tax'])} tax, and {d['invest'] * 100:.0f} cents of investment for "
-                 f"each extra dollar of sales; money costs {pct(d['discount'])} a year [calc].")
+    if r.get("growth_from_price"):
+        steps.append(f"Sales of ${sv['sales']:,.0f}m a year ({sv['src'].get('sales', '')}); there is no year-earlier "
+                     f"figure on file, so growth is unknown. With your operating margin of {pct(d['margin'])}, "
+                     f"{pct(d['tax'])} tax, {d['invest'] * 100:.0f} cents of investment per extra dollar of sales and "
+                     f"money costing {pct(d['discount'])} a year, the price needs sales to grow {pct(d['growth'])} a year "
+                     f"for 10 years [calc].")
+    else:
+        steps.append(f"Starting from the last 12 months: sales ${sv['sales']:,.0f}m growing {pct(d['growth'])}, an operating "
+                     f"margin of {pct(d['margin'])}, {pct(d['tax'])} tax, and {d['invest'] * 100:.0f} cents of investment "
+                     f"for each extra dollar of sales; money costs {pct(d['discount'])} a year [calc].")
     c = r["cap"]
     if "value" in c:
         steps.append(f"At those numbers the price needs about {c['value']:.1f} years in which new investment earns more "
@@ -283,7 +429,7 @@ def reasoning(r: dict) -> list[str]:
     else:
         steps.append(f"Years of advantage can't be solved: {c['why']}.")
     g10 = r["growth"].get(10, {})
-    if "value" in g10:
+    if "value" in g10 and not r.get("growth_from_price"):
         steps.append(f"Put the other way: with 10 years of advantage and today's margin, the price needs sales to grow "
                      f"{pct(g10['value'])} a year [calc].")
     top = r["triggers"][0]
@@ -348,7 +494,11 @@ def html_block(pod: Path, name_dir: Path, as_of: dt.date | None = None, yours: d
     except Exception:
         cr = ""
     return (head + cr + tiles + f"<ol class='small reasoning'>{steps}</ol>{diff}{grid}{trig}"
-            f"<div class='small muted'>Starting values: {e(srcs)}. Price: {e(r['sv']['src'].get('price', ''))}.</div></div>")
+            f"<div class='small muted'>Starting values: {e(srcs)}. Price: {e(r['sv']['src'].get('price', ''))}."
+            + "".join(f" {lab}: {e(r['sv']['src'][k])}." for k, lab in (("shares", "Shares"), ("sales", "Sales"),
+                                                                       ("net_debt", "Net debt"))
+                      if r['sv']['src'].get(k, "").startswith("metrics.csv"))
+            + "</div></div>")
 
 
 def _gap_words(x: dict) -> str:
