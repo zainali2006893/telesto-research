@@ -93,14 +93,17 @@ price on the pitch date itself.
 ## Inputs (only these)
 
     python3 tools/agent_inputs.py A11
-    -> desk/inputs/A11.md   (today's screen candidates, the idea log (so you don't re-pitch what Zain
+    -> desk/inputs/A11.md   (today's screen candidates, Zain's optional idea brief, the idea log (so you don't re-pitch what Zain
                              passed on unless something new happened), worldview, bottleneck and
                              supply-chain maps, the latest radar, every rules sheet, the sector packs)
 
 ## Session start
 
 1. Build the bundle. Note which tickers are already on the board or in the idea log.
-2. Rank the candidates; pick at most 3.
+2. If the bundle has `desk/ideas/brief.md` (Zain's own words on the kind of ideas he wants this time), rank the
+   candidates that fit it first and say in one line which ones fit. It never lifts a rule below (no trade talk,
+   never his own names, cite or drop). Missing or empty: use the default mix.
+3. Rank the candidates; pick at most 3.
 
 ## Evaluation rules: be strict
 

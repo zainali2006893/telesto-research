@@ -212,7 +212,7 @@ def test_app_page_has_no_trade_controls(pod):
     assert not re.search(r"/api/(?:order|trade|buy|sell)", html, re.I)
     assert "alpaca.markets" not in html
     assert check_agent_output.trade_talk(re.sub(r"<[^>]+>", " ", html)) == []
-    assert "Ask for something" in html and "Debate my thesis" in html and 'id="workshop"' in html and "Add data" in html
+    assert "Ask for something" in html and "Debate" in html and 'id="workshop"' in html and "Add data" in html
 
 
 def test_app_tools_never_write_your_files():

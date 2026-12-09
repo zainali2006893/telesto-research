@@ -117,7 +117,7 @@ SPECS: dict[str, Spec] = {
                  "names/*/raw/ (it asks questions; a fact comes from the digest or a web page it cites)"],
                 "desk/map_coach/YYYY-MM-DD.md", desk=True),
     "A11": Spec("Idea pitcher", None, [],
-                ["LATEST:desk/ideas/candidates_*.md", "desk/ideas/log.csv", "desk/worldview.md",
+                ["LATEST:desk/ideas/candidates_*.md", "desk/ideas/brief.md", "desk/ideas/log.csv", "desk/worldview.md",
                  "desk/bottleneck_map.md", "desk/supply_chain_map.md", "LATEST:desk/radar/*.md",
                  "names/*/rules_sheet.md", "desk/themes/*.md", "data/competition/digest.md"],
                 ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv"],
