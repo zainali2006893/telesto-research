@@ -2,6 +2,18 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Connections: less noise (2026-12-09)
+On 8 Dec the connections engine found 54 links on your data, and all of them were noise. Four fixes:
+- **Words used in their accounting sense don't count.** "Allocation" in a tax note or a purchase-price note no longer links ANT to AXTI. A sentence about tax, goodwill, fair value, amortisation, leases, share-based pay, accounting standards or forward-looking boilerplate is skipped, and the engine looks for the next use of the word in that filing.
+- **"Spreading" needs real history.** A word only counts as new in a company's filings if that company has filings from before the window. Your pod was seeded on 5 Dec, so every word looked new.
+- **Hubs are judged in proportion to your pod.** A company is a hub only when it is linked to more than 40% of the other companies, and only once 12 or more are on the map. A word is a hub when more than 75% of companies use it. Before, a long filing that used many tracked words made the company a hub, so 7 of your 8 names were hubs.
+- **Morning only shows links that pass a bar.** That means one of these:
+  - a long and a short sharing a weak point, both found in filings;
+  - a word spreading against real history;
+  - a linked company that hasn't moved yet;
+  - a bridge with at least one link from your own map or themes.
+  The rest are still in the links drawer and the helpers' bundles.
+
 ## Conversations named by topic, rename at the top, one call per new chat (2026-12-09)
 - **Conversations are named by what they're about.** A new chat first takes the opening words of your first message as its name. When the helper replies, it adds a short topic name, for example "CBRS margin and yield", and that replaces the stand-in.
 - **Rename at the top.** When a conversation is open, its name sits above the messages. Click it, type, and press Enter. Once you name a conversation, the app never renames it.
