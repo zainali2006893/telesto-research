@@ -30,6 +30,7 @@ def page_head(kick: str, title: str, lede: str = "", right: str = "") -> str:
 _I = ("<svg width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' "
       "stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>{}</svg>")
 ICONS = {
+    "tasks": _I.format("<path d='M9 6h11M9 12h11M9 18h11'/><path d='M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2'/>"),
     "views": _I.format("<circle cx='12' cy='12' r='9'/><circle cx='12' cy='12' r='5'/><circle cx='12' cy='12' r='1'/>"),
     "today": _I.format("<circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4"
                        "M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/>"),

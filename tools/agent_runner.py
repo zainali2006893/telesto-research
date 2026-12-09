@@ -487,7 +487,7 @@ def gate(agent: str, ticker: str | None, pod: Path = POD) -> tuple[bool, str]:
 
 
 def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None = None,
-          dry_run: bool = False, on_line=None, force: bool = False, request: str = "") -> dict:
+          dry_run: bool = False, on_line=None, force: bool = False, request: str = "", fired_by: str = "") -> dict:
     """Gate, run, guard, check. Returns the run record (also saved as runs/<id>/run.json).
     request: what Zain typed in the app's prompt box (or his feedback on a draft); the agent focuses on it."""
     agent = agent.upper()
@@ -499,6 +499,8 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
            "status": "", "message": "", "gatekeeper": "", "check": "", "problems": [], "your_files_changed": [],
            "raw_changed": [], "output": "", "command": "", "exit_code": None, "ended": "",
            "request": (request or "").strip()[:MAX_REQUEST]}
+    if fired_by:   # started by one of Zain's standing orders (tools/standing_orders.py)
+        rec["fired_by"] = fired_by[:200]
     say = on_line or (lambda s: None)
 
     def finish(status: str, message: str, run_dir: Path | None = None) -> dict:
