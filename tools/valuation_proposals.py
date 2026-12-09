@@ -42,6 +42,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import html
 import re
 import sys
 from pathlib import Path
@@ -279,7 +280,7 @@ def card(p: dict) -> dict:
                   else "further from what's priced in")
     return {"kind": "proposal", "ticker": p["ticker"], "id": p["id"], "section": f"Valuation: {p['label']}",
             "who": "Valuation checker", "when": p["when"].strftime("%a %d %b %H:%M"), "ts": p["when"].timestamp(),
-            "verdict": f"{p['label']}: {p['old_raw'] or 'blank'} → {p['new_raw']}", "fact": p["fact"],
+            "verdict": f"{p['label']}: {p['old_raw'] or 'blank'} → {p['new_raw']}", "fact": p["fact"], "fact_html": html.escape(p["fact"]),
             "arithmetic": p["arithmetic"], "reasoning": p["reasoning"], "old": p["old_raw"], "new": p["new_raw"],
             "value_before": money(pv.get("before")), "value_after": money(pv.get("after")),
             "price": money(pv.get("price")), "priced": priced, "toward": toward, "asked": "", "held": False, "revision": False, "problems": 0}

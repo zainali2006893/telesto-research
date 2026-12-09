@@ -59,6 +59,7 @@ import app_board  # noqa: E402
 import agent_inputs  # noqa: E402
 import collector  # noqa: E402
 import source_view  # noqa: E402
+import source_links  # noqa: E402
 import alpaca_keys  # noqa: E402
 import agent_runner  # noqa: E402
 import dashboard  # noqa: E402
@@ -1250,7 +1251,7 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{ask_box.CSS}{articles.CSS}{coverage.CSS}{look.CSS}</style><script>"
+                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{ask_box.CSS}{articles.CSS}{coverage.CSS}{look.CSS}{source_links.CSS}</style><script>"
                                         f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{ask_box.js()}{articles.JS}{coverage.JS}{look.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
@@ -1831,8 +1832,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _json(self, obj: dict, code: int = 200) -> None:
-        self._send(code, json.dumps(obj), "application/json")
+    def _json(self, obj: dict, code: int = 200, links: bool = True) -> None:
+        # Source tags in any HTML we send become links on the words they back (tools/source_links.py)
+        self._send(code, json.dumps(source_links.linkify_json(obj) if links else obj), "application/json")
 
     def do_GET(self):
         if not self._local():
@@ -1840,9 +1842,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
         try:
             if path == "/":
-                return self._send(200, page(self.pod))
+                return self._send(200, source_links.linkify(page(self.pod)))
             if path == "/api/main":
-                return self._send(200, page(self.pod, main_only=True))
+                return self._send(200, source_links.linkify(page(self.pod, main_only=True)))
             if path == "/api/stamp":
                 cur, pending = queue_for(self.pod).snapshot()
                 return self._json({"stamp": stamp(self.pod) + f"-{len(pending)}-{bool(cur)}"})
@@ -1883,7 +1885,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "A run already going finishes."})
             if url.path == "/api/file":
                 try:
-                    return self._json(editor.load(self.pod, s("path")))
+                    return self._json(editor.load(self.pod, s("path")), links=False)
                 except editor.Refused as ex:
                     return self._json({"ok": False, "message": str(ex)})
             if url.path == "/api/save":
@@ -1951,7 +1953,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/ask":
                 return self._json(ask(self.pod, s("ticker"), s("text"), s("agent")))
             if url.path == "/api/source":
-                return self._json(source_view.view(self.pod, s("ticker"), s("ref"), s("near")[:600]))
+                return self._json(source_view.view(self.pod, s("ticker"), s("ref"), s("near")[:600]), links=False)
             if url.path == "/api/update-research":
                 return self._json(update_research(self.pod, s("ticker")))
             if url.path == "/api/ask/preview":

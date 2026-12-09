@@ -505,6 +505,14 @@ def linked_line(pod: Path, node: str, show: int = 8) -> str:
     return line
 
 
+def _detail_src(x: dict) -> str:
+    """The sentence, with its source as a link on the sentence itself when it comes from a raw file."""
+    det, src = e(x["detail"][:240]), x.get("source") or ""
+    if "/raw/" in src:
+        return f"<span class='small'>&quot;{det}&quot; [src: {e(src)}]</span>"
+    return f"<span class='small'>{det}</span> <span class='small muted'>({e(src.rsplit('/', 1)[-1] or 'your files')})</span>"
+
+
 def links_html(pod: Path, node: str) -> str:
     """The drawer behind every chip: each link with its sentence and source, then the findings through it."""
     res = latest(pod)
@@ -520,8 +528,7 @@ def links_html(pod: Path, node: str) -> str:
         rows = [x for x in rel if x["kind"] == k]
         if rows:
             out.append(f"<div class='kick' style='margin:14px 0 6px'>{e(title)}</div><ul class='llist'>"
-                       + "".join(f"<li>{chip(res, x)} <span class='small'>{e(x['detail'][:240])}</span> "
-                                 f"<span class='small muted'>[{e(x['source'])}]</span></li>" for x in rows) + "</ul>")
+                       + "".join(f"<li>{chip(res, x)} {_detail_src(x)}</li>" for x in rows) + "</ul>")
     for f in finds[:6]:
         out.append(f"<div class='kick' style='margin:14px 0 6px'>Worth a look · {e(f['kind'])}</div>"
                    f"<p><b>{e(f['title'])}</b></p><ol class='small'>"

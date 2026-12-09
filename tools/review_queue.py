@@ -103,7 +103,7 @@ function rqProposal(x){
     "<div class='vtile yours'><div class='kicker'>If you approve</div><div class='v'>"+esc(x.value_after||'–')+"</div></div>"+
     "<div class='vtile'><div class='kicker'>Priced in</div><div class='v'>"+esc(x.priced||'–')+"</div><div class='s'>"+esc(x.toward||'')+"</div></div>"+
     "<div class='vtile'><div class='kicker'>Today's price</div><div class='v'>"+esc(x.price||'–')+"</div></div></div>"+
-    "<p class='small'><b>Fact:</b> "+esc(x.fact)+"</p><p class='small'><b>Arithmetic:</b> "+esc(x.arithmetic)+"</p>"+
+    "<p class='small'><b>Fact:</b> "+(x.fact_html||esc(x.fact))+"</p><p class='small'><b>Arithmetic:</b> "+esc(x.arithmetic)+"</p>"+
     "<ol class='small reasoning'>"+steps+"</ol>"+
     "<div class='small'>Your own number instead: <input id='rqval' size='8' placeholder='"+esc(x.new)+"'> then <kbd>E</kbd>. "+
     "Only the Value cell of that row changes; your reason stays as you wrote it, and the log keeps the fact.</div>");
