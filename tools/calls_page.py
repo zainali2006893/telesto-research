@@ -111,13 +111,14 @@ STARTER_CALL = "your view in one or two sentences"
 
 def is_starter(f: dict, th: dict) -> bool:
     """A New call file you haven't written yet: its placeholder must never show or score as a real 60% call."""
-    return (f.get("call") or "").strip().lower() == STARTER_CALL or "(rename me)" in (th.get("title") or "")
+    import themes
+    return (f.get("call") or "").strip().lower() == STARTER_CALL or themes.is_starter(th)
 
 
 def starters(pod: Path = POD) -> list[str]:
     import themes
     out = []
-    for p, th in themes.load(pod):
+    for p, th in themes.load(pod, starters=True):
         f = fields(p.read_text(encoding="utf-8", errors="replace"))
         if f["call"] and is_starter(f, th):
             out.append(p.name)

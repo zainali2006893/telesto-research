@@ -207,12 +207,12 @@ def check_tracker_tags(text: str, pod: Path) -> tuple[str, list[str]]:
 
 
 def run_checker(path: Path, text: str, raw_dir: Path) -> list[str]:
-    tmp = path.with_name("." + path.name + ".check.md")
-    tmp.write_text(text, encoding="utf-8")
-    try:
+    # The cleaned copy goes in the system temp folder, never beside the agent's file in the company folder.
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="telesto_check_") as d:
+        tmp = Path(d) / path.name
+        tmp.write_text(text, encoding="utf-8")
         report = check_memo.check(tmp, raw_dir)
-    finally:
-        tmp.unlink(missing_ok=True)
     out = [f"line {f.line}: {f.kind} '{f.text}': {f.note}" for f in report.failures]
     for kind in ("changed", "missing"):
         if report.raw_problems.get(kind):

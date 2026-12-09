@@ -280,8 +280,22 @@ def new_borrowing_files(name_dir: Path, as_of: dt.date, days: int = 365) -> list
 # ---------- putting it together ----------
 
 def analyse(pod: Path, name_dir: Path, as_of: dt.date | None = None) -> dict:
-    import valuation
+    """Same answer while its inputs are unchanged (memo_cache): the app asks for it twice per company per redraw."""
+    import memo_cache
     as_of = as_of or dt.date.today()
+    t = name_dir.name.upper()
+    files = [pod / "data" / "ledger" / "xbrl" / f"{t}.json", pod / "data" / "universe" / "xbrl" / f"{t}.json",
+             pod / "data" / "prices" / f"{t}.csv", pod / "data" / "universe" / "prices" / f"{t}.csv",
+             name_dir / "valuation.md", name_dir / "metrics.csv", pod / "watchlist.csv"]
+    files += [pod / "data" / "macro" / f"{s}.csv" for s in ("DGS1", "DGS2", "DGS3MO", "BAMLH0A0HYM2", "BAMLC0A0CM")]
+    files += sorted((pod / "sectors").glob("*/*")) if (pod / "sectors").exists() else []
+    dirs = [pod / "data" / "sec" / "xbrl" / t, name_dir / "raw"]
+    return memo_cache.cached(("credit", str(pod), str(name_dir), as_of), memo_cache.signature(files, dirs),
+                             lambda: _analyse(pod, name_dir, as_of))
+
+
+def _analyse(pod: Path, name_dir: Path, as_of: dt.date) -> dict:
+    import valuation
     t = name_dir.name.upper()
     facts, fsrc = valuation.facts_for(pod, t)
     out = {"ticker": t, "src": fsrc, "as_of": as_of}
