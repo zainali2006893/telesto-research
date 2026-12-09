@@ -17,6 +17,7 @@ import argparse
 import datetime as dt
 import os
 import re
+from html import unescape
 import shutil
 import socket
 import subprocess
@@ -30,7 +31,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 POD = Path(__file__).resolve().parent.parent
 SLOW = 1.0          # seconds: a block slower than this is listed
-SLOW_PAGE = 3.0     # the whole app page draws every tab at once
+SLOW_PAGE = 2.0     # the whole app page redraws every tab at once on each refresh
+SLOW_FIRST = 6.0    # the first draw when the app opens reads everything fresh
 SKIP = {".git", ".venv", "runs", "__pycache__", "node_modules", ".pytest_cache", "Telesto Research.app"}
 CLI = [  # mechanical builders that read only files already on disk
     ("Metrics check", ["tools/metrics_check.py", "all", "--save"]),
@@ -79,8 +81,9 @@ def copy_pod(pod: Path) -> Path:
 
 def visible_text(html: str) -> str:
     html = re.sub(r"(?is)<(script|style|textarea|pre|code)\b.*?</\1>", " ", html)
-    html = re.sub(r"(?s)<[^>]+>", " ", html)
-    return re.sub(r"\s+", " ", html)
+    # Quote-aware, so an onclick with "=>" in it is not mistaken for the end of the tag; then &#x27; -> '.
+    html = re.sub(r"""(?s)<[a-zA-Z/!](?:"[^"]*"|'[^']*'|[^'">])*>""", " ", html)
+    return re.sub(r"\s+", " ", unescape(html))
 
 
 def suspects(where: str, html: str) -> list[dict]:
@@ -180,7 +183,9 @@ def run(pod: Path = POD, names: list[str] | None = None, keep: bool = False, say
         import pod_app
         importlib.reload(pod_app)
         say("Drawing every tab…")
-        page = r.time("Whole app page (every tab)", lambda: pod_app.page(copy), slow=SLOW_PAGE) or ""
+        # The app draws everything once when it opens, then redraws on every refresh, reusing what hasn't changed.
+        page = r.time("Whole app page, first draw (app opening)", lambda: pod_app.page(copy), slow=SLOW_FIRST) or ""
+        r.time("Whole app page, redraw (each refresh)", lambda: pod_app.page(copy), slow=SLOW_PAGE, scan=False)
         r.empty = empty_tabs(page) if page else []
 
         import calls_page

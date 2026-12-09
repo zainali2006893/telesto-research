@@ -24,7 +24,26 @@ from pathlib import Path
 DATED = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+_SEEN: dict = {}
+
+
 def sha256(path: Path) -> str:
+    """Fingerprint of a file. Inside one long-running process (the app redraws every tab on each refresh) a file
+    whose size, modified time and inode are unchanged is not re-read; a fresh `raw_guard.py verify` always re-reads."""
+    try:
+        st = path.stat()
+        key = (str(path), st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        key = None
+    if key and key in _SEEN:
+        return _SEEN[key]
+    h = _sha256(path)
+    if key:
+        _SEEN[key] = h
+    return h
+
+
+def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):

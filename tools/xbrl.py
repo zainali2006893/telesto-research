@@ -29,10 +29,15 @@ def load(pod: Path, t: str) -> dict:
     if not paths:
         return {}
     newest = max(paths, key=lambda p: p.stat().st_mtime)
-    try:
-        return json.loads(newest.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    import memo_cache
+
+    def read() -> dict:
+        try:
+            return json.loads(newest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+    # Read-only for callers: the same parsed dict is handed back while the file is unchanged.
+    return memo_cache.cached(("xbrl", str(newest)), memo_cache.signature([newest]), read)
 
 
 def _facts(facts: dict, concept: str) -> list[dict]:

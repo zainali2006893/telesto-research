@@ -56,13 +56,31 @@ def folder(pod: Path) -> Path:
     return pod / "desk" / "themes"
 
 
+RENAME_ME = "(rename me)"
+STARTER_QUESTIONS = ("?", "", "what would have to be true?")
+STARTER_NOTE = "Your thinking, in your words. The pod never writes here."
+
+
+def is_starter(th: dict) -> bool:
+    """A file from 'Start a theme' / 'New call' that you haven't written in yet. Its placeholder tickers and
+    indicators must never feed the tools (connections, competition, comps, charts), and its title never shows."""
+    return bool(th.get("starter"))
+
+
 def parse(text: str) -> dict:
     title = re.search(r"(?m)^#\s+(.+)$", text)
     field = lambda k: (re.search(rf"(?im)^{k}\s*:[ \t]*(.*)$", text) or [None, ""])[1].strip()  # noqa: E731
     tickers = [t.strip().upper() for t in re.split(r"[,\s]+", field("Tickers")) if t.strip()]
     series = [s.strip() for s in field("Series").split(",") if s.strip()]
     notes = re.search(r"(?ms)^##\s+Notes\s*\n(.*?)(?=^##\s|\Z)", text)
-    return {"title": title.group(1).strip() if title else "", "question": field("Question"),
+    raw_title = title.group(1).strip() if title else ""
+    named = RENAME_ME not in raw_title
+    q = field("Question")
+    untouched = (q.strip().lower() in STARTER_QUESTIONS
+                 and (notes.group(1).strip() if notes else "") in ("", STARTER_NOTE)
+                 and field("Call").strip().lower() in ("", "your view in one or two sentences"))
+    return {"title": raw_title if named else ("Untitled call" if field("Call") else "Untitled theme"),
+            "starter": not named and untouched, "question": "" if q.strip() == "?" else q,
             "tickers": [t for t in tickers if TICK.match(t)], "series": series,
             "links": field("Links"), "notes": notes.group(1).strip() if notes else "",
             "indicators": indicators(text), "assumptions": assumptions(text)}
@@ -231,9 +249,13 @@ def panel(pod: Path, inds: list[dict], as_of: dt.date, series: dict | None = Non
               "</p></div>")
 
 
-def load(pod: Path) -> list[tuple[Path, dict]]:
+def load(pod: Path, starters: bool = False) -> list[tuple[Path, dict]]:
+    """Your theme and call files. Unwritten starters are left out unless starters=True (the page that lists them)."""
     f = folder(pod)
-    return [(p, parse(p.read_text(encoding="utf-8", errors="replace"))) for p in sorted(f.glob("*.md"))] if f.exists() else []
+    if not f.exists():
+        return []
+    out = [(p, parse(p.read_text(encoding="utf-8", errors="replace"))) for p in sorted(f.glob("*.md"))]
+    return out if starters else [(p, th) for p, th in out if not is_starter(th)]
 
 
 def tickers(pod: Path) -> list[str]:
@@ -369,13 +391,19 @@ def render(pod: Path, as_of: dt.date | None = None) -> str:
              "You write the question, tickers and notes; the pod fetches prices and SEC numbers for every ticker "
              "(without adding it to your book) and your themes travel with you into the sparring partner, map coach, "
              "idea pitcher and document helper.</p>")
-    items = load(pod)
-    if not items:
+    every = load(pod, starters=True)
+    items = [(p, th) for p, th in every if not is_starter(th)]
+    waiting = [p for p, th in every if is_starter(th)]
+    if not every:
         return intro + ("<div class='empty'><span>No themes yet. Start one: a question, a few tickers, your notes."
                         "</span><button class='run' onclick=\"api('/api/theme/starter',{}).then(after)\">Start a theme"
                         "</button></div>")
     out = [intro, "<p><button class='run ghost' onclick=\"api('/api/theme/starter',{}).then(after)\">Start another "
                   "theme</button></p>"]
+    if waiting:
+        out.append("<p class='small muted'>Not written yet: " + ", ".join(
+            f"<button class='run ghost' onclick=\"editFile('{e(p.relative_to(pod).as_posix())}')\">{e(p.name)}</button>"
+            for p in waiting) + " (left out of every tool until you write in it).</p>")
     try:
         import trackers
         series = trackers.load_all(pod, as_of)

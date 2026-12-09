@@ -87,7 +87,10 @@ def agent_done(agent: str, name_dir: Path, pod: Path) -> tuple[bool, str]:
             if n >= agent_runner.MIN_CALLS:
                 return False, f"{n} call transcripts now: A4 can run properly"
             return True, f"not enough call history yet ({n} transcript(s); A4 needs {agent_runner.MIN_CALLS})"
-    probs = check_agent_output.check(agent, out, pod=pod)
+    import memo_cache
+    sig = memo_cache.signature([out, pod / "pod_config.json"], [name_dir / "raw"])
+    probs = memo_cache.cached(("agent_done", agent, str(out)), sig,
+                              lambda: check_agent_output.check(agent, out, pod=pod))
     if agent == "A6":  # your rebuttals may be filled in by now; the structure check still applies
         probs = [p for p in probs if "Rebuttal" not in p]
     return (not probs), ("passes its check" if not probs else f"{spec.writes} FAILS its check ({len(probs)} problem(s))")

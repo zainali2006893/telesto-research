@@ -2,6 +2,12 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Fixes from your first `./pod check` (2026-12-09)
+- **Unwritten starters stay out of the way.** A theme from "Start a theme" or a call from "New call" that you haven't written in yet no longer shows as "A theme question (rename me)" or "A call (rename me)". The Themes page lists it once under "Not written yet" with a button to open it. Its placeholder tickers (MU, NVDA) and indicator no longer feed connections, competition, comps, charts or the chat's theme list. If you write a call but leave the title alone, it counts and shows as "Untitled call".
+- **The full page redraws faster.** The app redraws every tab on each refresh. It used to re-run the agent-output checker and re-fingerprint every raw file each time, and it worked out credit twice per company. It now reuses those answers until the files they depend on change. `./pod check` now times the first draw (app opening) and the redraw separately.
+- **The checker's scratch copy goes in the system temp folder**, never beside an agent's file in a company folder.
+- **The smoke test's "odd text" was partly its own misreading.** The JavaScript and `&#x27;` it quoted came from the test, not your page: it cut a tag short at a `=>`. It now reads page text properly.
+
 ## Your logos are back (2026-12-09)
 - **Sidebar:** the rings mark with the serif "Telesto Research" wordmark, on deep indigo that warms toward the banner's red at the bottom.
 - **Morning:** a faded strip of the banner's lines runs behind the greeting, quieter in light mode and stronger in dark. It sits behind the header only and keeps clear of the text.
