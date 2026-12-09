@@ -23,7 +23,8 @@ Five ways it finds something worth a look:
                           other moved under 2%: a prompt to look, never a trade
 
 Guardrails:
-    - hubs count less: a company or concept linked to more than 40% of everything (NVDA, TSMC, "AI") is left out
+    - hubs count less: a company linked to more than 40% of the other companies (NVDA, TSMC; judged once 12+
+      companies are on the map) or a word used by more than 75% of them ("AI") is left out
       of bridges, or every chain would run through it
     - mentions go stale: a "reported" link only counts from mentions in the last 365 days, and spreading only
       compares the last 100 days with the 100 before
@@ -50,7 +51,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 POD = Path(__file__).resolve().parent.parent
 e = html.escape
 HUB_SHARE = 0.4
-HUB_MIN_GRAPH = 12      # in a tiny map everything looks like a hub, so only judge hubs once there are 12+ things
+HUB_MIN_GRAPH = 12      # companies: in a small map everyone looks linked to everyone, so judge company hubs at 12+
+WORD_HUB_SHARE = 0.75   # a word nearly every company uses links nothing
+HUB_MIN_COMPANIES = 5   # words: judge a word a hub once 5+ companies are on the map
 STALE_DAYS = 365
 SPREAD_WINDOW = 100
 SPREAD_MIN = 3
@@ -97,6 +100,27 @@ def _term_re(term: str) -> re.Pattern:
     return re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", 0 if _exact(term) else re.I)
 
 
+# A word used in its accounting sense says nothing about the business link it stands for elsewhere: ANT's "allocation"
+# of purchase price or tax is not GOOG's allocation of compute. Sentences with these phrases don't count as a mention.
+ACCOUNTING = re.compile(
+    r"\b(?:income tax|tax(?:es|able)?\b|deferred|valuation allowance|purchase price|goodwill|intangible|fair value|"
+    r"amorti[sz]|depreciat|stock-based|share-based|compensation expense|lease liabilit|right-of-use|"
+    r"accounting (?:policy|policies|standard)|ASC \d|ASU \d|GAAP|forward-looking statements?|safe harbor|"
+    r"in accordance with|carrying (?:amount|value)|impairment|allowance for|transaction price|"
+    r"performance obligation)", re.I)
+MAX_TRIES = 6   # matches looked at per file before giving up on a term
+
+
+def business_sense(sentence: str) -> bool:
+    return not ACCOUNTING.search(sentence)
+
+
+def _sentence(text: str, start: int, end: int) -> str:
+    a = max(0, text.rfind(". ", 0, start) + 2)
+    b = text.find(". ", end)
+    return text[a: (b + 1 if b > 0 else end + 160)][:300]
+
+
 def mentions(pod: Path, terms: list[str], as_of: dt.date) -> dict[str, dict[str, list[tuple[dt.date, str, str]]]]:
     """ticker -> term -> [(date, file, sentence)] from text filings and calls in raw/, newest first."""
     import rawtext
@@ -126,13 +150,14 @@ def mentions(pod: Path, terms: list[str], as_of: dt.date) -> dict[str, dict[str,
                     # (Zain's real filings are megabytes long; a case-blind regex per term per file hung the build)
                     if needle not in (text if exact else low):
                         continue
-                    m = pat.search(text)
-                    if m:
-                        a = max(0, text.rfind(". ", 0, m.start()) + 2)
-                        b = text.find(". ", m.end())
-                        sent = text[a: (b + 1 if b > 0 else m.end() + 160)][:300]
-                        out.setdefault(nd.name.upper(), {}).setdefault(term, []).append(
-                            (day, f"{folder.name}/{f.name}", sent))
+                    for i, m in enumerate(pat.finditer(text)):
+                        if i >= MAX_TRIES:
+                            break
+                        sent = _sentence(text, m.start(), m.end())
+                        if business_sense(sent):
+                            out.setdefault(nd.name.upper(), {}).setdefault(term, []).append(
+                                (day, f"{folder.name}/{f.name}", sent))
+                            break
     return out
 
 
@@ -178,7 +203,21 @@ def graph(pod: Path, as_of: dt.date) -> dict:
             edges.append((t, f"concept:{term}", "reported", f"names/{t}/raw/{f}", sent))
     names = sorted(d.name.upper() for d in (pod / "names").glob("*") if d.is_dir()) if (pod / "names").exists() else []
     return {"edges": edges, "themes": th, "mentions": ment, "names": names, "map": smap,
-            "status": {t: _status(pod, t) for t in names}}
+            "status": {t: _status(pod, t) for t in names}, "history": {t: _history(pod, t) for t in names}}
+
+
+def _history(pod: Path, t: str) -> dt.date | None:
+    """The oldest dated text filing on file (by the filing's own date in its name, else the raw folder date)."""
+    best = None
+    for f in (pod / "names" / t / "raw").glob("*/*"):
+        m = re.search(r"(\d{4}-\d{2}-\d{2})", f.name) or re.match(r"(\d{4}-\d{2}-\d{2})$", f.parent.name)
+        try:
+            d = dt.date.fromisoformat(m.group(1)) if m else None
+        except ValueError:
+            d = None
+        if d and (best is None or d < best):
+            best = d
+    return best
 
 
 def _neighbours(edges) -> dict[str, set]:
@@ -190,11 +229,22 @@ def _neighbours(edges) -> dict[str, set]:
 
 
 def hubs(edges) -> set:
+    """Things linked to so much that a path through them says little. Judged against things of the other kind:
+    a word is a hub when more than WORD_HUB_SHARE of the companies use it ("AI"); a company is a hub when it is linked
+    to more than HUB_SHARE of the other companies (NVDA, TSMC). Counting a company's words made 7 of 8 names
+    hubs, because every long filing uses many tracked words."""
     nb = _neighbours(edges)
-    things = len(nb)
-    if things < HUB_MIN_GRAPH:
-        return set()
-    return {k for k, v in nb.items() if len(v) / things > HUB_SHARE and len(v) >= 4}
+    comp = {k for k in nb if not k.startswith(("concept:", "theme:"))}
+    out = set()
+    if len(comp) >= HUB_MIN_COMPANIES:
+        for k, v in nb.items():
+            if k.startswith("concept:"):
+                if len(v & comp) / len(comp) > WORD_HUB_SHARE and len(v & comp) >= 5:
+                    out.add(k)
+            elif k in comp and len(comp) >= HUB_MIN_GRAPH:
+                if len(v & comp) / (len(comp) - 1) > HUB_SHARE and len(v & comp) >= 4:
+                    out.add(k)
+    return out
 
 
 def _edge_detail(edges, a, b) -> tuple[str, str, str]:
@@ -278,8 +328,12 @@ def spreading(g: dict, as_of: dt.date) -> list[dict]:
     for t, terms in g["mentions"].items():
         for term, hits in terms.items():
             by_term.setdefault(term, {})[t] = hits
+    hist = g.get("history", {})
+    # "new" only means something for companies whose filings reach back before the window: a pod seeded last week
+    # has no "before", so every word would look new
+    with_past = {t for t, d in hist.items() if d and d <= old}
     for term, who in sorted(by_term.items()):
-        now = {t for t, h in who.items() if any(d > cut for d, _, _ in h)}
+        now = {t for t, h in who.items() if t in with_past and any(d > cut for d, _, _ in h)}
         before = {t for t, h in who.items() if any(old < d <= cut for d, _, _ in h)}
         if len(now) >= SPREAD_MIN and len(before) <= 1:
             ex = [(t, [h for h in who[t] if h[0] > cut][0]) for t in sorted(now)][:3]
@@ -427,13 +481,25 @@ def markdown(res: dict, limit: int = 40) -> str:
     return "\n".join(lines) + "\n"
 
 
+def passes(x: dict) -> bool:
+    """Good enough for Morning (the rest stay in the links drawer and the helpers' bundles):
+    a long and a short sharing a weak point, both found in filings; a word spreading against a real history;
+    a linked company that hasn't moved yet; a bridge with at least one link that is your own belief."""
+    k = x.get("kind")
+    if k == "shared weak point":
+        return bool(x.get("loud")) and all("/raw/" in s for s in x.get("sources", []))
+    if k == "hidden bridge":
+        return any("supply_chain_map" in s or "desk/themes" in s for s in x.get("sources", []))
+    return k in ("spreading", "not moved yet")
+
+
 def cards_html(pod: Path, limit: int = 2) -> str:
-    """Up to `limit` link cards for Morning's Overnight strip: shared weak points first."""
+    """Up to `limit` link cards for Morning's Overnight strip: only findings that pass, shared weak points first."""
     res = latest(pod)
     if not res or not res.get("found"):
         return ""
     out = []
-    for x in res["found"][:limit]:
+    for x in [f for f in res["found"] if passes(f)][:limit]:
         steps = "".join(f"<li>{e(s)}</li>" for s in x["steps"])
         out.append(f"<div class='ovcard link{' loud' if x.get('loud') else ''}'><div class='kick'>New link · "
                    f"{e(x['kind'])}</div><p class='ovsaid'><b>{e(x['title'])}</b></p>"

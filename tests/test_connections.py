@@ -85,6 +85,12 @@ def test_spreading_needs_three_new_and_few_before(tmp_path):
     for t in ("FAKEC", "FAKED", "FAKEE"):
         call(pod, t, "2026-11-30", f"We now see FAKEWORD everywhere at {t}.")
     res = cx.build(pod, AS_OF)
+    assert not [x for x in res["found"] if x["kind"] == "spreading"]   # no older filings: "new" means nothing
+    for t in ("FAKEC", "FAKED", "FAKEE"):
+        d = pod / "names" / t / "raw" / "2026-03-01"
+        d.mkdir(parents=True)
+        (d / f"{t}_10Q_FAKE.txt").write_text("An older FAKE report about other things.")
+    res = cx.build(pod, AS_OF)
     sp = [x for x in res["found"] if x["kind"] == "spreading"]
     assert sp and "FAKEWORD" in sp[0]["title"]
     # the same word mentioned by two firms in the window before: no longer new
@@ -201,3 +207,29 @@ def test_mentions_fast_on_big_filings(tmp_path):
     m = cx.mentions(tmp_path, terms, dt.date(2026, 12, 8))
     assert time.time() - t0 < 5
     assert "HBM" in m["FAKEZ"] and len(m["FAKEZ"]) == 1
+
+
+def test_accounting_sense_does_not_count(tmp_path):
+    pod = make_pod(tmp_path)
+    (pod / "names" / "FAKEC" / "kpi_terms.txt").write_text("allocation\n")
+    call(pod, "FAKEC", "2026-11-20", "The purchase price allocation was final. Compute allocation to FAKE labs grew.")
+    call(pod, "FAKED", "2026-11-20", "The allocation of income tax expense was updated.")
+    m = cx.mentions(pod, ["allocation"], AS_OF)
+    assert "Compute allocation" in m["FAKEC"]["allocation"][0][2]
+    assert "FAKED" not in m
+
+
+def test_hubs_scale_with_the_pod():
+    edges = [(t, f"concept:w{i}", "reported", "", "") for t in ("A", "B", "C", "D", "E", "F", "G", "H") for i in range(9)]
+    assert cx.hubs(edges) == {f"concept:w{i}" for i in range(9)}          # words every company uses
+    edges = [(t, f"concept:w{i}", "reported", "", "") for t in ("A", "B", "C", "D", "E", "F", "G", "H") for i in range(9) if i < 2 or t < "C"]
+    assert all(not h.startswith("concept:w") or h in ("concept:w0", "concept:w1") for h in cx.hubs(edges))
+    assert not {"A", "B"} & cx.hubs(edges)                               # a wordy filing doesn't make a company a hub
+
+
+def test_morning_only_shows_findings_that_pass():
+    assert cx.passes({"kind": "shared weak point", "loud": True, "sources": ["names/A/raw/x", "names/B/raw/y"]})
+    assert not cx.passes({"kind": "shared weak point", "loud": False, "sources": ["names/A/raw/x"]})
+    assert not cx.passes({"kind": "hidden bridge", "sources": ["names/A/raw/x", "names/C/raw/y"]})
+    assert cx.passes({"kind": "hidden bridge", "sources": ["desk/supply_chain_map.md", "names/C/raw/y"]})
+    assert not cx.passes({"kind": "who loses", "sources": []})
