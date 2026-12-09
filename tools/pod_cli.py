@@ -125,10 +125,15 @@ def main(argv=None) -> int:
     a_pr.add_argument("--layer", type=int, default=0)
     a_rt = sub.add_parser("readthroughs", help="rebuild the read-through log from your supply-chain map (facts only)")
     a_rt.add_argument("ticker", nargs="?")
+    a_ck = sub.add_parser("check", help="smoke test: every page and tool on a temporary copy of your data")
+    a_ck.add_argument("--names", nargs="*")
     a_mac = sub.add_parser("mac", help="build the Telesto Research Mac app (Mac only)")
     a_mac.add_argument("--applications", action="store_true", help="also put a copy in ~/Applications")
     a = ap.parse_args(argv)
     pod = Path(a.pod)
+    if a.cmd == "check":
+        import smoke
+        return smoke.main(["--pod", str(pod)] + (["--names", *a.names] if a.names else []))
     if a.cmd == "mac":
         import build_mac_app
         print(f"Built {build_mac_app.build(pod, applications=a.applications)}")

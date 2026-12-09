@@ -58,7 +58,7 @@ def folder(pod: Path) -> Path:
 
 def parse(text: str) -> dict:
     title = re.search(r"(?m)^#\s+(.+)$", text)
-    field = lambda k: (re.search(rf"(?im)^{k}\s*:\s*(.*)$", text) or [None, ""])[1].strip()  # noqa: E731
+    field = lambda k: (re.search(rf"(?im)^{k}\s*:[ \t]*(.*)$", text) or [None, ""])[1].strip()  # noqa: E731
     tickers = [t.strip().upper() for t in re.split(r"[,\s]+", field("Tickers")) if t.strip()]
     series = [s.strip() for s in field("Series").split(",") if s.strip()]
     notes = re.search(r"(?ms)^##\s+Notes\s*\n(.*?)(?=^##\s|\Z)", text)

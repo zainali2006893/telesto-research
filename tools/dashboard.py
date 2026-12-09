@@ -367,7 +367,7 @@ def bear_points(text: str) -> list[dict]:
     out = []
     for m in re.finditer(r"(?ms)^##\s+(.+?)\n(.*?)(?=^##\s|\Z)", re.sub(r"(?s)<!--.*?-->", "", text)):
         body = m.group(2)
-        field = lambda n: (re.search(rf"(?im)^\**{n}\**\s*:\s*(.*)$", body) or [None, ""])[1].strip()  # noqa: E731
+        field = lambda n: (re.search(rf"(?im)^\**{n}\**\s*:[ \t]*(.*)$", body) or [None, ""])[1].strip()  # noqa: E731
         reb = field("Rebuttal")
         steps = []
         rm = re.search(r"(?ims)^\**reasoning\**\s*:\s*\n(.*?)(?=^\s*\**[A-Z][A-Za-z ]+\**\s*:|\Z)", body)

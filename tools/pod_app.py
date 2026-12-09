@@ -1295,7 +1295,7 @@ def dock_feed(pod: Path, args: dict) -> dict:
         cur, pend = queue_for(pod).snapshot()
         h, busy = dock.feed_html(pod, t, cur, pend)
         return {"ok": True, "kind": "feed", "busy": busy, "html": h}
-    chats = [{"id": c["id"], "label": f"{c['started'][5:16].replace('T', ' ')} · {len(c.get('messages', []))} messages"}
+    chats = [{"id": c["id"], "label": f"{c['started'][5:16].replace('T', ' ')} · {len(c.get('messages', []))} message{'' if len(c.get('messages', [])) == 1 else 's'}"}
              for c in agent_chat.list_chats(pod, agent=r["agent"], ticker=t, limit=15)
              if (c.get("mode") or "") == (r["chat_mode"] or "")]
     return {"ok": True, "kind": "chat", "label": r["label"], "chats": chats}

@@ -152,7 +152,7 @@ def parse(text: str) -> dict:
             problems.append(f"{ASSUMPTIONS[k][0]}: 'auto' only works for the margin, tax and investment rows")
             v = None
         rows[k] = {"value": v, "raw": c[1].strip(), "why": c[2].strip() if len(c) > 2 else "", "label": c[0].strip()}
-    m = re.search(r"(?im)^\s*peers\s*:\s*(.*)$", text or "")
+    m = re.search(r"(?im)^\s*peers\s*:[ \t]*(.*)$", text or "")
     peers = [p.strip().upper() for p in re.split(r"[,\s]+", m.group(1)) if p.strip()] if m else []
     return {"rows": rows, "peers": [p for p in peers if re.match(r"^[A-Z][A-Z0-9.\-]{0,9}$", p)],
             "problems": problems}

@@ -38,7 +38,7 @@ WRONG = re.compile(r"^\s*(?P<series>[A-Za-z0-9_:.\-]+)\s*(?P<op><=|>=|<|>)\s*(?P
 def fields(text: str) -> dict:
     out = {}
     for k, label in FIELDS.items():
-        m = re.search(rf"(?im)^{label}\s*:\s*(.*)$", text)
+        m = re.search(rf"(?im)^{label}\s*:[ \t]*(.*)$", text)
         out[k] = m.group(1).strip() if m else ""
     return out
 
@@ -106,13 +106,31 @@ def wrong_if(pod: Path, rule: str, as_of: dt.date) -> dict:
                                        f"by {due:%-d %b %Y}."}
 
 
+STARTER_CALL = "your view in one or two sentences"
+
+
+def is_starter(f: dict, th: dict) -> bool:
+    """A New call file you haven't written yet: its placeholder must never show or score as a real 60% call."""
+    return (f.get("call") or "").strip().lower() == STARTER_CALL or "(rename me)" in (th.get("title") or "")
+
+
+def starters(pod: Path = POD) -> list[str]:
+    import themes
+    out = []
+    for p, th in themes.load(pod):
+        f = fields(p.read_text(encoding="utf-8", errors="replace"))
+        if f["call"] and is_starter(f, th):
+            out.append(p.name)
+    return out
+
+
 def calls(pod: Path = POD, as_of: dt.date | None = None) -> list[dict]:
     as_of = as_of or dt.date.today()
     import themes
     out = []
     for p, th in themes.load(pod):
         f = fields(p.read_text(encoding="utf-8", errors="replace"))
-        if not f["call"]:
+        if not f["call"] or is_starter(f, th):
             continue
         rs = []
         if th["indicators"]:
@@ -167,6 +185,10 @@ def render(pod: Path = POD, as_of: dt.date | None = None) -> str:
                            "Your big views about the market, each with how sure you are, when it settles and what would "
                            "prove it wrong. The research hangs off these. Every word here is yours.")
     btn = "<p><button class='run ghost' onclick=\"api('/api/calls/new',{}).then(after)\">New call</button> <button class='run ghost' onclick='openArticle()'>Drop an article</button></p>"
+    st = starters(pod)
+    if st:
+        btn += (f"<p class='small muted'>Not written yet, so not shown or scored: {e(', '.join(st))}. Open it in "
+                "Documents &gt; Themes and press Edit.</p>")
     if not cs:
         return (head + "<div class='empty'><span>No calls yet. A call lives in a theme file: add lines <code>Call:</code>, "
                 "<code>Probability:</code>, <code>By:</code> and <code>Wrong if:</code> to a theme, or start a new one."
