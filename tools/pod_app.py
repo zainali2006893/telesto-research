@@ -60,6 +60,10 @@ import agent_inputs  # noqa: E402
 import collector  # noqa: E402
 import source_view  # noqa: E402
 import source_links  # noqa: E402
+import tasks  # noqa: E402
+import standing_requests  # noqa: E402
+import across  # noqa: E402
+import dock  # noqa: E402
 import alpaca_keys  # noqa: E402
 import agent_runner  # noqa: E402
 import dashboard  # noqa: E402
@@ -119,7 +123,7 @@ STATE_TONE = {"done": "good", "ready": "info", "you": "warn", "blocked": "muted"
 STATE_WORD = {"done": "done", "ready": "can run now", "you": "waiting on you", "blocked": "not yet",
               "later": "later", "optional": "any time"}
 HEADLESS = [a for a in agent_runner.SKILLS if a not in agent_runner.INTERACTIVE]
-TABS = [("today", "Morning"), ("views", "Calls"), ("names", "Companies"), ("book", "Book"), ("calendar", "Calendar"), ("ideas", "Ideas"),
+TABS = [("today", "Morning"), ("tasks", "Tasks"), ("views", "Calls"), ("names", "Companies"), ("book", "Book"), ("calendar", "Calendar"), ("ideas", "Ideas"),
         ("desk", "Documents"), ("workshop", "Workshop")]
 # Old links (#positions, #monitor, #agents ...) land on the tab that holds that page now.
 OLD_TABS = {"board": "names", "bears": "names", "agents": "names", "positions": "book", "monitor": "book",
@@ -427,7 +431,7 @@ document.addEventListener('keydown',function(ev){
     return;
   }
   if(ev.key==='Escape'&&drawerOpen()){ closeDrawer(); return; }
-  if(!typing()&&!ev.metaKey&&!ev.ctrlKey&&!ev.altKey&&ev.key>='1'&&ev.key<='8'){
+  if(!typing()&&!ev.metaKey&&!ev.ctrlKey&&!ev.altKey&&ev.key>='1'&&ev.key<='9'){
     var tabs=document.querySelectorAll('nav.tabs a'); var t=tabs[Number(ev.key)-1]; if(t) location.hash=t.getAttribute('href');
   }
 });
@@ -475,6 +479,7 @@ class Refresher:
                     filer.file_inbox(self.pod)
                 maybe_starters(self.pod)
                 market.refresh(self.pod)
+                check_standing(self.pod)
                 try:
                     ideas.refresh_universe(self.pod)   # once a day: the stocks the idea finder screens
                     idea_screens.fetch(self.pod)       # their SEC numbers, each refreshed once a week
@@ -577,8 +582,12 @@ class Queue:
             try:
                 if job["kind"] == "agent":
                     rec = agent_runner.start(job["agent"], job.get("ticker") or None, self.pod,
-                                             force=bool(job.get("force")), request=job.get("request", ""))
+                                             force=bool(job.get("force")), request=job.get("request", ""),
+                                             fired_by=job.get("fired_by", ""))
                     self.history.append(f"{job['agent']} {job.get('ticker', '')}: {rec['status']} {rec.get('check', '')}")
+                elif job["kind"] == "across":   # a standing request that asks one question across your names
+                    r = across.ask(self.pod, job["question"], job.get("names", "all"), fired_by=job.get("fired_by", ""))
+                    self.history.append(f"Across your names: {r.get('message', '')}")
                 else:
                     lines: list[str] = []
                     pod_cli.run_name(job["ticker"], self.pod, yes=True, out=lines.append, max_agents=AUTO_MAX_AGENTS)
@@ -612,6 +621,8 @@ def queue_for(pod: Path) -> Queue:
 
 
 def job_label(j: dict) -> str:
+    if j["kind"] == "across":
+        return f"Across your names: {j.get('question', '')[:60]}"
     if j["kind"] == "agent":
         return f"{j['agent']} {agent_inputs.SPECS[j['agent']].name}" + (f" on {j['ticker']}" if j.get("ticker") else " (desk)")
     return f"Run all ready on {j['ticker']}"
@@ -1241,18 +1252,66 @@ def cmd_items(g: dict) -> list[dict]:
     return items
 
 
+def check_standing(pod: Path) -> list[dict]:
+    """Fire any standing request whose event happened (new filing, big move, its weekday). Never takes the app down."""
+    try:
+        return standing_requests.check(pod, dt.date.today(), queue_for(pod).add)
+    except Exception:
+        return []
+
+
+def standing_loop(pod: Path, minutes: int = 15) -> None:
+    """Standing requests are checked every 15 minutes even without Alpaca (new filings come from the daily run)."""
+    def tick():
+        while True:
+            time.sleep(minutes * 60)
+            check_standing(pod)
+    threading.Thread(target=tick, daemon=True).start()
+
+
+def dock_themes(pod: Path) -> str:
+    try:
+        import themes
+        return json.dumps([[p.stem, th.get("title") or p.stem] for p, th in themes.load(pod)]).replace("</", "<\\/")
+    except Exception:
+        return "[]"
+
+
+def dock_feed(pod: Path, args: dict) -> dict:
+    mode, t = str(args.get("mode", "answer")), str(args.get("ticker", "")).upper()
+    if mode == "across":
+        qs = across.list_questions(pod, 10)
+        if not qs:
+            return {"ok": True, "kind": "feed", "busy": False, "html": "<div class='dk-empty'>Ask one question across "
+                    "many companies, for example: which of my names changed guidance this month? Answers come back "
+                    "as one table, every number with its source.</div>"}
+        h = "".join(f"<div class='msg you'>{e(q['question'])}</div>{across.table_html(q)}" for q in reversed(qs))
+        return {"ok": True, "kind": "feed", "busy": False, "html": h}
+    if t and not (TICKER_RE.match(t) and (pod / "names" / t).is_dir()):
+        return {"ok": False, "message": "Unknown company."}
+    r = ask_box.route(mode, t)
+    if r["kind"] == "draft":
+        cur, pend = queue_for(pod).snapshot()
+        h, busy = dock.feed_html(pod, t, cur, pend)
+        return {"ok": True, "kind": "feed", "busy": busy, "html": h}
+    chats = [{"id": c["id"], "label": f"{c['started'][5:16].replace('T', ' ')} · {len(c.get('messages', []))} messages"}
+             for c in agent_chat.list_chats(pod, agent=r["agent"], ticker=t, limit=15)
+             if (c.get("mode") or "") == (r["chat_mode"] or "")]
+    return {"ok": True, "kind": "chat", "label": r["label"], "chats": chats}
+
+
 def page(pod: Path, main_only: bool = False) -> str:
     g = dashboard.gather(pod, dt.date.today())
     g["x_links"] = True   # the app may link out to x.com; the static page never does
     have = bool(agent_runner.claude_bin())
     w = walks(g, pod)
-    extra = [("today", "Today", today_page(g, pod, w, have)), ("views", "Calls", calls_page.render(pod, g["as_of"])), ("names", "Names", names_page(g, pod, w, have)),
+    extra = [("today", "Today", today_page(g, pod, w, have)), ("tasks", "Tasks", tasks.render(pod)), ("views", "Calls", calls_page.render(pod, g["as_of"])), ("names", "Names", names_page(g, pod, w, have)),
              ("book", "Book", book_page(g, pod)), ("calendar", "Calendar", calendar_page.render(pod, g, g["as_of"])),
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{ask_box.CSS}{articles.CSS}{coverage.CSS}{look.CSS}{source_links.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{ask_box.js()}{articles.JS}{coverage.JS}{look.JS}</script>"),
+                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{ask_box.CSS}{articles.CSS}{coverage.CSS}{tasks.CSS}{standing_requests.CSS}{across.CSS}{dock.CSS}{look.CSS}{source_links.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{ask_box.js()}{articles.JS}{coverage.JS}{tasks.JS}{standing_requests.JS}{dock.JS}var DK_THEMES={dock_themes(pod)};{look.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     for k, label in TABS:
@@ -1952,6 +2011,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(alert_action(self.pod, s("action"), s("ticker"), s("kind")))
             if url.path == "/api/ask":
                 return self._json(ask(self.pod, s("ticker"), s("text"), s("agent")))
+            if url.path == "/api/tasks/list":
+                cur, pend = queue_for(self.pod).snapshot()
+                return self._json(tasks.api_list(self.pod, cur, pend))
+            if url.path == "/api/tasks/act":
+                return self._json(tasks.act(self.pod, s("id"), s("action")))
+            if url.path == "/api/standing/save":
+                return self._json(standing_requests.save_request(self.pod, args))
+            if url.path == "/api/standing/on":
+                return self._json(standing_requests.set_on(self.pod, s("id"), args.get("on") is True))
+            if url.path == "/api/standing/delete":
+                return self._json(standing_requests.delete(self.pod, s("id")))
+            if url.path == "/api/across":
+                if s("action") == "chatmsg":
+                    txt = across.chat_message(self.pod, s("id"))
+                    return self._json({"ok": bool(txt), "text": txt, "message": "" if txt else "That answer is gone."})
+                return self._json(across.api(self.pod, s("action"), args))
+            if url.path == "/api/dock/feed":
+                return self._json(dock_feed(self.pod, args))
             if url.path == "/api/source":
                 return self._json(source_view.view(self.pod, s("ticker"), s("ref"), s("near")[:600]), links=False)
             if url.path == "/api/update-research":
@@ -2119,6 +2196,8 @@ def serve(pod: Path = POD, port: int = 8765, open_browser: bool = True) -> int:
     if alpaca_keys.have(alpaca_keys.load(pod)):
         print("Pulling prices from Alpaca in the background (read-only); again every 15 minutes while this is open.")
         refresher_for(pod).loop()
+    standing_loop(pod)
+    threading.Thread(target=check_standing, args=(pod,), daemon=True).start()
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
