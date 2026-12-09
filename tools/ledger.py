@@ -140,15 +140,25 @@ def from_metrics(path: Path, ticker: str) -> list[dict]:
     if not path.exists():
         return []
     out = []
+    try:   # rows tools/metrics_check.py found in their filing carry that file and quote (data/facts/metrics_check.json)
+        import metrics_check
+        found = metrics_check.lookup(path.parents[2], ticker)
+    except Exception:
+        found = {}
     with open(path, newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
             src = (r.get("source") or "").strip()
             src = src.split(" (")[0].strip()
-            out.append({
+            row = {
                 "ticker": ticker, "topic": (r.get("metric") or "").strip(), "claim": (r.get("metric") or "").strip(),
                 "value": (r.get("value") or "").strip(), "unit": "", "period": (r.get("date") or "").strip(),
                 "quote": "", "source": src, "location": "", "added_by": "metrics.csv", "calc": False,
-            })
+            }
+            hit = found.get(((r.get("date") or "").strip(), row["topic"], row["value"]))
+            if hit and str(hit.get("status", "")).startswith("checked") and hit.get("file"):
+                row.update(source=hit["file"], quote=hit["quote"], location="found by metrics_check",
+                           calc=hit["status"] != "checked")
+            out.append(row)
     return out
 
 

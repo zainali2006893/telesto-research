@@ -96,6 +96,7 @@ import ask as ask_box  # noqa: E402
 import articles  # noqa: E402
 import coverage  # noqa: E402
 import overnight  # noqa: E402
+import daily_run  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
 import morning  # noqa: E402
@@ -976,7 +977,7 @@ def today_page(g: dict, pod: Path, w: dict, have: bool) -> str:
     items = morning.desk_items(pod, g, held, moves, as_of, serious)
     who = first_name(pod)
     out = [theme.page_head(as_of.strftime("%A · %-d %B"), f"{hello}, {who}." if who else f"{hello}.", e(morning.headline_count(len(items), dt.datetime.now().astimezone())),
-                           right=data_line(pod))]
+                           right=data_line(pod) + daily_run.freshness_html(pod))]
     try:
         out.append(first_run.card_html(pod))
     except Exception:   # the setup card must never take Morning down
@@ -2197,6 +2198,7 @@ def serve(pod: Path = POD, port: int = 8765, open_browser: bool = True) -> int:
         print("Pulling prices from Alpaca in the background (read-only); again every 15 minutes while this is open.")
         refresher_for(pod).loop()
     standing_loop(pod)
+    daily_run.loop(pod)   # new filings, SEC numbers and free data once a day, from 6 AM, no tokens
     threading.Thread(target=check_standing, args=(pod,), daemon=True).start()
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
