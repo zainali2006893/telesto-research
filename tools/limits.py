@@ -48,7 +48,7 @@ STATUS_HELP = {"hit": "past the level where it holds growth back",
 
 
 def _field(block: str, name: str) -> str:
-    m = re.search(rf"(?im)^\s*[-*]\s*\**{re.escape(name)}\**\s*:\s*(.*)$", block)
+    m = re.search(rf"(?im)^\s*[-*]\s*\**{re.escape(name)}\**\s*:[ \t]*(.*)$", block)
     return m.group(1).strip() if m else ""
 
 

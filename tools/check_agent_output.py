@@ -258,7 +258,7 @@ def sections(text: str) -> list[tuple[str, str]]:
 
 
 def field_value(sec: str, name: str) -> str | None:
-    m = re.search(rf"(?im)^\s*\**{re.escape(name)}\**\s*:\s*(.*)$", sec)
+    m = re.search(rf"(?im)^\s*\**{re.escape(name)}\**\s*:[ \t]*(.*)$", sec)
     return m.group(1).strip() if m else None
 
 
