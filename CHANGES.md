@@ -2,6 +2,13 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Sources are links on the words now (2026-12-09)
+- **No more file paths in the text.** Wherever a number, quote or sentence has a source (agent drafts, the review drawer, company pages, chats, overnight link cards, the links drawer, valuation proposals), the source tag is gone. The words themselves become a quiet dotted link. Hover to see which filing it is ("10-Q 2026Q3").
+- **Click the words and the filing opens at that exact line**, with the line shaded and the quoted words or number highlighted. X, Esc or a click outside closes it.
+- What becomes the link: the quote if there is one, otherwise the number, otherwise the last few words before the tag. If one sentence has two sources, the second shows as a small raised "source" link. A table cell that only held a file path now shows the short label as the link.
+- When the words near a number are the agent's own, the viewer asks the evidence ledger for the exact sentence that number came from, so it lands on the right line, not just the first place the number appears.
+- Your own files in the editor are never changed: they keep their tags exactly as you wrote them.
+
 ## Smoother scrolling (2026-12-08)
 - **Scrolling past the price chart now scrolls the page.** Before, the chart caught the scroll wheel and zoomed instead, so the page seemed to stick. To zoom the chart, drag it or pinch on the trackpad.
 - Less work while you scroll. Charts are only drawn for the company you have open. The app no longer rebuilds charts on every small page change. The outline on the left only updates when you reach a new section. The blurred bar behind the section links is now a plain colour, which is much cheaper to draw while scrolling.

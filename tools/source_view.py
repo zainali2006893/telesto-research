@@ -88,10 +88,13 @@ def locate(text: str, near: str) -> tuple[int, int, str]:
         q = near.strip().strip("\"“”").split("\n")[-1][-220:]
     if q:
         words = [w for w in re.split(r"\s+", q.replace("…", " ").replace("...", " ")) if w]
-        for k in (len(words), min(len(words), 12), min(len(words), 7)):
-            if k < 4 and len(words) >= 4:
-                break
-            pat = r"\s+".join(re.escape(w.strip("\"“”'’‘")) for w in words[:k] if w.strip("\"“”'’‘"))
+        clean = [w.strip("\"“”'’‘()") for w in words]
+        clean = [w for w in clean if w]
+        tries = [clean, clean[:12], clean[-12:], clean[:7], clean[-7:]]
+        for part in tries:
+            if len(part) < 4 and len(clean) >= 4:
+                continue
+            pat = r"[\s\"“”'’‘()]+".join(re.escape(w) for w in part)
             m = re.search(pat, text, re.I) if pat else None
             if m:
                 return m.start(), m.end(), "quote"
@@ -106,6 +109,28 @@ def locate(text: str, near: str) -> tuple[int, int, str]:
     return -1, -1, ""
 
 
+def ledger_quote(pod: Path, path: Path, near: str) -> str:
+    """The checked quote behind a number, from the evidence ledger (data/facts/ledger.db), when the words near the
+    link are the agent's own and only the number is known. '' when the ledger has nothing that fits."""
+    db = pod / "data" / "facts" / "ledger.db"
+    n = _number_of(near).replace("$", "").replace(",", "").replace("%", "").strip()
+    if not db.is_file() or not n:
+        return ""
+    import sqlite3
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        rows = con.execute("SELECT quote, value FROM facts WHERE status='checked' AND source LIKE ? AND quote != ''",
+                           ("%" + path.name.split("__", 1)[0][:60] + "%",)).fetchall()
+        con.close()
+    except sqlite3.Error:
+        return ""
+    for quote, value in rows:
+        v = (value or "").replace("$", "").replace(",", "").replace("%", "").strip()
+        if v == n or re.search(r"(?<![\d.])" + re.escape(n) + r"(?!\d)", (quote or "").replace(",", "")):
+            return quote
+    return ""
+
+
 def view(pod: Path, ticker: str, ref: str, near: str = "") -> dict:
     p = resolve(pod, ticker, ref)
     if p is None:
@@ -118,12 +143,23 @@ def view(pod: Path, ticker: str, ref: str, near: str = "") -> dict:
     text = re.sub(r"[ \t\xa0]{2,}", " ", text)
     text = re.sub(r"\n\s*\n\s*\n+", "\n\n", text)
     s, en, how = locate(text, near)
+    if how != "quote":            # the evidence ledger may know the exact sentence behind this number
+        q = ledger_quote(pod, p, near)
+        if q:
+            s2, en2, how2 = locate(text, '"' + q + '"')
+            if how2 == "quote":
+                s, en, how = s2, en2, how2
     if s < 0:
         a, b = 0, min(len(text), 2 * WINDOW)
         body = e(text[a:b])
     else:
         a, b = max(0, s - WINDOW), min(len(text), en + WINDOW)
-        body = e(text[a:s]) + f"<mark id='srcmark'>{e(text[s:en])}</mark>" + e(text[en:b])
+        ls = text.rfind("\n", 0, s) + 1                  # the whole line it sits on gets a soft band
+        le = text.find("\n", en)
+        le = len(text) if le < 0 else le
+        ls, le = max(ls, a), min(le, b)
+        body = (e(text[a:ls]) + "<span class='srcline'>" + e(text[ls:s]) + f"<mark id='srcmark'>{e(text[s:en])}</mark>"
+                + e(text[en:le]) + "</span>" + e(text[le:b]))
     if a > 0:
         body = "<span class='muted'>… (earlier part of the file)</span>\n" + body
     if b < len(text):
@@ -148,11 +184,13 @@ max-height:92vh;display:flex;flex-direction:column}
 #srcview .hd{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--line)}
 #srcview .hd h2{font:500 22px/1.3 var(--serif);margin:0}#srcview .hd .small{margin-top:4px}
 #srcview pre{margin:0;padding:18px 22px;overflow:auto;white-space:pre-wrap;font:13px/1.65 Inter,system-ui,sans-serif;color:var(--ink2)}
+#srcview .srcline{background:color-mix(in srgb,#FFE58F 38%,transparent);box-shadow:-10px 0 0 color-mix(in srgb,#FFE58F 38%,transparent),10px 0 0 color-mix(in srgb,#FFE58F 38%,transparent);border-radius:2px}
 #srcview mark{background:#FFE58F;color:var(--ink);padding:1px 2px;border-radius:3px}
 """
 
 JS = r"""
-function srcNear(el){ if(el.classList.contains('srcnum')) return el.textContent; var p=el.parentNode, t=''; if(!p) return '';
+function srcNear(el){ if(el.hasAttribute('data-near')) return el.getAttribute('data-near')||el.textContent;
+  if(el.classList.contains('srcnum')) return el.textContent; var p=el.parentNode, t=''; if(!p) return '';
   for(var i=0;i<p.childNodes.length;i++){ var n=p.childNodes[i]; if(n===el) break; t+=n.textContent; }
   if(!t.trim()){ var cell=el.closest('td'); var row=cell&&cell.parentNode; if(row){ var c=row.children, k=[].indexOf.call(c,cell);
     for(var j=k-1;j>=0;j--){ if(c[j].textContent.trim()){ t=c[j].textContent; break; } } } }
@@ -171,5 +209,7 @@ function openSource(el){ var ref=el.getAttribute('data-ref')||''; if(!ref) retur
 function closeSource(){ var v=document.getElementById('srcview'); if(v) v.classList.remove('on'); }
 function srcOpen(){ var v=document.getElementById('srcview'); return v&&v.classList.contains('on'); }
 document.addEventListener('click',function(ev){ var el=ev.target.closest&&ev.target.closest('.srclink'); if(el){ ev.preventDefault(); openSource(el); } });
+document.addEventListener('keydown',function(ev){ var el=ev.target.closest&&ev.target.closest('.srclink');
+  if(el&&(ev.key==='Enter'||ev.key===' ')){ ev.preventDefault(); openSource(el); } },false);
 document.addEventListener('keydown',function(ev){ if(ev.key==='Escape'&&srcOpen()){ ev.stopImmediatePropagation(); closeSource(); } },true);
 """
