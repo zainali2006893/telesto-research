@@ -177,9 +177,9 @@ def _chat_task(c: dict) -> dict:
     elif last.get("who") == "agent":
         status, line = "needs_you", "Your turn to reply."
     else:
-        status, line = "done", f"{len(msgs)} messages"
+        status, line = "done", f"{len(msgs)} message{'' if len(msgs) == 1 else 's'}"
     first_you = next((m.get("text", "") for m in msgs if m.get("who") == "you"), "")
-    return {"id": f"chat:{c['id']}", "source": "chat", "kind": "Conversation", "title": label,
+    return {"id": f"chat:{c['id']}", "source": "chat", "kind": "Conversation", "title": (c.get("title") or "").strip() or label,
             "who": label, "ticker": c.get("ticker", ""), "when": c.get("started", ""), "ended": "",
             "status": status, "line": line, "chat": c["id"], "request": first_you[:300], "result": None,
             "problems": [], "check": "", "log": []}
@@ -231,7 +231,8 @@ def items(pod: Path, current: dict | None = None, pending_jobs: list[dict] | Non
                 c = json.loads(p.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if c.get("id") and c.get("messages"):
+            if c.get("id") and (any(m.get("who") == "you" for m in c.get("messages") or [])
+                                or c.get("status") == "thinking"):   # an opener nobody answered is not a task
                 out.append(_chat_task(c))
     out += _across_tasks(pod)
     kept = []

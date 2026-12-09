@@ -27,6 +27,8 @@ if mode == "loggedout":
 sid = args[args.index("--resume") + 1] if "--resume" in args else "fake-session-1"
 if prompt.startswith("/"):
     reply = "FAKE coach: I'll ask one question at a time. What is the call, in one sentence?"
+    if "Title:" in prompt:
+        reply += "\nTitle: FAKE memory pricing call"
 else:
     reply = "FAKE coach: you said '" + prompt[:40] + "'. Who is on the other side?"
 if mode == "tradetalk":
@@ -143,7 +145,8 @@ def test_chat_starts_resumes_and_keeps_guards(pod):
     assert [m["who"] for m in c["messages"]] == ["agent", "you", "agent"]
     assert "Who is on the other side?" in c["messages"][-1]["text"]
     first, second = calls(pod)
-    assert first["args"][first["args"].index("-p") + 1] == "/a7-synthesis-coach FAKECO before"
+    assert first["args"][first["args"].index("-p") + 1].startswith("/a7-synthesis-coach FAKECO before\n")
+    assert c["title"] == "FAKE: the call is that demand outruns…"   # his first message names it
     assert "--resume" not in first["args"] and second["args"][second["args"].index("--resume") + 1] == "fake-session-1"
     for call in (first, second):
         a = call["args"]
@@ -219,3 +222,26 @@ def test_chat_turns_are_capped_and_long_chats_get_a_hint(pod, monkeypatch):
     assert any("press New conversation" in n for n in c["messages"][-1]["notes"])
     c = agent_chat.send(pod, c["id"], "FAKE: second answer", wait=True)
     assert not any("New conversation" in n for n in c["messages"][-1]["notes"])   # said once
+
+
+def test_chat_first_message_goes_with_the_opening_and_names_it(pod):
+    c = agent_chat.start(pod, "A7", "FAKECO", "before", wait=True, now=NOW, first="FAKE: is memory pricing peaking?")
+    assert [m["who"] for m in c["messages"]] == ["you", "agent"]
+    assert len(calls(pod)) == 1                                   # one call, not two
+    assert "Zain's first message:\nFAKE: is memory pricing peaking?" in calls(pod)[0]["args"][calls(pod)[0]["args"].index("-p") + 1]
+    assert c["title"] == "FAKE memory pricing call" and c["title_by"] == "agent"
+    assert "Title:" not in c["messages"][-1]["text"]
+    c = agent_chat.rename(pod, c["id"], "My FAKE name")
+    c = agent_chat.send(pod, c["id"], "FAKE follow-up", wait=True)
+    assert agent_chat.load(pod, c["id"])["title"] == "My FAKE name"   # never overwritten
+
+
+def test_chat_titles_and_dates():
+    assert agent_chat.auto_title("**Why** did CBRS gross margin fall so much in the third quarter?") == \
+        "Why did CBRS gross margin fall so…"
+    assert agent_chat.take_title("Answer here.\n\nTitle: CBRS margin drop\n") == ("Answer here.", "CBRS margin drop")
+    assert agent_chat.take_title("No title line") == ("No title line", "")
+    today = dt.date(2026, 12, 9)
+    assert agent_chat.when({"started": "2026-12-09T14:05:00"}, today) == "Today 14:05"
+    assert agent_chat.when({"started": "2026-12-08T09:00:00"}, today) == "Yesterday"
+    assert agent_chat.when({"started": "2026-11-30T09:00:00"}, today) == "30 Nov"

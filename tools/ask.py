@@ -68,8 +68,8 @@ function askGo2(){ var text=(document.getElementById('asktext')||{}).value||''; 
   api('/api/ask/route',{mode:ASK.mode,ticker:t}).then(function(r){ if(!r.ok){toast(r.message);return;}
     if(r.kind==='draft'){ api('/api/ask',{ticker:t,text:text,agent:''}).then(function(j){ after(j);
         if(j.ok){ closeDrawerClean(); location.hash='#name-'+t; setTimeout(function(){ if(window.railTab) railTab(t,'drafts'); },300); } }); return; }
-    api('/api/chat/start',{agent:r.agent,ticker:t,mode:r.chat_mode}).then(function(j){ if(!j.ok){toast(j.message);return;}
-      showChat(j.chat); if(text.trim()) api('/api/chat/send',{id:j.chat.id,text:text}).then(function(k){ if(k.ok) showChat(k.chat); else toast(k.message); }); }); }); }
+    api('/api/chat/start',{agent:r.agent,ticker:t,mode:r.chat_mode,first:text}).then(function(j){ if(!j.ok){toast(j.message);return;}
+      showChat(j.chat); }); }); }
 document.addEventListener('keydown',function(ev){ if(ev.key!=='/'||ev.metaKey||ev.ctrlKey||ev.altKey) return;
   if(typeof typing==='function'&&typing()) return; if(typeof drawerOpen==='function'&&drawerOpen()) return;
   ev.preventDefault(); openAsk('answer'); });

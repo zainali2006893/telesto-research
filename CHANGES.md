@@ -2,6 +2,12 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Conversations named by topic, rename at the top, one call per new chat (2026-12-09)
+- **Conversations are named by what they're about.** A new chat first takes the opening words of your first message as its name. When the helper replies, it adds a short topic name, for example "CBRS margin and yield", and that replaces the stand-in.
+- **Rename at the top.** When a conversation is open, its name sits above the messages. Click it, type, and press Enter. Once you name a conversation, the app never renames it.
+- **The conversation list is easier to scan.** Each entry shows the name and a plain date ("Today 14:05", "Yesterday", "8 Dec") instead of "12-08 00:20 · 5 messages". Each company keeps its own list, and the desk list no longer mixes in company chats. Chats where only the helper's opening was ever said are hidden from the list and from Tasks. Six of your ten chats were like that.
+- **One call instead of two for a new chat.** Before, a new chat ran the helper's opening turn and then your message as a second call, about $0.25 to $0.50 of usage each time. Now your first message goes in with the opening. This covers the chat on the right, the Ask box and the article pre-mortem.
+
 ## `./pod check`: a smoke test on your real data, plus three small fixes (2026-12-09)
 - **New command: `./pod check`.** It copies your pod to a temporary folder and runs everything on the copy:
   - every tab of the app;

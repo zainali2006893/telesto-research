@@ -85,6 +85,60 @@ def list_chats(pod: Path, agent: str = "", ticker: str = "", limit: int = 20) ->
     return out
 
 
+TITLE_ASK = ("\n\n(House note, not from Zain: end this first reply with one last line `Title: ` plus 3 to 6 plain words "
+             "naming the topic, for the conversation list. It is removed before he sees the reply.)")
+TITLE_LINE = re.compile(r"(?im)\n?^[ \t]*\**title\**[ \t]*:[ \t]*(.{2,80}?)[ \t]*$\s*\Z")
+TITLE_WORDS = 7
+
+
+def auto_title(text: str) -> str:
+    """A first stand-in title from the first words of your first message."""
+    words = re.sub(r"\s+", " ", re.sub(r"[#*`>\[\]_]", "", text or "")).strip().split(" ")
+    t = " ".join(words[:TITLE_WORDS]).rstrip(",.;:!?")
+    return (t + "…") if len(words) > TITLE_WORDS else t
+
+
+def take_title(text: str) -> tuple[str, str]:
+    """(reply without its Title: line, the title) from the agent's first reply."""
+    m = TITLE_LINE.search(text or "")
+    if not m:
+        return text, ""
+    return text[:m.start()].rstrip(), m.group(1).strip().strip("\"'`.").strip()
+
+
+def title(chat: dict) -> str:
+    return (chat.get("title") or "").strip()
+
+
+def has_you(chat: dict) -> bool:
+    return any(m.get("who") == "you" for m in chat.get("messages", []))
+
+
+def rename(pod: Path, cid: str, new: str) -> dict:
+    """Your name for a conversation. Once you name it, nothing ever renames it again."""
+    new = re.sub(r"\s+", " ", (new or "")).strip()[:80]
+    if not new:
+        raise ChatError("type a name first")
+    chat = load(pod, cid)
+    chat["title"], chat["title_by"] = new, "you"
+    _save(pod, chat)
+    return chat
+
+
+def when(chat: dict, today: dt.date | None = None) -> str:
+    """Plain date for the conversation list: Today 14:05, Yesterday, 8 Dec."""
+    today = today or dt.date.today()
+    try:
+        t = dt.datetime.fromisoformat(chat.get("started", ""))
+    except ValueError:
+        return ""
+    if t.date() == today:
+        return f"Today {t:%H:%M}"
+    if t.date() == today - dt.timedelta(days=1):
+        return "Yesterday"
+    return f"{t.day} {t:%b}" + (f" {t.year}" if t.year != today.year else "")
+
+
 def label(chat: dict) -> str:
     who = {"A0": "A0 Sparring partner", "A7": "A7 Synthesis coach", "A10": "A10 Map coach",
            "A14": "Behavioural sparring partner"}.get(chat["agent"], chat["agent"])
@@ -104,8 +158,12 @@ def command(chat: dict, prompt: str) -> list[str]:
 
 
 def start(pod: Path, agent: str, ticker: str = "", mode: str = "", wait: bool = False,
-          now: dt.datetime | None = None) -> dict:
-    """Gate check, input bundle, then the agent's opening turn. Returns the new conversation."""
+          now: dt.datetime | None = None, first: str = "") -> dict:
+    """Gate check, input bundle, then the agent's opening turn. Returns the new conversation.
+    With `first` (your first message), the opening and your message go in ONE call instead of two."""
+    first = (first or "").strip()
+    if len(first) > MAX_MESSAGE:
+        raise ChatError("message too long (20,000 characters max)")
     agent, ticker, mode = agent.upper(), (ticker or "").upper(), (mode or "").lower()
     if agent not in ar.INTERACTIVE:
         raise ChatError(f"{agent} isn't a conversation agent: use its Run button")
@@ -131,10 +189,13 @@ def start(pod: Path, agent: str, ticker: str = "", mode: str = "", wait: bool = 
     now = now or dt.datetime.now()
     cid = f"{now:%Y-%m-%d-%H%M%S}-{agent}" + (f"-{ticker}" if ticker else "")
     chat = {"id": cid, "agent": agent, "ticker": ticker, "mode": mode, "session_id": None,
-            "started": now.isoformat(timespec="seconds"), "status": "idle", "messages": []}
+            "started": now.isoformat(timespec="seconds"), "status": "idle", "messages": [],
+            "title": auto_title(first), "title_by": "auto" if first else ""}
     _save(pod, chat)
     opening = f"/{ar.SKILLS[agent]}" + (f" {ticker}" if ticker else "") + (f" {mode}" if mode else "")
-    _begin(pod, chat, opening, shown=None, wait=wait)
+    if first:
+        opening += "\n\nZain's first message:\n" + first
+    _begin(pod, chat, opening + TITLE_ASK, shown=first or None, wait=wait)
     return load(pod, cid)
 
 
@@ -149,6 +210,8 @@ def send(pod: Path, cid: str, text: str, wait: bool = False) -> dict:
         raise ChatError("the agent is still answering your last message")
     if not chat.get("session_id"):
         raise ChatError("this conversation never started: start a new one")
+    if not has_you(chat) and chat.get("title_by") != "you":   # named after your first message
+        chat["title"], chat["title_by"] = auto_title(text), "auto"
     _begin(pod, chat, text, shown=text, wait=wait)
     return load(pod, cid)
 
@@ -257,6 +320,10 @@ def _turn(pod: Path, chat: dict, prompt: str) -> None:
         rel = log_path.relative_to(pod).as_posix()
         notes.append(f"Log {rel}: " + ("check PASS" if not probs else "check FAIL: " + "; ".join(probs[:3])))
     chat = load(pod, chat["id"])
+    if not any(m.get("who") == "agent" for m in chat["messages"]):   # first reply: take its Title: line
+        text, t = take_title(text)
+        if t and chat.get("title_by") != "you":
+            chat["title"], chat["title_by"] = t, "agent"
     if sid:
         chat["session_id"] = sid
     chat["messages"].append({"who": "agent", "text": text or "(no reply)", "error": err,
@@ -280,7 +347,7 @@ def main(argv=None) -> int:
     pod = Path(a.pod)
     if a.cmd == "list":
         for c in list_chats(pod):
-            print(f"{c['id']}  {label(c)}  {len(c['messages'])} messages")
+            print(f"{c['id']}  {title(c) or label(c)}  {len(c['messages'])} message(s)")
         return 0
     c = load(pod, a.id or "")
     print(label(c))
