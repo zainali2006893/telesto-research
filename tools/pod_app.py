@@ -1295,9 +1295,10 @@ def dock_feed(pod: Path, args: dict) -> dict:
         cur, pend = queue_for(pod).snapshot()
         h, busy = dock.feed_html(pod, t, cur, pend)
         return {"ok": True, "kind": "feed", "busy": busy, "html": h}
-    chats = [{"id": c["id"], "label": f"{c['started'][5:16].replace('T', ' ')} · {len(c.get('messages', []))} message{'' if len(c.get('messages', [])) == 1 else 's'}"}
-             for c in agent_chat.list_chats(pod, agent=r["agent"], ticker=t, limit=15)
-             if (c.get("mode") or "") == (r["chat_mode"] or "")]
+    chats = [{"id": c["id"], "label": f"{agent_chat.title(c) or 'Untitled'} · {agent_chat.when(c)}"}
+             for c in agent_chat.list_chats(pod, agent=r["agent"], ticker=t, limit=40)
+             if (c.get("mode") or "") == (r["chat_mode"] or "") and (c.get("ticker") or "") == t
+             and (agent_chat.has_you(c) or c.get("status") == "thinking")][:15]
     return {"ok": True, "kind": "chat", "label": r["label"], "chats": chats}
 
 
@@ -1526,14 +1527,18 @@ def chat_view(c: dict) -> dict:
     panel never shows raw ** or - marks; your own messages stay exactly as typed."""
     msgs = [{**m, "html": dashboard.md(drafts.deplumb(m.get("text") or ""), compact_tags=True)} if m.get("who") == "agent" else m
             for m in c.get("messages", [])]
-    return {**c, "messages": msgs, "label": agent_chat.label(c), "help": CHAT_HELP.get(c["agent"], "")}
+    return {**c, "messages": msgs, "label": agent_chat.title(c) or agent_chat.label(c),
+            "help": CHAT_HELP.get(c["agent"], "")}
 
 
 def chat_api(pod: Path, action: str, args: dict) -> dict:
     s = lambda k: str(args.get(k, ""))  # noqa: E731
     try:
         if action == "start":
-            return {"ok": True, "chat": chat_view(agent_chat.start(pod, s("agent"), s("ticker"), s("mode")))}
+            return {"ok": True, "chat": chat_view(agent_chat.start(pod, s("agent"), s("ticker"), s("mode"),
+                                                                    first=s("first")))}
+        if action == "rename":
+            return {"ok": True, "chat": chat_view(agent_chat.rename(pod, s("id"), s("title")))}
         if action == "send":
             return {"ok": True, "chat": chat_view(agent_chat.send(pod, s("id"), s("text")))}
         if action == "get":
@@ -1547,9 +1552,9 @@ def chats_html(pod: Path) -> str:
     cs = agent_chat.list_chats(pod, limit=8)
     if not cs:
         return ""
-    rows = "".join(f"<li><a href='javascript:void(0)' onclick=\"resumeChat('{e(c['id'])}')\">{e(agent_chat.label(c))}</a> "
-                   f"<span class='muted'>{e(c['started'][:16].replace('T', ' '))} · {len(c['messages'])} messages</span></li>"
-                   for c in cs)
+    rows = "".join(f"<li><a href='javascript:void(0)' onclick=\"resumeChat('{e(c['id'])}')\">{e(agent_chat.title(c) or agent_chat.label(c))}</a> "
+                   f"<span class='muted'>{e(agent_chat.label(c))} · {e(agent_chat.when(c))}</span></li>"
+                   for c in cs if agent_chat.has_you(c))
     return f"<h2>Recent conversations</h2><ul class='small'>{rows}</ul>"
 
 

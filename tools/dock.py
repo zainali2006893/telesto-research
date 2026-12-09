@@ -75,6 +75,9 @@ body.dock-on #dock-tab{display:none}
 .dk-x{border:0;background:transparent;color:var(--muted);font-size:16px;cursor:pointer;padding:4px 6px}
 .dk-ctx{display:flex;gap:6px;padding:4px 12px 8px;border-bottom:1px solid var(--line)}
 .dk-ctx select{flex:1;min-width:0;font-size:12.5px}
+.dk-title{padding:6px 12px;border-bottom:1px solid var(--line)}
+.dk-title input{width:100%;border:1px solid transparent;background:transparent;font-weight:600;font-size:13.5px;padding:3px 6px;border-radius:6px;color:inherit}
+.dk-title input:hover{border-color:var(--line)}.dk-title input:focus{border-color:var(--accent,#2F55B5);outline:none;background:var(--card,#fff)}
 .dk-help{font-size:11.5px;color:var(--muted);padding:6px 14px 0}
 .dk-msgs{flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 #dock .msg{max-width:94%;padding:8px 11px;border-radius:12px;font-size:13px;line-height:1.5}
@@ -116,6 +119,9 @@ function dockBuild(){ if(document.getElementById('dock')) return;
     "</div><button class='dk-x' title='Fold away (\\)' onclick='dockOpen(false)' aria-label='Fold the chat away'>&#x2192;</button></div>"+
     "<div class='dk-ctx'><select id='dk-about' onchange='dockAbout(this.value,true)' aria-label='About'></select>"+
     "<select id='dk-conv' onchange='dockConv(this.value)' aria-label='Conversation'></select></div>"+
+    "<div class='dk-title' id='dk-title' style='display:none'><input id='dk-tname' maxlength='80' aria-label='Conversation name' "+
+    "title='Rename: type a name and press Enter. Your name is never changed by the app.' "+
+    "onkeydown=\"if(event.key==='Enter'){event.preventDefault();this.blur();}\" onchange='dockRename(this.value)'></div>"+
     "<div class='dk-help' id='dk-help'></div><div class='dk-msgs' id='dk-msgs'></div>"+
     "<div class='dk-foot'><textarea id='dk-say' placeholder='Ask…'></textarea><button class='run' onclick='dockSend()'>Send</button></div>";
   document.body.appendChild(d);
@@ -147,15 +153,19 @@ function dockConvOptions(list,label){ var c=document.getElementById('dk-conv');
   c.style.display=list===null?'none':''; if(list===null) return;
   c.innerHTML="<option value=''>New "+esc(label)+"</option>"+list.map(function(x){ return "<option value='"+esc(x.id)+"'"+
     (DK.chat&&DK.chat.id===x.id?' selected':'')+">"+esc(x.label)+"</option>"; }).join(''); }
-function dockConv(id){ if(!id){ DK.chat=null; dockLoad(); return; }
+function dockConv(id){ if(!id){ DK.chat=null; dockTitle(null); dockLoad(); return; }
   api('/api/chat/get',{id:id}).then(function(j){ if(j.ok){ DK.chat=j.chat; dockShowChat(j.chat); } }); }
-function dockLoad(){ var r=dockRoute(); clearTimeout(DK.t);
+function dockLoad(){ var r=dockRoute(); clearTimeout(DK.t); if(!DK.chat) dockTitle(null);
   api('/api/dock/feed',{mode:r.mode,ticker:r.t,names:DK.about}).then(function(j){ if(!j.ok){ toast(j.message); return; }
     if(j.kind==='chat'){ dockConvOptions(j.chats,'conversation'); if(DK.chat){ dockShowChat(DK.chat); }
       else document.getElementById('dk-msgs').innerHTML="<div class='dk-empty'>"+esc(j.label)+". Send a message to start, or pick an earlier conversation above.</div>"; }
     else { dockConvOptions(null); var m=document.getElementById('dk-msgs'); m.innerHTML=j.html; m.scrollTop=m.scrollHeight;
       if(j.busy) DK.t=setTimeout(dockLoad,4000); } }); }
-function dockShowChat(c){ DK.chat=c; var m=c.messages.map(function(x){ return "<div class='msg "+x.who+(x.error?' err':'')+(x.html?' md':'')+"'>"+(x.html||esc(x.text))+
+function dockTitle(c){ var w=document.getElementById('dk-title'), i=document.getElementById('dk-tname'); if(!w) return;
+  w.style.display=c?'':'none'; if(c&&document.activeElement!==i){ i.value=c.title||''; i.placeholder=c.label||'Untitled'; } }
+function dockRename(v){ if(!DK.chat) return; v=(v||'').trim(); if(!v) return;
+  api('/api/chat/rename',{id:DK.chat.id,title:v}).then(function(j){ if(!j.ok){ toast(j.message); return; } DK.chat=j.chat; toast('Renamed.'); dockLoad(); }); }
+function dockShowChat(c){ DK.chat=c; dockTitle(c); var m=c.messages.map(function(x){ return "<div class='msg "+x.who+(x.error?' err':'')+(x.html?' md':'')+"'>"+(x.html||esc(x.text))+
     (x.notes||[]).map(function(n){return "<div class='note'>"+esc(n)+"</div>"}).join('')+"</div>"; }).join('');
   if(c.status==='thinking') m+="<div class='msg agent muted thinking'>thinking</div>";
   var b=document.getElementById('dk-msgs'); b.innerHTML=m||"<div class='dk-empty'>"+esc(c.help||'')+"</div>"; b.scrollTop=b.scrollHeight;
@@ -169,8 +179,8 @@ function dockSend(){ var s=document.getElementById('dk-say'), text=s.value; var 
       api('/api/ask',{ticker:r.t,text:text,agent:''}).then(function(j){ toast(j.message); if(j.ok){ s.value=''; dockLoad(); } }); return; }
     if(DK.chat&&DK.chat.status!=='thinking'){ if(!text.trim()) return;
       api('/api/chat/send',{id:DK.chat.id,text:text}).then(function(k){ if(!k.ok){ toast(k.message); return; } s.value=''; dockShowChat(k.chat); }); return; }
-    api('/api/chat/start',{agent:rt.agent,ticker:r.t,mode:rt.chat_mode}).then(function(j){ if(!j.ok){ toast(j.message); return; }
-      dockShowChat(j.chat); if(text.trim()) api('/api/chat/send',{id:j.chat.id,text:text}).then(function(k){ if(k.ok){ s.value=''; dockShowChat(k.chat); } else toast(k.message); }); }); }); }
+    api('/api/chat/start',{agent:rt.agent,ticker:r.t,mode:rt.chat_mode,first:text}).then(function(j){ if(!j.ok){ toast(j.message); return; }
+      s.value=''; dockShowChat(j.chat); dockLoad(); }); }); }
 function dockFocus(){ var s=document.getElementById('dk-say'); if(s) s.focus(); }
 /* every old door into a chat now opens the dock */
 function openAsk(mode,t){ dockBuild(); dockOpen(true); DK.mode=mode||DK.mode; DK.about=(t===undefined||t===null)?dockCtxFromPage():t; DK.chat=null; dockDraw(); dockFocus(); }
@@ -178,9 +188,8 @@ function showChat(c){ dockBuild(); dockOpen(true); DK.mode=(c.agent==='A14'?'deb
   DK.about=c.ticker||''; dockDraw(); DK.chat=c; dockShowChat(c); if(typeof closeDrawerClean==='function'&&drawerOpen()&&document.querySelector('#drawer .msgs')) closeDrawerClean(); }
 function openAcross(id){ dockBuild(); dockOpen(true); DK.mode='across'; DK.about='all'; DK.chat=null; dockDraw(); }
 function acrossToChat(id){ api('/api/across',{action:'chatmsg',id:id}).then(function(j){ if(!j.ok){ toast(j.message); return; }
-  api('/api/chat/start',{agent:'A0',ticker:'',mode:''}).then(function(c){ if(!c.ok){ toast(c.message); return; }
-    DK.mode='answer'; DK.about=''; dockDraw(); dockShowChat(c.chat);
-    api('/api/chat/send',{id:c.chat.id,text:j.text}).then(function(k){ if(k.ok) dockShowChat(k.chat); else toast(k.message); }); }); }); }
+  api('/api/chat/start',{agent:'A0',ticker:'',mode:'',first:j.text}).then(function(c){ if(!c.ok){ toast(c.message); return; }
+    DK.mode='answer'; DK.about=''; dockDraw(); dockShowChat(c.chat); }); }); }
 window.addEventListener('hashchange',function(){ if(!document.getElementById('dock')||DK.pinned||DK.mode==='across') return;
   var t=dockCtxFromPage(); if(t!==DK.about&&(t||DK.about)){ DK.about=t; DK.chat=null; dockDraw(); } });
 document.addEventListener('keydown',function(ev){ if(ev.metaKey||ev.ctrlKey||ev.altKey) return;

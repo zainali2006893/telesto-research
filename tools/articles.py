@@ -172,10 +172,8 @@ function artSave(){ var v=function(i){return document.getElementById(i).value;};
   api('/api/articles',{action:'save',text:v('arttext'),title:v('arttitle'),url:v('arturl')}).then(function(j){
     if(!j.ok){ document.getElementById('artmsg').textContent=j.message; return; } toast(j.message); artPre(j.path); }); }
 function artPre(path){ api('/api/articles',{action:'premortem',path:path}).then(function(m){ if(!m.ok){toast(m.message);return;}
-  api('/api/chat/start',{agent:'A0',ticker:'',mode:'premortem'}).then(function(j){ if(!j.ok){toast(j.message);return;}
-    var go=function(){ api('/api/chat/send',{id:j.chat.id,text:m.message}).then(function(k){ if(!k.ok){toast(k.message);return;}
-      k.chat.artpath=path; showChat(k.chat); }); };
-    showChat(j.chat); var w=function(){ api('/api/chat/get',{id:j.chat.id}).then(function(g){ if(g.ok&&g.chat.status==='thinking') setTimeout(w,1500); else go(); }); }; w(); }); }); }
+  api('/api/chat/start',{agent:'A0',ticker:'',mode:'premortem',first:m.message}).then(function(j){ if(!j.ok){toast(j.message);return;}
+    j.chat.artpath=path; showChat(j.chat); }); }); }
 function artCall(path){ api('/api/articles',{action:'call',path:path}).then(after); }
 """
 
