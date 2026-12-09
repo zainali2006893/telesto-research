@@ -43,6 +43,27 @@ def from_result(event: dict) -> dict:
             "seconds": round((event.get("duration_ms") or 0) / 1000), "cost_usd": round(cost, 4)}
 
 
+def count_tools(event: dict, counts: dict) -> None:
+    """Add one stream-json event's tool calls to `counts`: per tool name, plus 'checks' (runs of the output
+    check) and 'searches' (grep/rg/find/sed/awk/cat/head/tail shell calls). Turns drive the cost, and these say
+    which kind of turn a run spends them on."""
+    if event.get("type") != "assistant":
+        return
+    for b in (event.get("message") or {}).get("content", []) or []:
+        if b.get("type") != "tool_use":
+            continue
+        name = str(b.get("name") or "?")
+        counts[name] = counts.get(name, 0) + 1
+        cmd = str((b.get("input") or {}).get("command") or "")
+        if "check_agent_output" in cmd or "check_memo" in cmd:
+            counts["checks"] = counts.get("checks", 0) + 1
+        elif name == "Bash" and cmd.lstrip().split(" ")[0] in ("grep", "rg", "find", "sed", "awk", "cat", "head", "tail"):
+            counts["searches"] = counts.get("searches", 0) + 1
+
+
+CAP_HIT = ("error_max_turns", "error_max_budget_usd", "error_max_budget")
+
+
 def record(pod: Path, kind: str, agent: str, ticker: str | None, numbers: dict | None = None, note: str = "") -> None:
     """kind: run | chat | skipped. Never raises: the log must not break a run."""
     row = {"at": dt.datetime.now().isoformat(timespec="seconds"), "kind": kind, "agent": agent,
@@ -89,7 +110,8 @@ def summary(pod: Path, days: int = 7, today: dt.date | None = None) -> list[dict
     by: dict[str, dict] = {}
     for r in rows(pod, days, today):
         s = by.setdefault(r.get("agent", "?"), {"agent": r.get("agent", "?"), "runs": 0, "chats": 0, "skipped": 0,
-                                                 "fresh": 0, "cache_read": 0, "output": 0, "cost_usd": 0.0})
+                                                 "fresh": 0, "cache_read": 0, "output": 0, "cost_usd": 0.0,
+                                                 "turns": 0, "checks": 0, "searches": 0, "cap_hits": 0})
         kind = r.get("kind")
         if kind == "skipped":
             s["skipped"] += 1
@@ -99,7 +121,17 @@ def summary(pod: Path, days: int = 7, today: dt.date | None = None) -> list[dict
         s["cache_read"] += int(r.get("cache_read", 0))
         s["output"] += int(r.get("output", 0))
         s["cost_usd"] += float(r.get("cost_usd", 0))
+        if kind == "run":
+            s["turns"] += int(r.get("turns", 0))
+            t = r.get("tools") or {}
+            s["checks"] += int(t.get("checks", 0))
+            s["searches"] += int(t.get("searches", 0))
+            s["cap_hits"] += 1 if r.get("cap_hit") else 0
     return sorted(by.values(), key=lambda s: -s["cost_usd"])
+
+
+def _per(r: dict, key: str) -> str:
+    return f"{r[key] / r['runs']:.0f}" if r["runs"] else ""
 
 
 def _k(n: int) -> str:
@@ -113,11 +145,15 @@ def html_table(pod: Path, days: int = 7) -> str:
     body = "".join(
         f"<tr><td>{html.escape(r['agent'])}</td><td>{r['runs']}</td><td>{r['chats']}</td><td>{r['skipped']}</td>"
         f"<td>{_k(r['fresh'])}</td><td>{_k(r['cache_read'])}</td><td>{_k(r['output'])}</td>"
-        f"<td>{r['cost_usd']:.2f}</td></tr>" for r in rs)
+        f"<td>{r['cost_usd']:.2f}</td><td>{_per(r, 'turns')}</td><td>{_per(r, 'checks')}</td>"
+        f"<td>{_per(r, 'searches')}</td><td>{r['cap_hits'] or ''}</td></tr>" for r in rs)
     tot = sum(r["cost_usd"] for r in rs)
     skipped = sum(r["skipped"] for r in rs)
     return (f"<table><thead><tr><th>Agent</th><th>Runs</th><th>Chat turns</th><th>Skipped (no new inputs)</th>"
-            "<th>New tokens in</th><th>Cache reads</th><th>Tokens out</th><th>API-price $</th></tr></thead>"
+            "<th>New tokens in</th><th>Cache reads</th><th>Tokens out</th><th>API-price $</th>"
+            "<th title='Steps per run: each step re-reads the whole conversation, so steps drive the cost'>Steps a run</th>"
+            "<th title='Times a run checked its own output'>Checks a run</th>"
+            "<th title='Shell searches (grep, cat...) a run'>Searches a run</th><th>Hit its cap</th></tr></thead>"
             f"<tbody>{body}</tbody></table><p class='small muted'>Last {days} days. API-price $ {tot:.2f} is what the same "
             "work would cost on the paid API: on Pro you pay nothing extra, so read it as a share of your weekly limit. "
             f"{skipped} run(s) were skipped because their inputs hadn't changed since a run that passed its check.</p>")

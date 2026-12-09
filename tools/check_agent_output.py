@@ -43,6 +43,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_memo  # noqa: E402
+import fact_table  # noqa: E402
 import limits  # noqa: E402
 from rawtext import normalise  # noqa: E402
 
@@ -245,7 +246,7 @@ def check_fact_base(text: str) -> list[str]:
         if not re.search(r'"[^"]{3,}"|“[^”]{3,}”', row[q]):
             out.append(f"fact row {n}: no exact quote in double quotes (cite or drop)")
         if not row[s] or not re.search(r"\[src:", row[q]):
-            out.append(f"fact row {n}: quote has no [src: ...] tag or source is blank")
+            out.append(f"fact row {n}: the Source column is blank")
     if not body:
         out.append("fact table has no rows")
     return out
@@ -621,6 +622,8 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
           pod: Path = POD, partial: bool = False) -> list[str]:
     agent = agent.upper()
     text = strip_comments(path.read_text(encoding="utf-8"))
+    if agent == "A2":   # the Source column is enough: tags are filled in from it for the checks (file unchanged)
+        text = fact_table.expand(text)
     problems = trade_talk(text) + ai_tics(text) + agent_as_source(text)
     if agent == "A2":
         problems += check_fact_base(text)
@@ -670,6 +673,31 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
     return problems
 
 
+HINTS = [  # (words in the problem, what to do), so one edit fixes every problem of a kind
+    ("not word-for-word", "quote not found in its file: copy it again character for character, or delete the row"),
+    ("not in the cited file", "number not in its file as written: copy it exactly as the file prints it, or delete it"),
+    ("no source tag", "a number with no source: add the source (or [calc] with the sum shown), or delete it"),
+    ("no exact quote", "put the quote in \"double quotes\", copied character for character"),
+    ("Source column", "fill in the Source column (DATE/FILE) on those rows"),
+    ("cells", "a row has the wrong number of | cells: a | inside a quote splits it; write it as /"),
+    ("Reasoning", "every judgement needs Reasoning: with 3+ numbered steps, the last one naming the weakest link"),
+    ("house style", "say the point straight (see the banned phrases in the rules)"),
+    ("trade instruction", "remove trade or order wording: the pod never suggests trades"),
+]
+
+
+def summary(problems: list[str]) -> str:
+    """One line per kind of problem with how to fix it: fix them all in one edit, then check once more."""
+    kinds = []
+    for words, hint in HINTS:
+        n = sum(1 for p in problems if words.lower() in p.lower())
+        if n:
+            kinds.append(f"  * {n} x {hint}")
+    head = (f"Fix all {len(problems)} in one edit, then run this check once more "
+            "(each extra check re-reads everything and costs a full turn).")
+    return "\n".join([head] + kinds)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("agent")
@@ -684,6 +712,7 @@ def main(argv=None) -> int:
         print(f"FAIL: {a.file} ({len(problems)} problem(s))")
         for p in problems:
             print(f"  - {p}")
+        print(summary(problems))
         return 1
     print(f"PASS: {a.file}")
     return 0

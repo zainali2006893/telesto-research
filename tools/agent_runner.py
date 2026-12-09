@@ -590,6 +590,7 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         events = open(run_dir / "events.jsonl", "w", encoding="utf-8")
         log.write(f"$ {rec['command']}\n\n")
         log.flush()
+        tool_counts: dict = {}
         try:
             proc = subprocess.Popen(cmd, cwd=pod, env=agent_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     stdin=subprocess.DEVNULL, text=True, bufsize=1)
@@ -600,6 +601,8 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
                     rec["not_logged_in"] = True
                 try:
                     ev = json.loads(line)
+                    if isinstance(ev, dict):
+                        usage.count_tools(ev, tool_counts)
                     if isinstance(ev, dict) and ev.get("type") == "result":
                         rec["usage"] = usage.from_result(ev)
                         rec["stop_reason"] = ev.get("subtype", "")
@@ -623,6 +626,9 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         finally:
             log.close()
             events.close()
+            if rec.get("usage") is not None or tool_counts:
+                rec["usage"] = {**(rec.get("usage") or {}), "tools": tool_counts,
+                                "cap_hit": rec.get("stop_reason", "") in usage.CAP_HIT}
             usage.record(pod, "run", agent, ticker, rec.get("usage"), note=rid)
 
         # 4. Guard: your files back as they were; raw must be untouched.

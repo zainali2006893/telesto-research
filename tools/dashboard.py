@@ -230,6 +230,9 @@ def inline(s: str, compact_tags: bool = False) -> str:
 
 def md(text: str, compact_tags: bool = False) -> str:
     text = re.sub(r"(?s)<!--.*?-->", "", text)
+    if "| source" in text.lower():   # fact tables cite their source once (Source column): link the quotes too
+        import fact_table
+        text = fact_table.expand(text)
     out, para, table, lst, quote = [], [], [], [], []
 
     def flush():

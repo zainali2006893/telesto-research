@@ -787,12 +787,16 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
     seen_text: dict[str, str] = {}
     for label, p in files:
         text = _read(p, as_of, CSV_WINDOW_DAYS.get(agent), focus=focus).rstrip()
+        if p.name == "fact_base.md":   # each source once (the Source column): about a third smaller
+            import fact_table
+            text = fact_table.compact(text)
         key = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
         if key in seen_text and len(text) > 40 and not text.startswith("(could not read"):   # the same filing filed twice: include it once
             text = f"(same text as {seen_text[key]}: not repeated)"
         else:
             seen_text.setdefault(key, label)
         lines += ["", f"===== FILE: {label} =====", text, f"===== END: {label} ====="]
+    lines = with_index(lines)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     msg = f"{agent} {spec.name}: {len(files)} file(s) bundled into {out}"
     if plan is not None and agent == "A4":
@@ -802,6 +806,48 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
     if not files:
         msg += " (WARNING: nothing to read)"
     return True, msg, out
+
+
+FILE_MARK = re.compile(r"^===== FILE: (.+) =====$")
+SECTION = re.compile(r"^\s*(?:#{1,4}\s+.{3,80}|PART [IVX]+\b.{0,60}|Item \d{1,2}[A-C]?\.\s?.{0,70}|"
+                     r"(?:CONDENSED )?CONSOLIDATED (?:STATEMENTS? OF \w[\w ,']{3,50}|BALANCE SHEETS?)|"
+                     r"(?:Results of Operations|Liquidity and Capital Resources|Risk Factors|Prepared Remarks|"
+                     r"Questions? and Answers?|Question-and-Answer Session|Guidance|Outlook)\b.{0,40})\s*$")
+INDEX_PER_FILE = 14
+INDEX_MAX = 160
+
+
+def with_index(lines: list[str]) -> list[str]:
+    """Put a table of contents near the top: the line where each file starts, and inside each file the line of
+    each part, item, statement or call section. Helpers read the part they need with one ranged read instead of
+    searching the whole bundle over and over (searches were most of a fact-builder run's turns)."""
+    lines = "\n".join(lines).split("\n")   # some entries hold a whole file
+    try:
+        at = lines.index("## Deliberately left out")
+    except ValueError:
+        return lines
+    entries: list[tuple[int, str, int]] = []   # (line index, text, depth)
+    current, n_in = None, 0
+    for i, ln in enumerate(lines):
+        m = FILE_MARK.match(ln)
+        if m:
+            current, n_in = m.group(1), 0
+            entries.append((i, m.group(1), 0))
+            continue
+        if current is None or ln.startswith("===== END:") or n_in >= INDEX_PER_FILE:
+            continue
+        if len(ln) <= 110 and SECTION.match(ln):
+            entries.append((i, ln.strip().lstrip("#").strip(), 1))
+            n_in += 1
+    if not entries:
+        return lines
+    entries = entries[:INDEX_MAX]
+    head = ["## Where things are in this file", "",
+            "Line numbers in this file. Read a part with one ranged read (offset = the line number) instead of "
+            "searching the whole file again.", ""]
+    size = len(head) + len(entries) + 1
+    body = [("- " if d == 0 else "  - ") + f"line {i + 1 + size}: {t}" for i, t, d in entries]
+    return lines[:at] + head + body + [""] + lines[at:]
 
 
 def render_list() -> str:
