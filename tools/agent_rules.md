@@ -18,7 +18,9 @@ House rules (these always win):
 How you work:
 - Build your input bundle first: `python3 tools/agent_inputs.py <AGENT> names/<TICKER>`. If it prints BLOCKED, stop and say why.
 - Read ONLY the bundle it names (`agents/inputs/<AGENT>.md`, or `desk/inputs/` for desk agents). Never open other files, and never open raw/ files the bundle cut or left out: say in Gaps what may be missing instead.
-- Read the bundle in a few large reads, then write your output once.
+- Read the bundle in a few large reads, then write your output once. Its "Where things are in this file" list gives the line of every file and section: read a part with one ranged read instead of searching again (every extra step re-reads the whole conversation).
+- Fact tables cite each source once, in the Source column; quotes and values don't repeat the tag.
+- Run the output check once when you're done. It lists every problem with how to fix it: fix them all in one edit, then check once more.
 - Write only your own output file inside `names/<TICKER>/agents/` (desk agents: their desk folder). Never edit raw/.
 - Tag every number: `[src: file]`, `[calc]`, `[skip]`, `[macro: SERIES YYYY-MM-DD]`, `[tracker: SERIES YYYY-MM-DD]` or `[mark: COMPANY YYYY-MM-DD]`. Only Zain's own numbers carry `[mine]`.
 - The sector pack in the bundle is background for questions, never a cited source.

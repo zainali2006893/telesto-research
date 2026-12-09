@@ -2,6 +2,24 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## `./pod check`: a smoke test on your real data, plus three small fixes (2026-12-09)
+- **New command: `./pod check`.** It copies your pod to a temporary folder and runs everything on the copy:
+  - every tab of the app;
+  - each company's valuation, credit, peers and price-implied blocks;
+  - every helper's input bundle for every company (no helper is started, so no tokens);
+  - the mechanical builders.
+  It reports what crashed, anything slower than a second, tabs that came out empty, and text that should never show: a Python error, "None%", "nan", "1 messages", a template still saying "rename me", or a {placeholder}. Then it deletes the copy. It never uses the network and never changes your files. The report is saved in runs/smoke/. `./pod check --names CBRS` checks one company.
+- **Fix: Calls no longer shows the New call template as a real 60% call.** A call file still saying "your view in one or two sentences" or "(rename me)" is left out of the table, the score and Morning. A line under the buttons says which files aren't written yet.
+- **Fix: "INDICATORS" no longer shows as a ticker.** An empty `Tickers:` line used to read the next line of the file as tickers. The same fix applies to every "Label: value" line the app reads (calls, themes, peers, limits).
+- **Fix: "1 messages" now reads "1 message".**
+
+## Fewer steps per helper run (2026-12-09)
+Cost follows the number of steps a helper takes, because each step re-reads the whole conversation. Your fact-builder run on GOOG took 77 steps: 47 shell searches and 5 rounds of checking. These changes go after those steps.
+- **Every bundle starts with a "Where things are" list.** It gives the line number of each file and of each part inside it: Part I, Item 2, the statements, Risk Factors, and the prepared remarks and Q&A of a call. A helper reads the part it needs in one go instead of searching the bundle again and again.
+- **The check lists every problem with how to fix it**, grouped by kind, and says to fix them all in one edit. Helpers are told to check once at the end, not after every row.
+- **Fact tables cite each source once.** The source sits in the Source column only, and the quote and value no longer repeat it. The repeated tags were close to half of each fact base. Old fact bases still work. The check, the evidence ledger and the clickable source links read the Source column. Fact bases sent to other helpers drop the repeats, about a fifth smaller.
+- **Workshop's token table has four new columns:** steps per run, checks per run, searches per run, and runs that hit their cap. You can see whether these changes worked after a few runs.
+
 ## Fresh data every morning, seeded numbers checked, valuation for new listings (2026-12-09)
 - **The daily data run now happens inside the app.** The first time the app is open after 6 AM, it runs the free steps of daily.sh in the background: new SEC filings, SEC numbers, macro, short data, trackers, the evidence ledger, connections, read-throughs, idea screens, competition, valuation logs and the Monitor. No AI and no tokens. A step that fails is noted and the rest carry on. Running `bash daily.sh` yourself counts too, so it never runs twice in a day. To run it by hand: `python3 tools/daily_run.py`.
 - **"Data as of" line on Morning**, top right: one date for each source (daily run, filings, SEC numbers, prices, trackers, macro). A source more than 2 days old turns amber, so a gap shows up instead of hiding. If a step had a problem, it says how many; hover to see which.
