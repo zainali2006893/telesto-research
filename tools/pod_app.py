@@ -1318,7 +1318,6 @@ def page(pod: Path, main_only: bool = False) -> str:
                                    "anything you do in the market you do yourself, in Alpaca.")
     for k, label in TABS:
         full = full.replace(f'<a href="#{k}">{label}</a>', f'<a href="#{k}">{theme.ICONS.get(k, "")}{label}</a>', 1)
-    full = full.replace('<div class="wm">Telesto Research</div>', '<div class="wm">Telesto</div>', 1)
     cmd_json = json.dumps(cmd_items(g)).replace("</", "<\\/")
     full = full.replace("</main>", f"<script type='application/json' id='pod-cmd-data'>{cmd_json}</script></main>")
     full = full.replace("</body>", "<button id='cmdk-btn' onclick='openCmdk()' title='Quick jump (Cmd+K)'>Search<span style=\"float:right;opacity:.6\">⌘K</span></button>"

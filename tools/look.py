@@ -51,13 +51,13 @@ CSS = r"""
 @font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;
   src:url('/assets/vendor/inter-latin-wght-normal.woff2') format('woff2')}
 :root{--bg:#F7F6F3;--card:#FFFFFF;--card2:#F1EFEA;--line:#E6E3DD;--ink:#1C1B18;--ink2:#4C4943;--muted:#8A867E;
-  --accent:#2F55B5;--link:#2F55B5;--good:#2E7D57;--warn:#A86A12;--crit:#B8404A;--info:#5B6577;--brand-red:#2F55B5;
-  --navy:#1B1A18;--side:#1B1A18;--side-ink:#C9C5BC;--side-on:#FFFFFF;--grad:#1B1A18;
+  --accent:#4A47A3;--link:#4A47A3;--good:#2E7D57;--warn:#A86A12;--crit:#C2414D;--info:#5B6577;--brand-red:#C2414D;
+  --navy:#17142E;--side:#17142E;--side-ink:#C9C5BC;--side-on:#FFFFFF;--grad:#1B1A18;
   --ease-out:cubic-bezier(.2,.8,.2,1);--ease-io:cubic-bezier(.4,0,.2,1);--t-s:120ms;--t-m:220ms;--t-l:280ms;
   --side-w:216px;color-scheme:light}
 html[data-theme=dark]{--bg:#141413;--card:#1C1C1A;--card2:#24231F;--line:#2F2E2A;--ink:#ECEAE4;--ink2:#BDB9B0;
-  --muted:#8C887F;--accent:#7FA2F0;--link:#8FB0F5;--good:#5CBB8A;--warn:#D9A24A;--crit:#E07A80;--info:#9AA6BA;
-  --brand-red:#7FA2F0;--side:#0F0F0E;color-scheme:dark}
+  --muted:#8C887F;--accent:#A5A2F2;--link:#B1AEF5;--good:#5CBB8A;--warn:#D9A24A;--crit:#E8737D;--info:#9AA6BA;
+  --brand-red:#E8737D;--side:#100E20;color-scheme:dark}
 body{font:13.5px/1.55 "Inter",system-ui,-apple-system,"Helvetica Neue",sans-serif;font-feature-settings:"cv11","ss01";
   font-variant-numeric:tabular-nums;letter-spacing:-.003em;background:var(--bg);color:var(--ink)}
 table,td,th,.num,.tile .v,.price,.mkts{font-variant-numeric:tabular-nums}
@@ -127,6 +127,27 @@ section.page.on{animation:look-in var(--t-m) var(--ease-out)}
 /* the interactive price chart */
 .lwc{width:100%;height:300px;margin:8px 0 4px}.lwc-on .chart{display:none}
 .lwc-note{font-size:11px;color:var(--muted)}
+
+/* the brand, back in (Zain, 2026-12-09): indigo from the banner as the one accent, the banner's red kept for
+   alerts, the serif wordmark in the sidebar, the rings as the "working" mark and on empty states */
+header.top{background:linear-gradient(180deg,var(--side) 0%,var(--side) 62%,color-mix(in srgb,var(--side) 82%,#C2414D) 100%)}
+header.top .brand .wm{font:500 18px/1.15 Georgia,"Iowan Old Style","Palatino Linotype","Times New Roman",serif;letter-spacing:0}
+header.top .brand svg{flex:none}
+#today .phead{position:relative;isolation:isolate;margin:-32px -40px 24px;padding:30px 40px 20px;overflow:hidden}
+#today .phead:before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.16;
+  background:url('/assets/brand/banner.jpg') right 45%/240% auto no-repeat;
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 55%,transparent 100%);mask-image:linear-gradient(180deg,#000 0%,#000 55%,transparent 100%)}
+html[data-theme=dark] #today .phead:before{opacity:.34}
+.rings{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;flex:none;
+  background:repeating-radial-gradient(circle,var(--accent) 0 1px,transparent 1.2px 2.6px)}
+.thinking:before,#dock .msg.thinking:before{content:'';display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-2px;
+  border-radius:50%;background:repeating-radial-gradient(circle,var(--accent) 0 1px,transparent 1.2px 2.6px);
+  animation:ringpulse 1.4s var(--ease-io) infinite}
+@keyframes ringpulse{0%,100%{transform:scale(.82);opacity:.55}50%{transform:scale(1);opacity:1}}
+.empty:before,.dk-empty:before{content:'';display:block;width:26px;height:26px;border-radius:50%;opacity:.35;flex:none;
+  background:repeating-radial-gradient(circle,var(--accent) 0 1.2px,transparent 1.5px 3.4px)}
+.dk-empty:before{margin:0 auto 10px}
+@media (prefers-reduced-motion:reduce){.thinking:before,#dock .msg.thinking:before{animation:none}}
 """
 
 JS = r"""

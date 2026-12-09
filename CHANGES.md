@@ -2,6 +2,12 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Your logos are back (2026-12-09)
+- **Sidebar:** the rings mark with the serif "Telesto Research" wordmark, on deep indigo that warms toward the banner's red at the bottom.
+- **Morning:** a faded strip of the banner's lines runs behind the greeting, quieter in light mode and stronger in dark. It sits behind the header only and keeps clear of the text.
+- **The accent colour is now the banner's indigo** (buttons, links, the chat's active mode). The banner's red is used for alerts and losses. Both work in light and dark mode.
+- **The rings show while something is working**, as a slow pulse next to "thinking", and faintly on empty states. If your Mac is set to reduce motion, the pulse stops.
+
 ## Connections: less noise (2026-12-09)
 On 8 Dec the connections engine found 54 links on your data, and all of them were noise. Four fixes:
 - **Words used in their accounting sense don't count.** "Allocation" in a tax note or a purchase-price note no longer links ANT to AXTI. A sentence about tax, goodwill, fair value, amortisation, leases, share-based pay, accounting standards or forward-looking boilerplate is skipped, and the engine looks for the next use of the word in that filing.
