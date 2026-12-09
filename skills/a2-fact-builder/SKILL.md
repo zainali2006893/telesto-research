@@ -92,11 +92,17 @@ notes, thesis, estimates or memo, and you must not open them: they would bias wh
   capacity, debt and covenants, supply chain, related parties, dilution and share supply, accounting
   changes), then the sector pack's own topics. The pack is background: never cite it as a source.
 - For each fact, write one table row: `# | Topic | Claim | Value | Unit | Period | Exact quote | Source | Location`.
-  - **Exact quote**: copied character for character, in "double quotes", followed by `[src: DATE/FILE]`.
-  - **Value**: the number exactly as the file writes it ("38.4%", "$1,034.2 million"), with the same
-    `[src: ...]` tag. If the fact has no number, write `n/a [skip]`.
+  - **Source**: `DATE/FILE`, once per row. This is the row's citation: the quote and value don't repeat it
+    (the checker and the app read it from this column; repeated tags were close to half a fact base).
+  - **Exact quote**: copied character for character, in "double quotes". No tag needed.
+  - **Value**: the number exactly as the file writes it ("38.4%", "$1,034.2 million"). No tag needed.
+    If the fact has no number, write `n/a [skip]`.
   - **Claim**: plain English, one short line, no adjectives ("fell", not "collapsed").
-- After each file, run the checker (below), show Zain the new rows, and move to the next file.
+- Find things with the bundle's "Where things are in this file" list: read each part with one ranged read
+  instead of searching the bundle again and again (every extra step re-reads the whole conversation).
+- Headless runs: write the whole table, then run the checker once. It lists every problem with how to fix it:
+  fix them all in one edit and check once more. Don't check after every row.
+- With Zain there: after each file, run the checker (below), show him the new rows, and move to the next file.
 - Footnotes and exhibits before headlines: the headline numbers are already in the packet. Your value
   is in what the packet does not show.
 
@@ -154,8 +160,8 @@ includes equity or convertibles). A2 writes rows such as:
 
 | # | Topic | Claim | Value | Unit | Period | Exact quote | Source | Location |
 |---|---|---|---|---|---|---|---|---|
-| F2 | margins | Gross margin fell from the prior quarter | 38.4% [src: 2026-11-04/FAKECO_SEC_10Q_2026Q3.txt] | % | Q3 2026 | "Gross margin was 38.4%." [src: 2026-11-04/FAKECO_SEC_10Q_2026Q3.txt] | 2026-11-04/FAKECO_SEC_10Q_2026Q3.txt | Part I, Item 2 |
-| F11 | debt | New GPU-backed financing with covenants | n/a [skip] | n/a | Q3 2026 | "We have entered into GPU-backed financing arrangements that contain covenants which, if breached, could require early repayment." [src: 2026-11-04/FAKECO_SEC_10Q_2026Q3.txt] | 2026-11-04/FAKECO_SEC_10Q_2026Q3.txt | Part II, Item 1A |
+| F2 | margins | Gross margin fell from the prior quarter | 38.4% | % | Q3 2026 | "Gross margin was 38.4%." | 2026-11-04/FAKECO_SEC_10Q_2026Q3.txt | Part I, Item 2 |
+| F11 | debt | New GPU-backed financing with covenants | n/a [skip] | n/a | Q3 2026 | "We have entered into GPU-backed financing arrangements that contain covenants which, if breached, could require early repayment." | 2026-11-04/FAKECO_SEC_10Q_2026Q3.txt | Part II, Item 1A |
 
 Under "Not found" it lists the loan size and covenant levels, which the filing does not give.
 A row reading "Gross margin was 39%" would FAIL the checker (the file says 38.4%) and be fixed or dropped.
