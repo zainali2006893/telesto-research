@@ -47,7 +47,7 @@ def _prices(pod: Path) -> dict[str, list[tuple[dt.date, float]]]:
             for r in csv.DictReader(f):
                 try:
                     rows.append((dt.date.fromisoformat(r["date"][:10]), float(r["close"])))
-                except (KeyError, ValueError):
+                except (KeyError, ValueError, TypeError):
                     continue
         if len(rows) >= 10:
             out[p.stem.upper()] = sorted(rows)

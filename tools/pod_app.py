@@ -1951,7 +1951,14 @@ class Handler(BaseHTTPRequestHandler):
                 if name in ASSETS and f.is_file():
                     return self._send(200, f.read_bytes(), ASSETS[name], cache=True)
         except Exception as ex:
-            return self._send(500, f"<pre>The app hit a problem reading the pod: {e(repr(ex))}</pre>")
+            import traceback
+            try:   # keep the details for a fix; the page tries again by itself (most are a refresh mid-write)
+                with open(self.pod / "runs" / "app_errors.log", "a", encoding="utf-8") as f_:
+                    f_.write(f"== {dt.datetime.now():%Y-%m-%d %H:%M:%S} {path}\n{traceback.format_exc()}\n")
+            except OSError:
+                pass
+            return self._send(500, "<meta http-equiv='refresh' content='4'><pre>The app hit a problem reading the pod: "
+                              f"{e(repr(ex))}\nTrying again in a few seconds. Details: runs/app_errors.log</pre>")
         return self._send(404, "not found")
 
     def do_POST(self):

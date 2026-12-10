@@ -247,3 +247,14 @@ def test_thought_experiment_and_update_requests(pod, monkeypatch):  # noqa: F811
     pod_app.write_theme(pod, "", update="2026-12-10_fake.md")
     assert jobs[-1]["request"].startswith("Update: desk/ideas/themes/2026-12-10_fake.md")
     assert pod_app.write_theme(pod, "", update="../x.md")["ok"] is False
+
+
+def test_price_files_are_written_whole_and_a_half_row_never_crashes(pod):  # noqa: F811
+    import book_risk
+    import market
+    p = pod / "data" / "prices" / "FAKEHALF.csv"
+    market._write_csv(p, {"2026-12-01": "10", "2026-12-02": "11"})
+    assert p.read_text() == "date,close\n2026-12-01,10\n2026-12-02,11\n"
+    assert not list(p.parent.glob(".*.tmp"))
+    p.write_text("date,close\n2026-12-01,10\n2026-12-02")      # what a reader saw mid-write before the fix
+    assert book_risk.load_prices(pod, "FAKEHALF", TODAY) == {dt.date(2026, 12, 1): 10.0}

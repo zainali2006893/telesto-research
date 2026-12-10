@@ -66,7 +66,7 @@ def read_through_items(pod: Path, tickers: set[str], start: dt.date, as_of: dt.d
     for r in read_throughs.load_index(pod):
         try:
             day = dt.date.fromisoformat(r["date"][:10])
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, TypeError):
             continue
         if r.get("target") in tickers and start <= day <= as_of:
             out.append(_item(day, "Read-through", [r["target"]],
