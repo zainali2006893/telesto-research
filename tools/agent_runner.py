@@ -179,7 +179,29 @@ def lean_rules(pod: Path | None = None) -> list[str]:
     rules for building the pod, loaded on every turn otherwise)."""
     pod = pod or POD
     return ["--settings", json.dumps({"claudeMdExcludes": [str(pod / "CLAUDE.md")]}),
-            "--append-system-prompt-file", str(pod / "tools" / "agent_rules.md")]
+            "--append-system-prompt-file", str(system_prompt_file(pod))]
+
+
+PLAYBOOK = "playbook.md"   # tools/playbook.md: the house research playbook (Zain's method), read by every agent
+
+
+def system_prompt_file(pod: Path | None = None) -> Path:
+    """The file every agent gets on top of its skill: tools/agent_rules.md, plus the house research playbook
+    (tools/playbook.md) when it exists, joined into runs/agent_system.md. Without a playbook: agent_rules.md."""
+    pod = pod or POD
+    rules = pod / "tools" / "agent_rules.md"
+    book = pod / "tools" / PLAYBOOK
+    if not book.is_file():
+        return rules
+    text = rules.read_text(encoding="utf-8").rstrip() + "\n\n" + book.read_text(encoding="utf-8").strip() + "\n"
+    out = pod / "runs" / "agent_system.md"
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if not out.is_file() or out.read_text(encoding="utf-8") != text:
+            out.write_text(text, encoding="utf-8")
+    except OSError:
+        return rules
+    return out
 
 
 MAX_REQUEST = 2000
@@ -354,8 +376,9 @@ def fingerprint(agent: str, ticker: str | None, pod: Path = POD) -> str:
     skill = pod / "skills" / SKILLS[agent]
     if skill.is_dir():
         files += sorted(p for p in skill.rglob("*") if p.is_file())
-    if (pod / "tools" / "agent_rules.md").is_file():
-        files.append(pod / "tools" / "agent_rules.md")
+    for extra in ("agent_rules.md", PLAYBOOK):
+        if (pod / "tools" / extra).is_file():
+            files.append(pod / "tools" / extra)
     h = hashlib.sha256()
     for p in files:
         try:

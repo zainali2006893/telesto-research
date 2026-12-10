@@ -409,7 +409,7 @@ def test_one_shot_runs_get_no_subagents_or_web_and_lean_rules(pod):
     settings = a2[a2.index("--settings") + 1]
     assert "claudeMdExcludes" in settings and settings.endswith('CLAUDE.md"]}')
     rules = Path(a2[a2.index("--append-system-prompt-file") + 1])
-    assert rules.name == "agent_rules.md"
+    assert rules.name in ("agent_rules.md", "agent_system.md")
     text = (ROOT / "tools" / "agent_rules.md").read_text()
     assert len(text) < 5000 and "Reasoning:" in text and "No trading" in text and "Cite or drop" in text
 
@@ -421,3 +421,27 @@ def test_agent_rules_change_counts_as_new_input(pod):
     before = agent_runner.fingerprint("A6", "FAKECO", pod)
     (pod / "tools" / "agent_rules.md").write_text("FAKE rules v2\n")
     assert agent_runner.fingerprint("A6", "FAKECO", pod) != before
+
+
+def test_playbook_joins_agent_rules_and_counts_as_new_input(pod):
+    import agent_runner
+    (pod / "tools").mkdir(exist_ok=True)
+    (pod / "tools" / "agent_rules.md").write_text("FAKE rules\n")
+    assert agent_runner.system_prompt_file(pod).name == "agent_rules.md"      # no playbook: rules alone
+    before = agent_runner.fingerprint("A6", "FAKECO", pod)
+    (pod / "tools" / "playbook.md").write_text("FAKE playbook: mechanism first\n")
+    out = agent_runner.system_prompt_file(pod)
+    assert out.name == "agent_system.md"
+    text = out.read_text()
+    assert text.startswith("FAKE rules") and "FAKE playbook: mechanism first" in text
+    assert agent_runner.fingerprint("A6", "FAKECO", pod) != before
+
+
+def test_real_playbook_is_plain_and_short():
+    import check_agent_output
+    text = (ROOT / "tools" / "playbook.md").read_text()
+    assert len(text) < 8000
+    for h in ("The thesis", "Consensus view", "Catalysts", "Themes before screens", "What bad research looks like"):
+        assert h in text
+    import re
+    assert not [label for rx, label in check_agent_output.AI_TICS if re.search(rx, text, re.I)]
