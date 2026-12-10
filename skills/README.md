@@ -49,7 +49,7 @@ Every skill is set so it only runs when you type it (it never starts by itself).
    made-up AI cloud; FAKEMART is a made-up retailer run through the same steps.
 5. **Never your words.** No agent writes in notes/, thesis.md, estimates.csv, memo.md, rules_sheet.md,
    desk/worldview.md, desk/bottleneck_map.md or desk/supply_chain_map.md.
-6. **Never a trade.** No buy, sell, size, timing or order suggestions. The checker fails any output that has them.
+6. **Recommend, never order.** Agents may recommend direction, expression, size (within 10% of the book), timing and hedges, with reasoning. Zain decides and places every trade himself.
 7. **Claude Pro only.** Everything runs in Claude Code on your Mac. No API keys, no paid tools.
 8. **Mistakes we've made.** Each skill ends with this section, empty for now. After each real run, add one line
    per mistake: date, what went wrong, the rule that now prevents it.
@@ -57,5 +57,5 @@ Every skill is set so it only runs when you type it (it never starts by itself).
 ## Tools these skills use
 
 - `tools/agent_inputs.py` builds an agent's input bundle after asking the Gatekeeper (`--list` shows every agent's inputs)
-- `tools/check_agent_output.py` checks an agent's output (cite or drop, structure, no trade talk)
+- `tools/check_agent_output.py` checks an agent's output (cite or drop, structure)
 - plus the existing `gatekeeper.py`, `packet.py`, `filing_diff.py`, `transcript.py`, `earnings.py`, `reverse_dcf.py`, `score_calls.py`

@@ -9,7 +9,6 @@ The house rules hold on every turn:
   - the Gatekeeper is asked before a chat starts, and the agent reads only its input bundle
   - your files (notes, thesis, memo, rules sheet, worldview...) are snapshotted and put back if touched
   - raw/ must not change
-  - every reply is scanned for trade talk (rule 12) and flagged if any slips through
   - the agent's own log (desk/sparring/<date>.md, agents/coach_notes.md) is checked after each turn
 Conversations are saved in runs/chats/<id>.json (private, never in git).
 """
@@ -311,9 +310,6 @@ def _turn(pod: Path, chat: dict, prompt: str) -> None:
         notes.append(f"The agent touched {len(changed)} of your files; they were put back: " + ", ".join(changed))
     if raw_after != raw_before:
         notes.append("raw/ changed during this turn: run raw_guard verify")
-    talk = check_agent_output.trade_talk(text)
-    if talk:
-        notes.append("Trade talk in this reply (house rule 12: ignore it): " + "; ".join(talk))
     if log_path.exists() and log_path.read_bytes() != log_before:
         memo = (pod / "names" / ticker / "memo.md") if (agent == "A7" and ticker) else None
         probs = check_agent_output.check(agent, log_path, memo=memo if memo and memo.exists() else None, pod=pod)

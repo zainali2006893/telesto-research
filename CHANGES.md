@@ -440,3 +440,7 @@ Gemini started this plan and ran out of usage halfway. Its work was reviewed lin
 ## Already in main
 - Today: the rings graphic sits on the right and fades out, so it no longer covers the stat cards.
 - Today, "Needs you": names stuck on the same step share one row with a list of tickers.
+
+## 2026-12-10: House research playbook, and recommendations allowed
+- Every agent now reads `tools/playbook.md` (your method: mechanism first, themes before screens, players and incentives, what good looks like by kind of research, what bad research looks like).
+- Agents may now recommend trades (direction, expression, size within 10%, levels, hedges) with reasoning. You still decide and place every trade; the app never places orders.

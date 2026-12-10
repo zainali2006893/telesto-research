@@ -15,7 +15,7 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 9. **Position limits.** Max 10% of the book in one name.
 10. **Let winners run, cut losers fast** (proposed defaults, Zain can change them per sheet). Winners: no profit cap and no trailing stop while the thesis holds; drawdown counts from entry, never from the high; once the main catalyst has passed and the idea is working, rewrite the thesis for 12 months (Horizon: trade -> investment). Losers: forced review at -10% from entry, hard exit at -20% or when any kill rule fires, whichever comes first (about 2% of the book at 10% size). A smaller position does not earn a wider stop. No averaging down without a written re-underwrite in `notes/` dated before the add.
 11. **Shorts are first-class.** For every theme, ask "who loses to the winners?" and put short candidates on the radar on purpose.
-12. **No trading, ever.** The system never places, times, sizes or suggests a trade or order. Zain trades himself in Alpaca. Do not add broker order code, order buttons or "buy/sell now" output.
+12. **Recommendations yes, orders no** (Zain, 2026-12-10: the old "never suggest a trade" rule was counterproductive; as PM he weighs borrowed conviction himself). Agents may recommend trades: direction, expression, size within rule 9, entry and exit levels, hedges, each with its reasoning. Zain decides and places every trade himself in Alpaca. The system never places an order: no broker order code, no order buttons.
 
 ## Folder rules
 - `names/<TICKER>/raw/YYYY-MM-DD/` holds raw inputs, dated the day they arrived. **Never edit, rename or delete anything in raw/.** Corrections come in as a new file on a new date. Run `python tools/raw_guard.py lock names/<TICKER>` after adding files.
@@ -56,7 +56,7 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 - `tools/monitor.py [--as-of DATE] [--save]`: alerts when a rule fires (never trade advice)
 - `tools/earnings.py card|guidance`: score a print vs the earnings card; guidance accuracy
 - `tools/agent_inputs.py AGENT names/TICKER [--as-of DATE]`: gate check plus the only file an agent may read (`--list` shows all)
-- `tools/check_agent_output.py AGENT FILE`: checks an agent's output (cite or drop, structure, no trade talk, no copied words)
+- `tools/check_agent_output.py AGENT FILE`: checks an agent's output (cite or drop, structure, no copied words; trade recommendations are allowed since 2026-12-10)
 - `tools/gatekeeper.py status|can STEP names/TICKER`: which steps may start. **Any agent must run `gatekeeper.py can <step>` first and stop if BLOCKED.**
 - `tools/packet.py names/TICKER [--as-of DATE]`: one-stop packet (prices, numbers, calls, risk-factor diff, inventory)
 - `tools/screener.py data/screen/<export>.csv --save`: weekly ranks and extremes (not a buy/sell list); also shows which names sit on Zain's bottleneck map and big alternative-data moves
@@ -120,6 +120,7 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 - Chat names (2026-12-09): `agent_chat.start(..., first=)` sends Zain's first message with the opening (one call); `title`/`title_by` (auto from first words, `Title:` line asked in the opening turn and stripped by `take_title`, `rename` sets title_by "you" and nothing overwrites it); `when` plain dates; `has_you` hides opener-only stubs (dock list, chats_html, Tasks); `/api/chat/rename`; dock `#dk-tname`.
 - Connections tightened (2026-12-09): `connections.ACCOUNTING`/`business_sense` (skip accounting-sense sentences, MAX_TRIES per file), `_history` (spreading counts only companies with filings before the window), `hubs` by kind (company: >40% of other companies once HUB_MIN_GRAPH 12; word: >WORD_HUB_SHARE 75% of companies once 5+), `passes` gates Morning cards.
 - Brand back in (2026-12-09): look.py accent = banner indigo #4A47A3 (dark #A5A2F2), crit/brand-red = banner red; sidebar indigo gradient + serif "Telesto Research" wordmark; `#today .phead:before` faded banner strip (240% from the right, so the rings stay off the text); rings pulse on `.thinking`, faint rings on `.empty`/`.dk-empty`.
+- House research playbook (2026-12-09): `tools/playbook.md` (Zain's method from his interview: spark -> mechanism -> check -> fundamentals; The thesis / Consensus view / Catalysts; themes before screens; already-played-out check; source order; what bad research looks like; bottleneck method). `agent_runner.system_prompt_file` joins it to agent_rules.md as runs/agent_system.md for every run and chat; part of the skip-unchanged fingerprint. Only Zain's words change its method; open items listed at its end.
 - Tests: `python3 -m pytest -q`
 
 ## Skill evals (after editing any SKILL.md)

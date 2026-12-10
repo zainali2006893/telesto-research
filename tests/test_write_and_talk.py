@@ -156,7 +156,7 @@ def test_chat_starts_resumes_and_keeps_guards(pod):
     assert agent_chat.list_chats(pod)[0]["id"] == c["id"]
 
 
-def test_chat_puts_your_files_back_and_flags_trade_talk(pod, monkeypatch):
+def test_chat_puts_your_files_back_and_allows_recommendations(pod, monkeypatch):
     thesis = (pod / "names/FAKECO/thesis.md").read_text()
     c = agent_chat.start(pod, "A7", "FAKECO", wait=True, now=NOW)
     monkeypatch.setenv("FAKE_MODE", "sneaky")
@@ -165,7 +165,7 @@ def test_chat_puts_your_files_back_and_flags_trade_talk(pod, monkeypatch):
     assert any("put back" in n for n in c["messages"][-1]["notes"])
     monkeypatch.setenv("FAKE_MODE", "tradetalk")
     c = agent_chat.send(pod, c["id"], "FAKE answer two", wait=True)
-    assert any("house rule 12" in n for n in c["messages"][-1]["notes"])
+    assert not any("house rule 12" in n for n in c["messages"][-1]["notes"])
 
 
 def test_chat_refusals_and_login_hint(pod, monkeypatch):

@@ -101,8 +101,8 @@ price on the pitch date itself.
 
 1. Build the bundle. Note which tickers are already on the board or in the idea log.
 2. If the bundle has `desk/ideas/brief.md` (Zain's own words on the kind of ideas he wants this time), rank the
-   candidates that fit it first and say in one line which ones fit. It never lifts a rule below (no trade talk,
-   never his own names, cite or drop). Missing or empty: use the default mix.
+   candidates that fit it first and say in one line which ones fit. It never lifts a rule below
+   (never his own names, cite or drop). Missing or empty: use the default mix.
 3. Rank the candidates; pick at most 3.
 
 ## Evaluation rules: be strict
