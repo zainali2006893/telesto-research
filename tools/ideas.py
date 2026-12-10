@@ -469,6 +469,10 @@ def since_move(pod: Path, row: dict, as_of: dt.date) -> float | None:
 CSS = """
 .ibrief{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end}.ibrief label{flex:1 1 100%}
 .ibrief textarea{flex:1;min-width:240px;font:14px/1.5 Inter,system-ui,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical}
+.tbrief label{display:block;margin-bottom:8px}.tbrief label .muted{display:block;margin-top:2px;font-weight:400}
+.tbrief textarea{display:block;width:100%;box-sizing:border-box;min-height:72px;font:14px/1.5 Inter,system-ui,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical}
+.tbrief .tacts{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.tbrief details{margin-top:10px}
 .idea{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:12px}
 .idea .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
 .idea .tk{font:600 20px/1.2 var(--serif)}.idea details .md{background:var(--card2);border-radius:8px;padding:10px 14px;margin-top:6px}
