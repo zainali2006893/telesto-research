@@ -31,6 +31,8 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
+import io
 import datetime as dt
 import json
 import re
@@ -98,12 +100,20 @@ def _read_csv(p: Path) -> dict[str, str]:
         return {r["date"]: r["close"] for r in csv.DictReader(f) if r.get("date")}
 
 
-def _write_csv(p: Path, rows: dict[str, str]) -> None:
+def _atomic(p: Path, text: str) -> None:
+    """Write to a temp file, then swap it in, so the app never reads a half-written file during a refresh."""
     p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["date", "close"])
-        w.writerows(sorted(rows.items()))
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def _write_csv(p: Path, rows: dict[str, str]) -> None:
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["date", "close"])
+    w.writerows(sorted(rows.items()))
+    _atomic(p, buf.getvalue())
 
 
 def fetch_bars(pod: Path, syms: list[str], keys: dict, get: Getter, now: dt.datetime,
@@ -172,7 +182,7 @@ def fetch_latest(pod: Path, syms: list[str], keys: dict, get: Getter, now: dt.da
                 _write_csv(p, rows)
     p = pod / "data" / "prices" / "latest.json"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"fetched": now.isoformat(timespec="seconds"), "prices": out}, indent=1))
+    _atomic(p, json.dumps({"fetched": now.isoformat(timespec="seconds"), "prices": out}, indent=1))
     return out
 
 
@@ -325,7 +335,7 @@ def refresh(pod: Path = POD, keys: dict | None = None, get: Getter = http_get, n
 def _save_status(pod: Path, res: dict) -> dict:
     p = status_path(pod)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(res, indent=1))
+    _atomic(p, json.dumps(res, indent=1))
     return res
 
 

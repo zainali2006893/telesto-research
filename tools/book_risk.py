@@ -47,7 +47,7 @@ def load_prices(pod: Path, t: str, as_of: dt.date) -> dict[dt.date, float]:
                     d = dt.date.fromisoformat(r["date"][:10])
                     if d <= as_of:
                         out[d] = float(r["close"])
-                except (KeyError, ValueError):
+                except (KeyError, ValueError, TypeError):
                     continue
     return out
 

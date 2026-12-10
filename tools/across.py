@@ -104,7 +104,7 @@ def _closes(pod: Path, t: str) -> list[tuple[dt.date, float]]:
     for r in rows:
         try:
             out.append((dt.date.fromisoformat(r["date"][:10]), float(r["close"])))
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, TypeError):
             continue
     return out
 

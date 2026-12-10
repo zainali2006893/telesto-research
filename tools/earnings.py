@@ -78,7 +78,7 @@ def score_card(card: Path, metrics_csv: Path | None = None, window_days: int = 3
             for row in csv.DictReader(f):
                 try:
                     d = dt.date.fromisoformat(row["date"][:10])
-                except (KeyError, ValueError):
+                except (KeyError, ValueError, TypeError):
                     continue
                 v = rs.to_number(row.get("value", ""))
                 if (v is not None and print_date <= d <= print_date + dt.timedelta(days=window_days)
@@ -119,7 +119,7 @@ def _prices(path: Path) -> list[tuple[dt.date, float]]:
             for r in csv.DictReader(f):
                 try:
                     out.append((dt.date.fromisoformat(r["date"][:10]), float(r["close"])))
-                except (KeyError, ValueError):
+                except (KeyError, ValueError, TypeError):
                     continue
     return sorted(out)
 
@@ -194,7 +194,7 @@ def playbook(card: Path, prices_csv: Path | None = None, metrics_csv: Path | Non
                 for r in csv.DictReader(f):
                     try:
                         d = dt.date.fromisoformat(r["date"][:10])
-                    except (KeyError, ValueError):
+                    except (KeyError, ValueError, TypeError):
                         continue
                     v = rs.to_number(r.get("value", ""))
                     if (v is not None and r.get("metric", "").strip().lower() == trig[0]
