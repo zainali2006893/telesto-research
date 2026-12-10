@@ -15,7 +15,7 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 9. **Position limits.** Max 10% of the book in one name.
 10. **Let winners run, cut losers fast** (proposed defaults, Zain can change them per sheet). Winners: no profit cap and no trailing stop while the thesis holds; drawdown counts from entry, never from the high; once the main catalyst has passed and the idea is working, rewrite the thesis for 12 months (Horizon: trade -> investment). Losers: forced review at -10% from entry, hard exit at -20% or when any kill rule fires, whichever comes first (about 2% of the book at 10% size). A smaller position does not earn a wider stop. No averaging down without a written re-underwrite in `notes/` dated before the add.
 11. **Shorts are first-class.** For every theme, ask "who loses to the winners?" and put short candidates on the radar on purpose.
-12. **No trading, ever.** The system never places, times, sizes or suggests a trade or order. Zain trades himself in Alpaca. Do not add broker order code, order buttons or "buy/sell now" output.
+12. **Recommendations yes, orders no** (Zain, 2026-12-10: the old "never suggest a trade" rule was counterproductive; as PM he weighs borrowed conviction himself). Agents may recommend trades: direction, expression, size within rule 9, entry and exit levels, hedges, each with its reasoning. Zain decides and places every trade himself in Alpaca. The system never places an order: no broker order code, no order buttons.
 
 ## Folder rules
 - `names/<TICKER>/raw/YYYY-MM-DD/` holds raw inputs, dated the day they arrived. **Never edit, rename or delete anything in raw/.** Corrections come in as a new file on a new date. Run `python tools/raw_guard.py lock names/<TICKER>` after adding files.
@@ -56,7 +56,7 @@ the memo, the trade and the exit. Everything here only researches, checks and al
 - `tools/monitor.py [--as-of DATE] [--save]`: alerts when a rule fires (never trade advice)
 - `tools/earnings.py card|guidance`: score a print vs the earnings card; guidance accuracy
 - `tools/agent_inputs.py AGENT names/TICKER [--as-of DATE]`: gate check plus the only file an agent may read (`--list` shows all)
-- `tools/check_agent_output.py AGENT FILE`: checks an agent's output (cite or drop, structure, no trade talk, no copied words)
+- `tools/check_agent_output.py AGENT FILE`: checks an agent's output (cite or drop, structure, no copied words; trade recommendations are allowed since 2026-12-10)
 - `tools/gatekeeper.py status|can STEP names/TICKER`: which steps may start. **Any agent must run `gatekeeper.py can <step>` first and stop if BLOCKED.**
 - `tools/packet.py names/TICKER [--as-of DATE]`: one-stop packet (prices, numbers, calls, risk-factor diff, inventory)
 - `tools/screener.py data/screen/<export>.csv --save`: weekly ranks and extremes (not a buy/sell list); also shows which names sit on Zain's bottleneck map and big alternative-data moves

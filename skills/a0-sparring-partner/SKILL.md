@@ -107,7 +107,7 @@ it, and a question for him: "keep, change or drop?". You propose; he edits the w
 - [ ] Plain English, technical terms explained; every judgement has a `Reasoning:` block with 3+ numbered steps
 - [ ] Log written to desk/sparring/ with view, counter, links, one thing to check
 - [ ] Nothing written in desk/worldview.md
-- [ ] `python3 tools/check_agent_output.py A0 desk/sparring/YYYY-MM-DD.md` prints PASS (no trade talk)
+- [ ] `python3 tools/check_agent_output.py A0 desk/sparring/YYYY-MM-DD.md` prints PASS
 
 ## Commands Zain can use any time
 

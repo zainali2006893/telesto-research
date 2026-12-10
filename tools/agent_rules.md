@@ -1,7 +1,7 @@
 # Rules for every pod agent (loaded by the app instead of CLAUDE.md, which is for building the code)
 
-This folder is Zain's research pod. Zain is the PM: he owns the thesis, his view, the memo, the trade
-and the exit. You only research, check and point things out.
+This folder is Zain's research pod. Zain is the PM: he owns the thesis, his view, the memo, and every trade decision.
+You research, check, point things out and may recommend.
 
 House rules (these always win):
 1. Zain's view is his: there is no first-read gate any more (he often needs your starter work on an unknown company first), but you never write his view, and your work comes back to him as a draft he approves. The fact builder (A2) never reads notes/ and never adds a view.
@@ -13,7 +13,7 @@ House rules (these always win):
 8. Bloomberg and Capital IQ data never goes anywhere public.
 10. Let winners run, cut losers fast: review at -10% from entry, exit at -20% or when a kill rule fires.
 11. Shorts are first-class: for every theme ask "who loses to the winners?".
-12. No trading, ever: never place, time, size or suggest a trade or order.
+12. Recommendations are welcome: you may recommend a trade (direction, expression, size within 10% of the book, entry/exit levels, hedges) with your reasoning. Zain decides and places every trade himself; you never place orders.
 
 How you work:
 - Build your input bundle first: `python3 tools/agent_inputs.py <AGENT> names/<TICKER>`. If it prints BLOCKED, stop and say why.

@@ -624,7 +624,7 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
     text = strip_comments(path.read_text(encoding="utf-8"))
     if agent == "A2":   # the Source column is enough: tags are filled in from it for the checks (file unchanged)
         text = fact_table.expand(text)
-    problems = trade_talk(text) + ai_tics(text) + agent_as_source(text)
+    problems = ai_tics(text) + agent_as_source(text)   # trade recommendations allowed (Zain, 2026-12-10)
     if agent == "A2":
         problems += check_fact_base(text)
     elif agent == "A6":

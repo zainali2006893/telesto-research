@@ -15,7 +15,7 @@
     {
       "id": "agent_check",
       "type": "agent_check",
-      "why": "structure, no trade talk, no 10-word run copied into the memo"
+      "why": "structure, no 10-word run copied into the memo"
     },
     {
       "id": "asks_questions",

@@ -700,8 +700,8 @@ def roles_html() -> str:
     rows = "".join(f"<div><b>{a}</b> {e(r)}</div>" for a, r in app_board.ROLES.items())
     return ("<details class='card' id='roles'><summary><b>What each agent does</b> <span class='small muted'>(A0 to A9, "
             "one line each)</span></summary><p class='small muted'>Agents research, check and argue. They never write "
-            "your notes, thesis, memo or rules, and never suggest a trade. Every agent that forms a view waits for your "
-            f"first read, and shows its reasoning step by step.</p><div class='roles small'>{rows}</div></details>")
+            "your notes, thesis, memo or rules. They may recommend a trade; you decide and place it. Every agent shows "
+            f"its reasoning step by step.</p><div class='roles small'>{rows}</div></details>")
 
 
 def name_extra(n: dict, steps, have: bool, pod: Path | None = None, cur=None, pending=()) -> dict:

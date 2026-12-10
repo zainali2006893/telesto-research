@@ -411,7 +411,7 @@ def test_one_shot_runs_get_no_subagents_or_web_and_lean_rules(pod):
     rules = Path(a2[a2.index("--append-system-prompt-file") + 1])
     assert rules.name in ("agent_rules.md", "agent_system.md")
     text = (ROOT / "tools" / "agent_rules.md").read_text()
-    assert len(text) < 5000 and "Reasoning:" in text and "No trading" in text and "Cite or drop" in text
+    assert len(text) < 5000 and "Reasoning:" in text and "never place orders" in text and "Cite or drop" in text
 
 
 def test_agent_rules_change_counts_as_new_input(pod):

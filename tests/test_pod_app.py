@@ -87,11 +87,10 @@ def test_good_run_is_checked_and_recorded(pod):
     assert not (pod / "runs" / ".running").exists()
 
 
-def test_trade_talk_output_fails_check(pod, monkeypatch):
+def test_trade_recommendation_output_is_not_flagged(pod, monkeypatch):   # Zain, 2026-12-10
     monkeypatch.setenv("FAKE_MODE", "tradetalk")
     rec = agent_runner.start("A4", "FAKECO", pod)
-    assert rec["check"] == "FAIL"
-    assert any("trade instruction" in p for p in rec["problems"])
+    assert not any("trade instruction" in p for p in rec.get("problems") or [])
 
 
 def test_agent_cannot_keep_changes_to_your_files(pod, monkeypatch):

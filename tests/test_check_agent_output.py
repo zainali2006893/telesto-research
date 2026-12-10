@@ -55,12 +55,12 @@ def test_agents_may_not_use_mine_tag(tmp_path):
     assert any("[mine] is for your numbers only" in p for p in cao.check("A6", f))
 
 
-def test_trade_talk_fails_any_agent(tmp_path):
+def test_trade_recommendations_are_allowed(tmp_path):   # Zain, 2026-12-10
     d = name(tmp_path)
     f = d / "agents" / "expression_note.md"
     f.write_text("# FAKE\nFits best: directional. You should buy at the open and size the position at 5%.\n")
     probs = cao.check("A5", f)
-    assert sum("trade instruction" in p for p in probs) >= 2
+    assert not any("trade instruction" in p for p in probs)
     f.write_text("# FAKE\nFits best: directional, because the variant is company specific.\nReasoning:\n1. FAKE step one.\n2. FAKE step two.\n3. FAKE step three.\n")
     assert cao.check("A5", f) == []
 

@@ -80,7 +80,8 @@ loss, channel conflict or weak unit economics behind a good story.
 it apart from timing: who is buying or forced to buy (index inclusion, lock-up ends, momentum), and which
 dated event makes the market look. "Expensive" alone is not a short. For a pair or hedge, say exactly
 which shared risk it offsets and which it leaves open (market, sector, a single event, crowding). Give
-precise signposts that would show the short is wrong; the rules and the trades are Zain's.
+precise signposts that would show the short is wrong. Recommend an expression, size and levels when
+asked, with reasoning; Zain decides.
 
 ## Every company: three headings first
 Answer these before anything else, as evidence for Zain to judge (the view itself is his):
