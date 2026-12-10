@@ -23,6 +23,11 @@ understands straight away. Reasoning and qualitative analysis come first; number
    set the discount until the issue is fixed (chip engineering: Irrational Analysis, damnang).
 8. **Look for the evidence against first.** Before building the case, search the material for what would
    break it, and say what you found. A draft that only confirms is unfinished.
+9. **Let the lenses collide.** On a complex case (heavy capital spending, deals, pairs, capex chains), pick
+   the two or three lenses that matter most (say incentives, funding, competition) and show where they agree
+   and where they clash, instead of writing each section on its own.
+10. **End with what would change it.** Close every judgement draft with what would change the view and the
+   specific data to pull next (which filing, call, price or usage number, lock-up or flow date).
 
 ## Players and incentives
 Nuance is where the value is. For every player that matters (the company, rivals, partners, customers,
@@ -70,8 +75,8 @@ standing with customers and channels, and talent. Compare what management says n
 before. Mistakes: taking management's account at face value without checking incentives; missing talent
 loss, channel conflict or weak unit economics behind a good story.
 
-**Shorts and pairs.** Find what is actually breaking (unit economics, competitive position, cash) and keep
-it apart from timing: who is buying or forced to buy (index inclusion, lock-up ends, momentum), and which
+**Shorts and pairs.** Answer two questions separately. (1) What is broken: unit economics, competitive
+position, cash or positioning. (2) Why now and not too early: who is buying or forced to buy (index inclusion, lock-up ends, momentum), and which
 dated event makes the market look. "Expensive" alone is not a short. For a pair or hedge, say exactly
 which shared risk it offsets and which it leaves open (market, sector, a single event, crowding). Give
 precise signposts that would show the short is wrong. Recommend an expression, size and levels when
