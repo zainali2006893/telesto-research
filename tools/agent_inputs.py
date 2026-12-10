@@ -153,6 +153,13 @@ SPECS: dict[str, Spec] = {
                 "agents/lens_debate.md"),
 }
 
+# The playbook's worked examples (tools/playbook_examples.md) go only to agents that form judgements,
+# so the always-on playbook stays short and general (Zain + Gemini review, 2026-12-10).
+EXAMPLE_AGENTS = {"A0", "A1", "A3", "A6", "A9", "A11", "A13", "A14", "A15"}
+for _a in EXAMPLE_AGENTS:
+    if _a in SPECS and "tools/playbook_examples.md" not in SPECS[_a].pod_reads:
+        SPECS[_a].pod_reads.append("tools/playbook_examples.md")
+
 DATE_DIR = re.compile(r"(?:^|/)(\d{4}-\d{2}-\d{2})(?:/|$)")
 SKIP_PARTS = {"inputs", "check_reports_old"}
 

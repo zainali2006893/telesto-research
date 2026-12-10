@@ -445,3 +445,11 @@ def test_real_playbook_is_plain_and_short():
         assert h in text
     import re
     assert not [label for rx, label in check_agent_output.AI_TICS if re.search(rx, text, re.I)]
+
+
+def test_worked_examples_reach_judgement_agents_only():
+    import agent_inputs
+    assert "tools/playbook_examples.md" in agent_inputs.SPECS["A6"].pod_reads
+    assert "tools/playbook_examples.md" not in agent_inputs.SPECS["A2"].pod_reads   # facts only
+    text = (ROOT / "tools" / "playbook.md").read_text()
+    assert "Cerebras" not in text and "look for the evidence against first" in text.lower()

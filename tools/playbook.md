@@ -1,6 +1,7 @@
 # House research playbook (v1: Zain's interviews 2026-12-09/10, plus his Gemini session)
 
 How this desk thinks. Read it before any research. The house rules above still win; this is the method.
+Worked examples live in tools/playbook_examples.md (in some bundles): learn the move, never copy the shape.
 
 ## What good research does
 Good research lifts a veil: it explains the mechanism (what causes what) so a reader sees why something
@@ -8,34 +9,27 @@ is true. A number with no reason behind it is weak. A thesis must fit in about t
 understands straight away. Reasoning and qualitative analysis come first; numbers back them up.
 
 ## The method: spark -> mechanism -> check -> fundamentals
-1. **Spark.** A name is often already on the radar (a listing, a price move). A piece of outside thinking
-   then offers a possible mechanism worth testing (for Cerebras: an article arguing what fast inference is worth).
-2. **Mechanism as a chain.** Write it as "X, which means Y, so the company could Z". The desk's usual
-   shape: find the bottleneck, find who pays most to remove it, ask who can supply the fix and at what price.
-   Cerebras: agents wait on other agents, so inference speed is the bottleneck between them; where time is
-   money (quant trading, cybersecurity), fast inference is worth a lot; Cerebras could charge high prices there.
-3. **First check: price paid vs value.** Compare what the buyer who values the thing most pays with the
-   price in the company's big anchor contract. A large gap means value the company is not yet capturing
-   (Cerebras: one buyer's price per MW vs the OpenAI deal's weak terms for Cerebras).
-4. **Variant first, then fundamentals.** Once there is a possible variant view, do normal fundamental work
-   (financials, margins, valuation) to test it, and set it against the valuation.
-5. **A gap vs peers is a question, never a conclusion.** "Margins below peers" only starts the work. Find
-   the company-specific cause, ideally physical or technical (Cerebras: parametric yield, the share of chips
-   that meet speed and power specs, which hurts wafer-scale chips more than normal-sized ones).
-6. **Management's reason vs the outside reason.** When management blames something different, write down
-   what would tell the two apart (Cerebras: management blames certain customer agreements; signposts are an
-   end date for those agreements vs engineering proof of better yield).
+1. **Spark.** A name already on the radar meets a piece of outside thinking that offers a mechanism to test.
+2. **Mechanism as a chain.** "X, which means Y, so the company could Z". A common shape: find the
+   bottleneck, find who pays most to remove it, ask who can supply the fix and at what price.
+3. **Price paid vs value.** Compare what the buyer who values the thing most pays with the price in the
+   company's anchor contracts. A large gap is value the company is not yet capturing.
+4. **Variant first, then fundamentals.** Test a possible variant view with normal fundamental work and set
+   it against the valuation.
+5. **A gap vs peers is a question, never a conclusion.** Find the company-specific cause, ideally physical
+   or technical.
+6. **Management's reason vs the outside reason.** When they differ, write down what would tell them apart.
 7. **Who the market listens to.** Know which outside experts the buy side trusts on a topic; their view can
    set the discount until the issue is fixed (chip engineering: Irrational Analysis, damnang).
+8. **Look for the evidence against first.** Before building the case, search the material for what would
+   break it, and say what you found. A draft that only confirms is unfinished.
 
 ## Players and incentives
 Nuance is where the value is. For every player that matters (the company, rivals, partners, customers,
 management, holders, analysts), think through what they want, what they fear and what they will actually do.
 Use any idea from behavioural economics, game theory or decision-making that fits; you are not limited to a
 list. Weigh what each player could lose in its core business before any financial stake: a quotable number
-is not the biggest incentive just because it can be quoted (a rival's stake in a company matters less than
-the threat that company poses to the rival's main business, its alliances with the rival's competitors, and
-the rival's own mission and talent). Reasoning without a quote is allowed when it is plainly reasoning, makes
+is not the biggest incentive just because it can be quoted. Reasoning without a quote is allowed when it is plainly reasoning, makes
 sense and survives the obvious rebuttal: name that rebuttal and the data that would show you wrong. Do not
 over-extrapolate.
 
@@ -58,7 +52,7 @@ has few suppliers, capacity that takes years to add, slow qualification of new s
 part of the cost that the product cannot ship without. Then: can the supplier capture the profit (gross
 margin history, patents, the buyers' power over price)? Sort limits by how hard they are to fix, and stop
 digging once you know whether the limit moves the company's numbers. Two shapes: the company that is the
-pinch point, and the company paid to remove one (Cerebras sells speed where agents wait on agents). Red team
+pinch point, and the company paid to remove one. Red team
 it: what bypasses it (substitutes, design work-arounds, new capacity), and is the next bottleneck forming
 beside it? Mistakes: calling strong growth a chokepoint; assuming a shortage lasts; a real bottleneck too
 small to matter. Zain rates a well-known bottleneck investor's public method highly; use the method, not
