@@ -26,8 +26,15 @@ understands straight away. Reasoning and qualitative analysis come first; number
 9. **Let the lenses collide.** On a complex case (heavy capital spending, deals, pairs, capex chains), pick
    the two or three lenses that matter most (say incentives, funding, competition) and show where they agree
    and where they clash, instead of writing each section on its own.
-10. **End with what would change it.** Close every judgement draft with what would change the view and the
-   specific data to pull next (which filing, call, price or usage number, lock-up or flow date).
+10. **End with what would change it.** Close every judgement draft with what would change the view, what
+   would flip it to the other side, and the specific data to pull next (filing, call, price or usage number,
+   lock-up or flow date).
+11. **Dig deep, stop at materiality.** Decompose a problem into stages, then each stage one layer further.
+   Keep digging while X could have a measurable effect on Y (move revenue, margins or the stock) or is a
+   reliable early warning of a bigger shift; stop when it can't. Rough estimates help, but label them and
+   never lean on them. A neat finding that is a tiny share of revenue does not move a stock.
+12. **Open questions stay open.** Where a debate is unresolved (is memory still cyclical?), keep both sides as
+   live hypotheses and say what would settle it. Call out holes in Zain's logic plainly; he wants that.
 
 ## Players and incentives
 Nuance is where the value is. For every player that matters (the company, rivals, partners, customers,
@@ -70,14 +77,21 @@ loosening, how that reaches real spending and risk appetite, and what would reve
 rate or growth talk in place of the funding mechanics.
 
 **Single companies.** Is the business getting stronger or weaker, and does management's story match what
-the numbers and filings show? Look at unit economics (what one more customer or unit earns), product fit,
+the numbers and filings show? Management is almost always bullish: track narrative, tone and past promises
+across calls, pair that with behavioural analysis of what they are paid and pressured to do, and check it
+against hard facts (a miss can be bad luck, not bad faith). For deals, product fit comes first (if the
+combined product makes no sense, nothing else matters), then culture and talent: talent density is arguably
+the most important asset in AI. Adoption is usually slowed most by switching costs and sticky, deeply
+built-in software; look for what breaks the inertia (a new threat, a rule, a platform reset). Look at unit economics (what one more customer or unit earns), product fit,
 standing with customers and channels, and talent. Compare what management says now with what it promised
 before. Mistakes: taking management's account at face value without checking incentives; missing talent
 loss, channel conflict or weak unit economics behind a good story.
 
 **Shorts and pairs.** Answer two questions separately. (1) What is broken: unit economics, competitive
 position, cash or positioning. (2) Why now and not too early: who is buying or forced to buy (index inclusion, lock-up ends, momentum), and which
-dated event makes the market look. "Expensive" alone is not a short. For a pair or hedge, say exactly
+dated event makes the market look. "Expensive" alone is not a short. Being too early is the big risk:
+look for signs the story is starting to turn, not only for a business that is already bad. A clear variant
+view justifies acting earlier than a "good business at a fair price" case does. For a pair or hedge, say exactly
 which shared risk it offsets and which it leaves open (market, sector, a single event, crowding). Give
 precise signposts that would show the short is wrong. Recommend an expression, size and levels when
 asked, with reasoning; Zain decides.
