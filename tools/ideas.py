@@ -130,6 +130,11 @@ def universe(pod: Path) -> list[str]:
         out += [t for t in themes.tickers(pod) if t not in out]
     except Exception:
         pass
+    try:   # names in the theme writer's baskets (tools/theme_pieces.py), so the basket tracker has prices
+        import theme_pieces
+        out += [t for t in theme_pieces.basket_tickers(pod) if t not in out]
+    except Exception:
+        pass
     try:   # peers named on your valuation files' Peers: lines (tools/comps.py)
         import comps
         out += [t for t in comps.all_peer_tickers(pod) if t not in out]

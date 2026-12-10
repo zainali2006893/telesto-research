@@ -30,9 +30,12 @@ import evidence  # noqa: E402
 POD = Path(__file__).resolve().parent.parent
 e = html.escape
 
-SECTIONS = ("The shift", "The map", "Who wins and who loses", "What's priced", "Evidence against",
-            "What would change it", "Data to pull next", "Charts")
-REASONED = ("The shift", "The map", "Who wins and who loses", "What's priced")
+SECTIONS = ("The shift", "Consensus view", "The map", "Order of effects", "Who wins and who loses", "Basket",
+            "What's priced", "Catalysts", "Evidence against", "What would change it", "Data to pull next", "Charts")
+REASONED = ("The shift", "The map", "Who wins and who loses", "Basket", "What's priced")
+BASKET_MIN, BASKET_MAX = 4, 12
+SCENARIOS = ("Fast", "Slow", "Fails")
+SHORT_ROLES = ("loser", "short")
 MAX_CHARTS = 4
 MAX_SERIES_PER_CHART = 3
 CHART_MONTHS = 36           # the last three years: enough for a cycle, short enough to read
@@ -164,6 +167,20 @@ def check(text: str, pod: Path | None = None) -> list[str]:
     if who and not field(who, "Losers"):
         out.append("'## Who wins and who loses' needs a 'Losers:' line: who loses to the winners (short candidates "
                    "to research)")
+    bsec = secs.get("Basket", "")
+    if bsec:
+        rows = basket(text)
+        if not BASKET_MIN <= len(rows) <= BASKET_MAX:
+            out.append(f"'## Basket' has {len(rows)} names in its table; use {BASKET_MIN} to {BASKET_MAX} "
+                       "(| Ticker | Role | Theme share | Why |)")
+        for r in rows:
+            if not r["role"] or not r["why"]:
+                out.append(f"basket row {r['ticker']}: needs a Role and a Why")
+        for sc in SCENARIOS:
+            if not field(bsec, sc):
+                out.append(f"'## Basket' needs a '{sc}:' line (how the basket does if the theme comes {sc.lower()})"
+                           if sc != "Fails" else "'## Basket' needs a 'Fails:' line (how the basket does if the "
+                           "theme doesn't happen)")
     cs = charts(text)
     if "Charts" in secs and not cs and not re.search(r"(?im)^\s*(?:[-*]\s*)?Chart\s*:\s*none", secs["Charts"]):
         out.append("'## Charts' has no 'Chart: title | ref | ref | Why: ...' line (or 'Chart: none' and why)")
@@ -190,6 +207,89 @@ def check(text: str, pod: Path | None = None) -> list[str]:
 
 
 # ---------- files and Zain's choices ----------
+
+def basket(text: str) -> list[dict]:
+    """Rows of the Basket table: | Ticker | Role | Theme share | Why |. Role 'loser' or 'short' = a short leg."""
+    out = []
+    for line in sections(text).get("Basket", "").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.strip().startswith("|") else []
+        if len(cells) < 2 or set(cells[0]) <= set("-: ") or cells[0].lower() == "ticker":
+            continue
+        t = re.sub(r"[^A-Za-z0-9.\-]", "", cells[0]).upper()
+        if not t:
+            continue
+        role = cells[1] if len(cells) > 1 else ""
+        out.append({"ticker": t, "role": role, "share": cells[2] if len(cells) > 2 else "",
+                    "why": cells[3] if len(cells) > 3 else "",
+                    "side": "short" if any(w in role.lower() for w in SHORT_ROLES) else "long"})
+    return out
+
+
+def basket_tickers(pod: Path) -> list[str]:
+    """Every ticker in a theme piece's basket that you didn't pass on: the idea finder fetches their prices daily."""
+    st = load_state(pod)
+    out: list[str] = []
+    for p in pieces(pod):
+        if st.get(p.name, {}).get("status") == "pass":
+            continue
+        for r in basket(p.read_text(encoding="utf-8", errors="replace")):
+            if r["ticker"] not in out:
+                out.append(r["ticker"])
+    return out
+
+
+def _close(pod: Path, t: str, on_or_after: dt.date, as_of: dt.date) -> tuple[dt.date, float] | None:
+    pts = [x for x in evidence.load_series(pod, f"price:{t}", as_of) if x[0] >= on_or_after]
+    return min(pts) if pts else None
+
+
+def tracking(pod: Path, p: Path, as_of: dt.date) -> dict:
+    """How the basket has done since the piece came out, in each name's direction (a short that fell counts as a
+    gain), equal weight, against SPY and SMH. Plain arithmetic on the price files; no AI."""
+    try:
+        start = dt.date.fromisoformat(p.stem[:10])
+    except ValueError:
+        return {"rows": [], "basket": None, "bench": {}, "start": None}
+    rows = []
+    for r in basket(p.read_text(encoding="utf-8", errors="replace")):
+        a, b = _close(pod, r["ticker"], start, as_of), _close(pod, r["ticker"], as_of, as_of) or None
+        last = sorted(evidence.load_series(pod, f"price:{r['ticker']}", as_of))[-1:] or [None]
+        last = last[0]
+        ret = None
+        if a and last and last[0] > a[0] and a[1]:
+            ret = (last[1] / a[1] - 1) * 100
+        rows.append({**r, "ret": ret, "dir_ret": None if ret is None else (ret if r["side"] == "long" else -ret)})
+    got = [x["dir_ret"] for x in rows if x["dir_ret"] is not None]
+    bench = {}
+    for t in ("SPY", "SMH"):
+        a = _close(pod, t, start, as_of)
+        last = sorted(evidence.load_series(pod, f"price:{t}", as_of))[-1:]
+        if a and last and last[0][0] > a[0] and a[1]:
+            bench[t] = (last[0][1] / a[1] - 1) * 100
+    return {"rows": rows, "basket": sum(got) / len(got) if got else None, "priced": len(got), "bench": bench,
+            "start": start}
+
+
+def tracking_html(pod: Path, p: Path, as_of: dt.date) -> str:
+    tr = tracking(pod, p, as_of)
+    if not tr["rows"]:
+        return ""
+    cls = lambda v: "" if v is None else "good" if v >= 0 else "crit"  # noqa: E731
+    fmt = lambda v: "-" if v is None else f"{v:+.1f}%"  # noqa: E731
+    trs = "".join(f"<tr><td><b>{e(r['ticker'])}</b></td><td>{e(r['role'])}</td><td>{e(r['side'].title())}</td>"
+                  f"<td class='n {cls(r['dir_ret'])}'>{fmt(r['dir_ret'])}</td></tr>" for r in tr["rows"])
+    head = ""
+    if tr["basket"] is not None:
+        vs = " · ".join(f"{t} {fmt(v)}" for t, v in tr["bench"].items())
+        head = (f"<p class='small'>Basket since {e(str(tr['start']))}: <b class='{cls(tr['basket'])}'>"
+                f"{fmt(tr['basket'])}</b> (equal weight, shorts counted as gains when they fall, "
+                f"{tr['priced']} of {len(tr['rows'])} names priced){' · ' + e(vs) if vs else ''}</p>")
+    else:
+        head = ("<p class='small muted'>No returns yet: prices for these names arrive with the next daily data run "
+                "(the idea finder fetches them).</p>")
+    return (f"<details class='small'><summary>Basket tracker</summary>{head}<table><thead><tr><th>Name</th><th>Role"
+            f"</th><th>Side</th><th class='n'>Since</th></tr></thead><tbody>{trs}</tbody></table></details>")
+
 
 def slug(text: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
@@ -329,10 +429,15 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
            "one from your themes, maps and radar.</span></label>"
            "<textarea id='theme_topic' rows='2' maxlength='600' placeholder='For example: who loses if HBM supply "
            "catches up in 2027, or what happens to neoclouds when GPU rental prices fall'></textarea>"
-           f"<button class='run' onclick='writeTheme()'{'' if have else ' disabled'}>Write a theme piece</button>"
+           f"<button class='run' onclick='writeTheme()'{'' if have else ' disabled'}>Write a theme piece</button> "
+           f"<button class='run ghost' onclick='writeTheme(1)'{'' if have else ' disabled'}>Thought experiment</button>"
            "<details class='small muted' style='margin-top:8px'><summary>How it works</summary>One run on your Claude "
            "plan. It reads your themes, maps, radar and the free data on file, may search the web, and writes the "
-           "mechanism, who wins and loses, what's priced, the evidence against and up to four charts. The charts are "
+           "mechanism, the consensus, the order of effects, a basket of 4 to 12 names that should hold up whether "
+           "the theme comes fast, slow or not at all, what's priced, catalysts, the evidence against and up to four "
+           "charts. Thought experiment writes it as a scenario from the future (what broke, in what order). The "
+           "basket tracker shows how the names have done since, against SPY and SMH. Update this theme re-runs "
+           "it with what changed and says whether the theme is early, crowded or late. The charts are "
            "drawn by the app from data on file, so the lines are real numbers. Look closer starts an empty theme "
            "file for you to write in.</details></div>", run_state(pod)]
     ps = pieces(pod)
@@ -360,7 +465,9 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
                    + (f"<p class='small muted'>Theme file: {e(rec['theme_file'])}</p>" if rec.get("theme_file") else "")
                    + (f"<details{' open' if s == 'new' and p == ps[0] else ''}><summary>Read the piece</summary>"
                       f"<div class='md'>{piece_html(pod, p, as_of)}</div></details>")
-                   + f"<div>{btns}</div></div>")
+                   + tracking_html(pod, p, as_of)
+                   + f"<div>{btns}<button class='run ghost' onclick=\"updateTheme('{n}')\">Update this theme</button>"
+                   "</div></div>")
     return "".join(out)
 
 
@@ -385,7 +492,8 @@ def run_state(pod: Path) -> str:
 
 
 JS = r"""
-function writeTheme(){ var b=document.getElementById('theme_topic'); api('/api/ideas/theme',{topic:b?b.value:''}).then(function(j){ after(j); if(j.ok&&b) b.value=''; }); }
+function writeTheme(x){ var b=document.getElementById('theme_topic'); api('/api/ideas/theme',{topic:b?b.value:'',mode:x?'thought':''}).then(function(j){ after(j); if(j.ok&&b) b.value=''; }); }
+function updateTheme(f){ api('/api/ideas/theme',{update:f}).then(after); }
 function themeAct(f,s){ api('/api/ideas/theme-act',{file:f,status:s}).then(after); }
 """
 

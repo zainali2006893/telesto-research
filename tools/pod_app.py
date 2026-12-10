@@ -1825,11 +1825,21 @@ def idea_decide(pod: Path, date: str, ticker: str, status: str) -> dict:
 THEME_TOPIC_MAX = 600
 
 
-def write_theme(pod: Path, topic: str) -> dict:
-    """Queue the theme writer (A17) on Zain's topic, or on one it picks from his themes, maps and radar."""
+def write_theme(pod: Path, topic: str, mode: str = "", update: str = "") -> dict:
+    """Queue the theme writer (A17) on Zain's topic, or on one it picks from his themes, maps and radar.
+    mode 'thought' = a thought experiment; update = the file name of an earlier piece to bring up to date."""
     if not agent_runner.claude_bin():
         return {"ok": False, "message": "Claude Code isn't installed, so the theme writer can't run."}
     topic = re.sub(r"\s+", " ", topic or "").strip()[:THEME_TOPIC_MAX]
+    if update:
+        p = theme_pieces.resolve(pod, update)
+        if p is None:
+            return {"ok": False, "message": "That theme piece isn't on file."}
+        topic = (f"Update: desk/ideas/themes/{p.name}. Say what changed since {p.stem[:10]}, whether the theme is "
+                 "now early, crowded or late, and how the basket has done.")
+    elif mode == "thought":
+        topic = "Thought experiment: " + (topic or "pick the scenario from my themes and maps that would hurt the "
+                                                    "book most if it came true")
     job = {"kind": "agent", "agent": "A17", "ticker": "", "force": True}
     if topic:
         job["request"] = topic
@@ -2108,7 +2118,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/ideas/find":
                 return self._json(find_ideas(self.pod))
             if url.path == "/api/ideas/theme":
-                return self._json(write_theme(self.pod, s("topic")))
+                return self._json(write_theme(self.pod, s("topic"), s("mode"), s("update")))
             if url.path == "/api/ideas/theme-act":
                 return self._json(theme_pieces.decide(self.pod, s("file"), s("status")))
             if url.path == "/api/doc/ask":

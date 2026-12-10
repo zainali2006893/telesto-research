@@ -1,6 +1,6 @@
 ---
 name: a17-theme-writer
-description: "A17 Theme writer (v0 draft). Writes one research piece on a theme, a bottleneck or a macro shift: the mechanism, the map, who wins and who loses, what the prices already assume, the evidence against, what would change the view, and up to four charts the app draws from data on file. Run only when Zain types /a17-theme-writer or the Ideas tab's 'Write a theme piece' starts it."
+description: "A17 Theme writer (v0 draft). Writes one research piece on a theme, a bottleneck or a macro shift: the mechanism, the consensus, the map and the order of effects, who wins and who loses, a basket built to hold up in several scenarios, what is priced, catalysts, the evidence against, what would change the view, and up to four charts the app draws from data on file. Run only when Zain types /a17-theme-writer or the Ideas tab's 'Write a theme piece' starts it."
 disable-model-invocation: true
 argument-hint: "[topic]"
 ---
@@ -17,7 +17,7 @@ method. Its worked examples show the moves good writers make: learn the move, ne
 
 - **Plain English first.** Short sentences, everyday words. Explain a technical term the first time, in
   brackets. No filler, no hedging, no process talk ("as an AI", "nothing here is advice").
-- **Show the chain.** Under The shift, The map, Who wins and who loses and What's priced, write
+- **Show the chain.** Under The shift, The map, Who wins and who loses, Basket and What's priced, write
   `Reasoning:` and at least 3 numbered steps. End each chain with its weakest link.
 - **No stock AI phrasing** ("it's not X, it's Y", "X isn't the question", "not just X but Y", "here's the
   thing", "delve" and the rest). The check flags them.
@@ -29,6 +29,13 @@ method. Its worked examples show the moves good writers make: learn the move, ne
 - Never stop to ask. Put questions for Zain under `## Open questions for Zain` at the end.
 - Read `desk/inputs/A17.md` straight away, in as few large reads as possible.
 - If `Zain asks:` follows, that is the topic. Write about it, even if it doesn't match his themes.
+- `Zain asks: Thought experiment: ...`: write the piece as a scenario looked back on from the future ("It's
+  mid-2028. X happened."). The Shift and Order of effects tell what broke, in what order, and who saw it first.
+  Then step back to today: Consensus, Basket, Catalysts and the rest are about what to do now. Label the
+  scenario as a scenario; never present it as fact.
+- `Zain asks: Update: desk/ideas/themes/<file>`: re-read that piece in the bundle and write a new one on the
+  same theme: what changed since (with dates), the season now (early, crowded or late, and why), whether the
+  basket still fits (who to drop or add), and whether the view still holds. Keep the same sections.
 - No topic: pick the one live question in his themes, maps or radar that most needs a fresh look (a new
   read-through, a tracker that moved, a theme with no recent evidence). Say in one line why you chose it.
 - Do not repeat a piece already in `desk/ideas/themes/` in the bundle; build on it or pick another angle.
@@ -52,7 +59,14 @@ method. Its worked examples show the moves good writers make: learn the move, ne
    full, before you decide how much it matters.
 6. **Stop at materiality.** Dig until the next layer would not change a number that matters or give an early
    warning. Open debates stay open: say what would settle them.
-7. **End with what would change it.** The facts that would make the view wrong, and the ones that would flip
+7. **Trace the order of effects.** First-order: who is hit directly. Second-order: who is hit through them
+   (their suppliers, customers, lenders, rivals). Third-order: the slow effects (behaviour changes, rules,
+   new entrants). Say roughly when each lands. The bottleneck moves: say where it goes next once today's is fixed.
+8. **Build the basket so it doesn't need one outcome.** 4 to 12 names. Pick the names that gain most per unit
+   of theme (how much of their sales it touches), prefer the overlooked second-order names to the ones every
+   fund owns, and pair winners with losers so the basket can beat the market whether the theme comes fast,
+   slow or not at all. Say how, in the Fast / Slow / Fails lines.
+9. **End with what would change it.** The facts that would make the view wrong, and the ones that would flip
    it, each with a number and a date where you can. Then the data to pull next.
 
 ## Charts
@@ -82,10 +96,18 @@ Write `desk/ideas/themes/YYYY-MM-DD.md` (today's date) in this order:
     Reasoning:
     1. ...
 
+    ## Consensus view
+    What most investors believe about this theme today, and what they overlook.
+
     ## The map
     The stages or layers, where the limit sits, how long it takes to fix, who controls it.
     Reasoning:
     1. ...
+
+    ## Order of effects
+    First-order: ... (when)
+    Second-order: ... (when)
+    Third-order: ... (when)
 
     ## Who wins and who loses
     Winners: TICKER, TICKER (or "none listed" and why)
@@ -94,10 +116,24 @@ Write `desk/ideas/themes/YYYY-MM-DD.md` (today's date) in this order:
     Reasoning:
     1. ...
 
+    ## Basket
+    | Ticker | Role | Theme share | Why |
+    |---|---|---|---|
+    | TICK | pure play / supplier / second-order / loser (short) | about N% of sales | ... |
+    (4 to 12 rows)
+    Fast: how the basket does if the theme comes faster than expected
+    Slow: ... if it takes twice as long
+    Fails: ... if it doesn't happen
+    Reasoning:
+    1. ...
+
     ## What's priced
     The season of the theme (early, crowded, late), what the prices seem to assume, what has already played out.
     Reasoning:
     1. ...
+
+    ## Catalysts
+    - YYYY-MM-DD (or month): the event, and what result would confirm or hurt the theme
 
     ## Evidence against
     The strongest case against, in full.
@@ -148,9 +184,11 @@ Write `desk/ideas/themes/YYYY-MM-DD.md` (today's date) in this order:
 
 ## Checklist (before you say done)
 
-- [ ] Title line, Topic line and all eight sections in order
+- [ ] Title line, Topic line and all twelve sections in order
 - [ ] `Winners:` and `Losers:` lines filled
-- [ ] Reasoning blocks (3+ steps, ending with the weakest link) in the four judgement sections
+- [ ] Basket table with 4 to 12 names, each with a role and a why; `Fast:`, `Slow:` and `Fails:` lines
+- [ ] Reasoning blocks (3+ steps, ending with the weakest link) in The shift, The map, Who wins and who loses,
+      Basket and What's priced
 - [ ] 1 to 4 `Chart:` lines with refs from the bundle, each with `Why:` (or `Chart: none`)
 - [ ] `python3 tools/check_agent_output.py A17 desk/ideas/themes/YYYY-MM-DD.md` prints PASS
 
