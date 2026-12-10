@@ -14,7 +14,7 @@ An exhibit is a text file in desk/evidence/ (you can start from a starter and ch
     How strong: ...      (how much of one really flows into the other)
     Limits: ...          (where the link breaks)
 
-Series can be  tracker:<series>  price:<TICKER>  metric:<TICKER>:<metric name>  ledger:capex_yoy  ledger:revenue_yoy.
+Series can be  tracker:<series>  price:<TICKER>  macro:<FRED id>  metric:<TICKER>:<metric name>  ledger:capex_yoy  ledger:revenue_yoy.
 Each is reduced to one value per month (the last one). Python adds what it can measure: how many months overlap,
 the correlation of month-to-month changes, and whether one series tends to move a month or more before the other.
 Licensed data (Bloomberg, Capital IQ) is refused, because exhibits are meant to be shareable.
@@ -66,7 +66,17 @@ def load_series(pod: Path, ref: str, as_of: dt.date) -> list[tuple[dt.date, floa
     if ref.startswith("tracker:"):
         return [(p[0], p[1]) for p in trackers.load_all(pod, as_of).get(ref[8:], [])]
     if ref.startswith("price:"):
-        return sorted(book_risk.load_prices(pod, ref[6:].upper(), as_of).items())
+        t = ref[6:].upper()
+        px = book_risk.load_prices(pod, t, as_of)
+        if not px:   # names you don't follow yet: the idea finder's daily universe prices
+            uni = pod / "data" / "universe" / "prices" / f"{t}.csv"
+            if uni.exists():
+                import ideas
+                return ideas._prices(uni, as_of)
+        return sorted(px.items())
+    if ref.startswith("macro:"):
+        import themes
+        return [(p[0], p[1]) for p in themes._macro(pod, ref[6:], as_of)]
     if ref.startswith("metric:"):
         _, t, name = ref.split(":", 2)
         import baskets

@@ -59,7 +59,7 @@ SKILLS = {"A0": "a0-sparring-partner", "A1": "a1-radar-hedges", "A2": "a2-fact-b
           "A6": "a6-bear-panel", "A7": "a7-synthesis-coach", "A8": "a8-post-mortem", "A9": "a9-link-hunter",
           "A10": "a10-map-coach", "A11": "a11-idea-pitcher", "A12": "a12-doc-helper",
           "A13": "a13-limits-to-growth", "A14": "a14-investor-lens", "A15": "a15-starter-pack",
-          "A16": "a16-valuation-checker"}
+          "A16": "a16-valuation-checker", "A17": "a17-theme-writer"}
 INTERACTIVE = {"A0", "A7", "A10", "A14"}          # conversations: talked to in the app (tools/agent_chat.py), never one-shot runs
 TIMEOUT_S = 45 * 60
 
@@ -83,6 +83,7 @@ NO_READ = {
     "A10": ["notes/**", "memo.md", "estimates.csv", "raw/**"],
     "A11": ["notes/**", "memo.md", "estimates.csv"],
     "A12": ["notes/**", "memo.md", "estimates.csv"],
+    "A17": ["notes/**", "memo.md", "estimates.csv"],
     "A13": ["notes/**", "thesis.md", "memo.md", "estimates.csv"],
     "A15": ["notes/**", "thesis.md", "memo.md", "estimates.csv"],
     "A16": ["notes/**", "thesis.md", "memo.md", "estimates.csv"],
@@ -162,7 +163,7 @@ def disallowed(agent: str, ticker: str | None) -> list[str]:
 # turns = Claude Code's --max-turns; budget = --max-budget-usd, Claude Code's own API-price estimate
 # (on Pro you pay nothing extra: it is just a yardstick for how much of the limit a run uses).
 LIMITS = {"A2": {"turns": 30, "budget": 2.50}, "A15": {"turns": 30, "budget": 3.00},
-          "A9": {"turns": 30, "budget": 2.00}}   # A9 searches the web: a few more steps
+          "A9": {"turns": 30, "budget": 2.00}, "A17": {"turns": 30, "budget": 2.50}}   # A9 searches the web: a few more steps
 DEFAULT_LIMITS = {"turns": 25, "budget": 1.50}
 # Tools a one-shot run never needs. Sub-agents start cold and re-read everything (the old A6 cost); the to-do
 # list and notebooks are padding. Web tools only for the agents whose skill uses the web (A9 finds free sources).
@@ -170,7 +171,7 @@ DEFAULT_LIMITS = {"turns": 25, "budget": 1.50}
 # "Find out why" got no web at all because of this).
 ONE_SHOT_OFF = ["Agent", "Task", "TodoWrite", "NotebookEdit"]
 NO_WEB = ["WebSearch", "WebFetch"]
-WEB_AGENTS = {"A9", "A12"}
+WEB_AGENTS = {"A9", "A12", "A17"}   # A17: the theme writer maps the ecosystem (Substack, X, company sites)
 HEADLESS = "headless"   # tells the skill nobody is there to answer: do the whole job, ask nothing mid-way
 
 
@@ -667,10 +668,14 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         else:
             memo = (name_dir / "memo.md") if (agent == "A7" and name_dir) else None
             probs = check_agent_output.check(agent, out_path, memo=memo if memo and memo.exists() else None, pod=pod)
-            if rec["request"]:
+            if rec["request"] and agent not in ("A11", "A17"):   # a pitch or a theme topic is not a yes/no question
                 probs += check_agent_output.verdict_problem(out_path.read_text(encoding="utf-8", errors="replace"))
             rec["check"] = "PASS" if not probs else "FAIL"
             rec["problems"] = probs
+            if agent == "A17" and not probs:   # several pieces a day: name the file from its title
+                import theme_pieces
+                out_path = theme_pieces.finish(out_path)
+                rec["output"] = out_path.relative_to(pod).as_posix()
             if agent == "A15" and not probs and name_dir is not None:   # four drafts, one per report section
                 rec["drafts"] = split_starter(out_path)
             if agent == "A2" and not probs and name_dir is not None:   # remember what this fact base covers

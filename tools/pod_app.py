@@ -107,6 +107,7 @@ import documents  # noqa: E402
 import drafts  # noqa: E402
 import structured_forms  # noqa: E402
 import theme  # noqa: E402
+import theme_pieces  # noqa: E402
 import baskets  # noqa: E402
 import pairs  # noqa: E402
 import risk_flags  # noqa: E402
@@ -1313,7 +1314,7 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
                             extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{ask_box.CSS}{articles.CSS}{coverage.CSS}{tasks.CSS}{standing_requests.CSS}{across.CSS}{dock.CSS}{look.CSS}{source_links.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{morning.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{ask_box.js()}{articles.JS}{coverage.JS}{tasks.JS}{standing_requests.JS}{dock.JS}var DK_THEMES={dock_themes(pod)};{look.JS}</script>"),
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{theme_pieces.JS}{morning.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{ask_box.js()}{articles.JS}{coverage.JS}{tasks.JS}{standing_requests.JS}{dock.JS}var DK_THEMES={dock_themes(pod)};{look.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     for k, label in TABS:
@@ -1821,6 +1822,24 @@ def idea_decide(pod: Path, date: str, ticker: str, status: str) -> dict:
     return r
 
 
+THEME_TOPIC_MAX = 600
+
+
+def write_theme(pod: Path, topic: str) -> dict:
+    """Queue the theme writer (A17) on Zain's topic, or on one it picks from his themes, maps and radar."""
+    if not agent_runner.claude_bin():
+        return {"ok": False, "message": "Claude Code isn't installed, so the theme writer can't run."}
+    topic = re.sub(r"\s+", " ", topic or "").strip()[:THEME_TOPIC_MAX]
+    job = {"kind": "agent", "agent": "A17", "ticker": "", "force": True}
+    if topic:
+        job["request"] = topic
+    ahead = queue_for(pod).add(job)
+    if ahead < 0:
+        return {"ok": False, "message": "The theme writer is already working."}
+    return {"ok": True, "message": "The theme writer is on it" + (f" ({ahead} job(s) ahead)" if ahead else "")
+            + ". The piece appears under Theme pieces when done."}
+
+
 def find_ideas(pod: Path) -> dict:
     """Free screens now, then the pitch writer on the best 1 to 3 (queued like any agent run)."""
     p, n = ideas.save_candidates(pod, dt.date.today())
@@ -2088,6 +2107,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "message": f"Screens done: {n_} candidate(s). Saved {p_.name}."})
             if url.path == "/api/ideas/find":
                 return self._json(find_ideas(self.pod))
+            if url.path == "/api/ideas/theme":
+                return self._json(write_theme(self.pod, s("topic")))
+            if url.path == "/api/ideas/theme-act":
+                return self._json(theme_pieces.decide(self.pod, s("file"), s("status")))
             if url.path == "/api/doc/ask":
                 return self._json(doc_ask(self.pod, s("doc"), s("text")))
             if url.path == "/api/doc/draft":

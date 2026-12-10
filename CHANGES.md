@@ -2,6 +2,13 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Theme pieces with charts on the Ideas tab (2026-12-10)
+- **A theme writer.** The Ideas tab has a new "Theme pieces" card. Type a theme, a bottleneck or a macro shift (or leave it empty and it picks a live question from your themes, maps and radar), press Write a theme piece. One run on your Claude plan. It follows the playbook: the shift in two sentences, the map and where the limit sits, who wins and who loses (losers = short candidates), what's priced and the season of the theme, the evidence against, what would change it and the data to pull next. It may search the web to map the ecosystem.
+- **Charts from real data.** The writer picks up to four charts, but the app draws them from data already on file (share prices incl. the idea finder's universe, trackers, FRED, company numbers, the capex ledger), so every line is a real number. Under each chart: how closely the first two series moved together, and a reminder that this is not cause.
+- **Look closer / Pass / Later**, like pitches. Look closer starts an empty theme file in Documents > Themes with the piece as its Source; the rest is yours to write.
+- **Fix:** "Find more ideas now" (a second pitch run on the same day) failed its check because it was treated as a yes/no question. Fixed.
+- The idea pitcher's instructions now match the new rule: asked what to trade or how much, it answers with reasoning; you decide.
+
 ## Your patch list: desk, company page, Ideas, sidebar (2026-12-09)
 - **Passed ideas leave Morning straight away.** Pressing Pass (or Look closer) on a New idea card now removes the card at once; the log on the Ideas tab still keeps every pitch.
 - **An x on desk cards you want gone.** Moves ("X moved y%"), the day's risk-flag line and limits-to-growth cards have an x in the corner. A dismissed card stays away (a new move on another day still shows). Alerts keep Acknowledge and Snooze.

@@ -511,7 +511,7 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
     cand = sorted(ideas_dir(pod).glob("candidates_*.md")) if ideas_dir(pod).exists() else []
     today_done = any(p.stem == as_of.isoformat() for p in pitch_files(pod))
     brief = read_brief(pod)
-    out = [theme.page_head("Ideas · 1 to 3 pitches a day", "Idea log", "Every pitch, including the ones you passed on."),
+    out = [theme.page_head("Ideas · pitches and theme pieces", "Idea log", "Company pitches and theme pieces, including the ones you passed on."),
            "<div class='card ibrief'><label for='idea_brief'><b>What kind of ideas do you want?</b> "
            "<span class='muted small'>Optional. Leave it empty for the default mix.</span></label>"
            f"<textarea id='idea_brief' rows='2' maxlength='{BRIEF_MAX}' placeholder='For example: shorts among "
@@ -546,6 +546,11 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
                    f"<p>{e(r['idea'])}</p>"
                    f"<details><summary>Read pitch</summary><div class='md'>{dashboard.md(texts.get(key, 'Pitch file missing.'))}"
                    f"</div></details><div>{btns}</div></div>")
+    try:   # research and theme pieces, with charts (theme writer A17)
+        import theme_pieces
+        out.append(theme_pieces.render(pod, as_of, have))
+    except Exception as ex:   # a bad piece must never take the Ideas tab down
+        out.append(f"<p class='small muted'>Theme pieces could not be shown: {e(str(ex))}</p>")
     hr = hit_rates(pod, rows, as_of)
     if hr:
         trs = "".join(f"<tr><td>{e(n)}</td><td class='n'>{k}</td><td class='n {'' if a is None else 'good' if a >= 0 else 'crit'}'>"

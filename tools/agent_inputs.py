@@ -122,6 +122,13 @@ SPECS: dict[str, Spec] = {
                  "names/*/rules_sheet.md", "desk/themes/*.md", "data/competition/digest.md"],
                 ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv"],
                 "desk/ideas/YYYY-MM-DD.md", desk=True),
+    "A17": Spec("Theme writer", None, [],
+                ["desk/worldview.md", "desk/bottleneck_map.md", "desk/supply_chain_map.md", "desk/themes/*.md",
+                 "desk/ideas/brief.md", "LATEST:desk/radar/*.md", "names/*/rules_sheet.md",
+                 "data/competition/digest.md", "LATEST:data/trackers/digest_*.md", "data/read_throughs/digest.md",
+                 "desk/ideas/themes/*.md"],
+                ["names/*/notes/", "names/*/memo.md", "names/*/estimates.csv"],
+                "desk/ideas/themes/YYYY-MM-DD.md", desk=True),
     "A12": Spec("Document helper", None, [],
                 ["desk/supply_chain_map.md", "desk/bottleneck_map.md", "desk/worldview.md",
                  "data/read_throughs/digest.md", "data/read_throughs/map_gaps.md", "names/*/rules_sheet.md",
@@ -155,7 +162,7 @@ SPECS: dict[str, Spec] = {
 
 # The playbook's worked examples (tools/playbook_examples.md) go only to agents that form judgements,
 # so the always-on playbook stays short and general (Zain + Gemini review, 2026-12-10).
-EXAMPLE_AGENTS = {"A0", "A1", "A3", "A6", "A9", "A11", "A13", "A14", "A15"}
+EXAMPLE_AGENTS = {"A0", "A1", "A3", "A6", "A9", "A11", "A13", "A14", "A15", "A17"}
 for _a in EXAMPLE_AGENTS:
     if _a in SPECS and "tools/playbook_examples.md" not in SPECS[_a].pod_reads:
         SPECS[_a].pod_reads.append("tools/playbook_examples.md")
@@ -583,7 +590,7 @@ A4_MAX_CHARS = 400_000   # about 100k tokens (it was over 450k on a name with 8 
 # for the agents that only need the recent trend. A2 and A4 keep whole files: they check numbers against raw.
 CSV_WINDOW_DAYS = {"A5": 730, "A6": 730, "A9": 730}
 LEDGER_AGENTS = ("A0", "A3", "A4", "A5", "A6", "A7", "A9", "A13", "A14", "A15", "A16")   # read checked facts first
-CONNECTION_AGENTS = ("A0", "A1", "A9", "A10")   # read the connections engine's findings as leads
+CONNECTION_AGENTS = ("A0", "A1", "A9", "A10", "A17")   # read the connections engine's findings as leads
 LEDGER_ROWS = 150
 
 
@@ -782,6 +789,15 @@ def build(agent: str, name_dir: Path | None = None, pod: Path = POD, as_of: dt.d
             conn_text = connections.markdown(res, limit=12) if res and res["found"] else ""
         except Exception:
             conn_text = ""
+    if agent == "A17" and as_of is None:   # the theme writer may only chart what the pod has on file
+        try:
+            import theme_pieces
+            ser = theme_pieces.series_markdown(pod)
+        except Exception:
+            ser = ""
+        if ser:
+            lines += ["- series you may chart (refs for your Chart: lines; the app draws them from data on file)"]
+            lines += ["", "===== FILE: series you may chart =====", ser.rstrip(), "===== END: series you may chart ====="]
     if conn_text:
         lines += ["- connections (links between your themes, map and filings: leads to look at, NEVER a source)"]
         lines += ["", "===== FILE: connections =====", conn_text.rstrip(), "===== END: connections ====="]

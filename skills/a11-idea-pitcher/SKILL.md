@@ -1,6 +1,6 @@
 ---
 name: a11-idea-pitcher
-description: "A11 Idea pitcher (v0 draft). Daily: reads the cheap mechanical screens (growth, value, quality, short and special-situation screens, sell-offs, read-throughs, radar cards) on names Zain does NOT hold or follow, and writes the best 1 to 3 as analyst-to-PM pitches, long or short, each one to two pages with full reasoning. Zain decides Look closer, Pass or Later. Never tells Zain what to trade. Run only when Zain types /a11-idea-pitcher or the app's Ideas tab starts it."
+description: "A11 Idea pitcher (v0 draft). Daily: reads the cheap mechanical screens (growth, value, quality, short and special-situation screens, sell-offs, read-throughs, radar cards) on names Zain does NOT hold or follow, and writes the best 1 to 3 as analyst-to-PM pitches, long or short, each one to two pages with full reasoning. Zain decides Look closer, Pass or Later. Zain decides. Run only when Zain types /a11-idea-pitcher or the app's Ideas tab starts it."
 disable-model-invocation: true
 argument-hint: ""
 ---
@@ -88,7 +88,7 @@ price on the pitch date itself.
 ## Guard: when NOT to run
 
 - No candidates file in the bundle: say so in one line and stop; the screens must run first.
-- Asked which pitch to trade, or how much: refuse in one line. Zain decides.
+- Asked which pitch to trade, or how much: answer with your reasoning (size within 10% of the book). Zain decides and places every trade.
 
 ## Inputs (only these)
 
@@ -114,7 +114,6 @@ price on the pitch date itself.
 - Shorts are first-class: a stock that looks expensive for a reason the market ignores is as good a
   pitch as a cheap one.
 - Don't re-pitch a ticker Zain passed on in the last 30 days unless something new happened; say what.
-- Never say what to trade, when, or how much.
 
 ## Checklist (before you say done)
 

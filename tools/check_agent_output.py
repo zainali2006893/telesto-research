@@ -70,7 +70,7 @@ GRADES = ["clarity of the call", "strength of the variant", "evidence", "falsifi
 MACRO_TAG = re.compile(r"\[macro:\s*([A-Za-z0-9_\-]+)\s+(\d{4}-\d{2}-\d{2})\s*\]")
 CITED = {"A2", "A3", "A4", "A5", "A6", "A8", "A9", "A15", "A16"}
 # Agents that form a judgement must show how they got there: a "Reasoning:" line followed by numbered steps.
-REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9", "A11", "A12", "A13", "A15", "A16"}
+REASONED = {"A1", "A3", "A4", "A5", "A6", "A8", "A9", "A11", "A12", "A13", "A15", "A16", "A17"}
 MIN_STEPS = 3
 
 
@@ -555,6 +555,9 @@ def check_reasoning(agent: str, text: str, partial: bool = False) -> list[str]:
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith("limit")]
     elif agent == "A16":
         units = [(t, sec) for t, sec in sections(text) if t.lower().startswith("proposal")]
+    elif agent == "A17":
+        import theme_pieces
+        units = [(t, sec) for t, sec in sections(text) if t in theme_pieces.REASONED]
     elif agent == "A15":
         units = []
         for n, title, body in starter_parts(text):
@@ -649,6 +652,9 @@ def check(agent: str, path: Path, raw_dir: Path | None = None, memo: Path | None
         problems += check_lens(text, pod)
     elif agent == "A15":
         problems += check_starter(text)
+    elif agent == "A17":
+        import theme_pieces
+        problems += theme_pieces.check(text, pod)
     elif agent == "A16":
         import valuation_proposals
         problems += valuation_proposals.check(text, path.parent.parent if path.parent.name == "agents" else None)
