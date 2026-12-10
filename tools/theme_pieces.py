@@ -34,6 +34,7 @@ SECTIONS = ("The shift", "Consensus view", "The map", "Order of effects", "Who w
             "What's priced", "Catalysts", "Evidence against", "What would change it", "Data to pull next", "Charts")
 REASONED = ("The shift", "The map", "Who wins and who loses", "Basket", "What's priced")
 BASKET_MIN, BASKET_MAX = 4, 12
+TAG = re.compile(r"\s*\[[a-z]+:[^\]]*\]")   # source tags, left out of the one-line preview
 SCENARIOS = ("Fast", "Slow", "Fails")
 SHORT_ROLES = ("loser", "short")
 MAX_CHARTS = 4
@@ -461,7 +462,7 @@ def render(pod: Path, as_of: dt.date, have: bool) -> str:
                          (field(who, "Losers") and ["Losers: " + field(who, "Losers")] or []))
         out.append(f"<div class='idea tpiece'><div class='top'><div><b>{e(title(text) or p.stem)}</b> "
                    f"<span class='small muted'>{e(p.stem[:10])}</span></div><span class='pill'>{STATUSES.get(s, s)}"
-                   f"</span></div><p>{e(re.sub(r"\s*\[[a-z]+:[^\]]*\]", "", shift)[:400])}</p><div class='small'>{names}</div>"
+                   f"</span></div><p>{e(TAG.sub('', shift)[:400])}</p><div class='small'>{names}</div>"
                    + (f"<p class='small muted'>Theme file: {e(rec['theme_file'])}</p>" if rec.get("theme_file") else "")
                    + (f"<details{' open' if s == 'new' and p == ps[0] else ''}><summary>Read the piece</summary>"
                       f"<div class='md'>{piece_html(pod, p, as_of)}</div></details>")
