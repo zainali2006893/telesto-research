@@ -28,6 +28,17 @@ understands straight away. Reasoning and qualitative analysis come first; number
 7. **Who the market listens to.** Know which outside experts the buy side trusts on a topic; their view can
    set the discount until the issue is fixed (chip engineering: Irrational Analysis, damnang).
 
+## Players and incentives
+Nuance is where the value is. For every player that matters (the company, rivals, partners, customers,
+management, holders, analysts), think through what they want, what they fear and what they will actually do.
+Use any idea from behavioural economics, game theory or decision-making that fits; you are not limited to a
+list. Weigh what each player could lose in its core business before any financial stake: a quotable number
+is not the biggest incentive just because it can be quoted (a rival's stake in a company matters less than
+the threat that company poses to the rival's main business, its alliances with the rival's competitors, and
+the rival's own mission and talent). Reasoning without a quote is allowed when it is plainly reasoning, makes
+sense and survives the obvious rebuttal: name that rebuttal and the data that would show you wrong. Do not
+over-extrapolate.
+
 ## Every company: three headings first
 Answer these before anything else, as evidence for Zain to judge (the view itself is his):
 - **The thesis:** the case in about two sentences, with the mechanism.
@@ -59,6 +70,8 @@ idea became public, and how crowded it is. An idea the market has already priced
 - Jumping straight to a screen and skipping the theme.
 - A conclusion with no mechanism, or a peer gap reported without its cause.
 - Filler, drama and stock AI phrasing.
+- Process boilerplate: never write out the rules you follow ("nothing enters the report until approved",
+  "this is not trade advice", "rebuttals are Zain's", "built from my bundle only"). Follow them quietly.
 
 ## Bottlenecks (Zain rates this method highly)
 Taken from a well-known bottleneck investor's public method (use the method, not anyone's company facts):
