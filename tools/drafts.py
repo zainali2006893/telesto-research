@@ -242,10 +242,11 @@ def sha(text: str) -> str:
 _PLUMB_LINE = re.compile(r"(?i)check_agent_output|agent_inputs\.py|agent_runner|\bcheck (?:prints |printed |says |)PASS\b|"
                          r"^\s*(?:check|pod check)\s*:\s*PASS\s*$|headless")
 _PLUMB_PATH = re.compile(r"`?(?:names/[A-Z0-9.\-]+/)?(?:agents|desk)/inputs/[A-Za-z0-9_.\-]*[A-Za-z0-9]`?")
-_CODE = re.compile(r"(?<!Series )(?<!Class )(?<!class )(?<!series )(?<!Round )\b(?:agent\s+)?A(1[0-6]|[0-9])\b(?!\.\d)")
-_CODE_PAREN = re.compile(r"\s*\((?:agent\s+)?A(?:1[0-6]|[0-9])\)")
+_CODE = re.compile(r"(?<!Series )(?<!Class )(?<!class )(?<!series )(?<!Round )\b(?:agent\s+)?A(1[0-7]|[0-9])\b(?!\.\d)")
+_CODE_PAREN = re.compile(r"\s*\((?:agent\s+)?A(?:1[0-7]|[0-9])\)")
 CHAT_NAME = {"A0": "Sparring partner", "A1": "Radar", "A7": "Coach", "A10": "Map coach", "A11": "Idea pitcher",
-             "A12": "Document helper", "A14": "Behavioural sparring partner"}
+             "A12": "Document helper", "A14": "Behavioural sparring partner",
+             "A17": "Theme writer"}
 
 
 def deplumb(text: str) -> str:
