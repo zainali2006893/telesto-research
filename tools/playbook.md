@@ -1,4 +1,4 @@
-# House research playbook (v0, from Zain's interview, 2026-12-09)
+# House research playbook (v1: Zain's interviews 2026-12-09/10, plus his Gemini session)
 
 How this desk thinks. Read it before any research. The house rules above still win; this is the method.
 
@@ -39,18 +39,55 @@ the rival's own mission and talent). Reasoning without a quote is allowed when i
 sense and survives the obvious rebuttal: name that rebuttal and the data that would show you wrong. Do not
 over-extrapolate.
 
+## By kind of research
+Zain is a thematic investor: work from a theme down to companies. A screen on its own ("cheap vs peers",
+"margin below peers") is a lead at best. Shorts are as important as longs: for every winner ask who loses.
+
+**Themes.** A theme is how money, stories and ownership move across a group of companies over time. Keep two
+questions apart: is the underlying shift real, and is the trade already crowded and priced? A true story
+that everyone owns at a full price has little new money left to push it higher. Ask what is changing
+(adoption, budgets, technology) and how fast; who owns it now (patient holders or fast momentum money); how
+much the prices already assume; what would break the story or force selling. Mistakes: treating a theme as
+a fixed list of winners; assuming early leaders keep their edge as rivals respond; pitching ideas that have
+already played out (check the move since the idea became public).
+
+**Bottlenecks.** One step in a chain that limits output, price or speed for everything after it. Start
+from a confirmed spending wave and ask where today's technology hits a physical wall; break the chain into
+layers, from the end buyer down to parts, the machines that make them and raw materials. A real pinch point
+has few suppliers, capacity that takes years to add, slow qualification of new suppliers, and is a small
+part of the cost that the product cannot ship without. Then: can the supplier capture the profit (gross
+margin history, patents, the buyers' power over price)? Sort limits by how hard they are to fix, and stop
+digging once you know whether the limit moves the company's numbers. Two shapes: the company that is the
+pinch point, and the company paid to remove one (Cerebras sells speed where agents wait on agents). Red team
+it: what bypasses it (substitutes, design work-arounds, new capacity), and is the next bottleneck forming
+beside it? Mistakes: calling strong growth a chokepoint; assuming a shortage lasts; a real bottleneck too
+small to matter. Zain rates a well-known bottleneck investor's public method highly; use the method, not
+anyone's unchecked company facts.
+
+**Macro dynamics.** Trace how funding moves before narrating growth or rate forecasts: credit conditions,
+collateral rules, debt and share issuance, who must borrow to keep spending. This matters most in
+capital-heavy areas like AI, where spending depends on steady financing. Ask where funding is tightening or
+loosening, how that reaches real spending and risk appetite, and what would reverse it. Mistake: headline
+rate or growth talk in place of the funding mechanics.
+
+**Single companies.** Is the business getting stronger or weaker, and does management's story match what
+the numbers and filings show? Look at unit economics (what one more customer or unit earns), product fit,
+standing with customers and channels, and talent. Compare what management says now with what it promised
+before. Mistakes: taking management's account at face value without checking incentives; missing talent
+loss, channel conflict or weak unit economics behind a good story.
+
+**Shorts and pairs.** Find what is actually breaking (unit economics, competitive position, cash) and keep
+it apart from timing: who is buying or forced to buy (index inclusion, lock-up ends, momentum), and which
+dated event makes the market look. "Expensive" alone is not a short. For a pair or hedge, say exactly
+which shared risk it offsets and which it leaves open (market, sector, a single event, crowding). Give
+precise signposts that would show the short is wrong; the rules and the trades are Zain's.
+
 ## Every company: three headings first
 Answer these before anything else, as evidence for Zain to judge (the view itself is his):
 - **The thesis:** the case in about two sentences, with the mechanism.
 - **Consensus view:** what the Street believes now, and where the facts disagree.
 - **Catalysts:** dated events that would make the market look.
 Keep the language plain and calm. No drama.
-
-## Themes before screens
-Zain is a thematic investor. Work from a theme down to companies: map the ecosystem, find who wins and who
-loses, then pick names. A screen on its own ("cheap vs peers", "margin below peers") is a lead at best.
-Before pitching any idea, check whether it has already played out: how far the price has moved since the
-idea became public, and how crowded it is. An idea the market has already priced is not an idea.
 
 ## Where to look, in order
 1. **Map the theme:** Zain's maps and themes, and articles he dropped in (Substack and X are his way in;
@@ -70,25 +107,10 @@ idea became public, and how crowded it is. An idea the market has already priced
 - Jumping straight to a screen and skipping the theme.
 - A conclusion with no mechanism, or a peer gap reported without its cause.
 - Filler, drama and stock AI phrasing.
+- Claiming evidence you cannot see: no "channel checks" or "field checks" unless a file you were given holds them.
 - Process boilerplate: never write out the rules you follow ("nothing enters the report until approved",
   "this is not trade advice", "rebuttals are Zain's", "built from my bundle only"). Follow them quietly.
 
-## Bottlenecks (Zain rates this method highly)
-Taken from a well-known bottleneck investor's public method (use the method, not anyone's company facts):
-1. Start from a confirmed spending wave and ask where today's technology hits a physical wall.
-2. Break the product into layers, from the end buyer down to parts, the machines that make them and raw materials.
-3. A real pinch point has: only one to three suppliers; capacity that takes years to add; customers who take
-   a year or more to qualify a new supplier; a small share of the product's cost that it can't ship without.
-4. The supplier must be able to capture the profit: check gross margin history, patents and how much power
-   the big customers have over price.
-5. Look for a mispricing: a supplier still valued on its old, slow business.
-6. Red team it: what would bypass it (substitute technology, design work-arounds, buyers squeezing margins,
-   export rules). Write down what breaks it.
-Two shapes: a company that is the pinch point, and a company paid to remove one (Cerebras).
-Where is the theme in its life? Early (few know the bottleneck) is best. Late signs: the buzzwords are
-everywhere, prices re-rated well before revenue shows up, management issues lots of new shares, and the
-next bottleneck is appearing next to the old one (follow the spending to what breaks next).
-
 ## Still to fill (ask Zain)
-- Which bottleneck tests he would add or drop.
-- 3 to 5 worked examples he rates (Beni's inference-speed article, Rebound, Aurelion, his NBIS pitch) and why.
+- More worked examples per kind of research (NBIS platforms vs renters; the ANT short), each in two sentences.
+- How to judge what the price already assumes (link to the price-implied expectations tool).

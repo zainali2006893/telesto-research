@@ -440,8 +440,8 @@ def test_playbook_joins_agent_rules_and_counts_as_new_input(pod):
 def test_real_playbook_is_plain_and_short():
     import check_agent_output
     text = (ROOT / "tools" / "playbook.md").read_text()
-    assert len(text) < 8000
-    for h in ("The thesis", "Consensus view", "Catalysts", "Themes before screens", "What bad research looks like"):
+    assert len(text) < 11000
+    for h in ("The thesis", "Consensus view", "Catalysts", "By kind of research", "What bad research looks like"):
         assert h in text
     import re
     assert not [label for rx, label in check_agent_output.AI_TICS if re.search(rx, text, re.I)]
