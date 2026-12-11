@@ -1176,6 +1176,39 @@ def busy_line(t: str, cur: dict | None, pending: list) -> str:
     return "In progress: " + ", ".join(words) + "."
 
 
+_TOOL_LINE = re.compile(r"^\s*\[([A-Za-z]+)\]\s*(.*)$")
+
+
+def plain_progress(lines: list[str]) -> str:
+    """The run log in one plain line: what the helper is doing now and how much it has read. No paths, no tool names."""
+    reads = searches = 0
+    now = ""
+    for ln in lines:
+        m = _TOOL_LINE.match(ln)
+        if not m:
+            continue
+        tool, what = m.group(1), m.group(2)
+        if tool == "Read":
+            reads += 1
+            now = ("reading its research pack" if "/inputs/" in what else "reading a filing" if "/raw/" in what
+                   else "reading its notes")
+        elif tool in ("Grep", "Glob"):
+            searches += 1
+            now = "searching the filings"
+        elif tool in ("Write", "Edit", "MultiEdit"):
+            now = "writing the draft"
+        elif tool == "Bash":
+            now = "checking its sources" if "check_agent_output" in what else "doing a sum"
+        elif tool in ("WebSearch", "WebFetch"):
+            searches += 1
+            now = "searching the web"
+    if not now:
+        return ""
+    bits = [f"{reads} read{'s' if reads != 1 else ''}"] + ([f"{searches} search{'es' if searches != 1 else ''}"]
+                                                          if searches else [])
+    return f"Now {now} ({', '.join(bits)} so far)."
+
+
 def _running_card(pod: Path, t: str, cur: dict | None, pending: list) -> str:
     """Quiet progress in the rail while an agent works: plain steps, and the last lines it wrote."""
     jobs = ([cur] if cur else []) + list(pending)
@@ -1195,18 +1228,18 @@ def _running_card(pod: Path, t: str, cur: dict | None, pending: list) -> str:
         if live and (live[0] / "log.txt").exists():
             lines = [ln for ln in (live[0] / "log.txt").read_text(encoding="utf-8", errors="replace").splitlines()
                      if ln.strip() and not ln.startswith("$ ")]
-            tail = "\n".join(x[:110] for x in lines[-3:])
+            tail = plain_progress(lines)
             try:
                 started = json.loads((live[0] / "run.json").read_text(encoding="utf-8")).get("started", "")
             except (OSError, ValueError):
                 started = ""
-        reading = bool(tail)
+        reading = bool(live)
         steps = (f"<li class='done'>Checked it may start and gathered what it may read</li>"
                  f"<li class='{'now' if reading else ''}'>Reading the sources and writing the draft</li>"
                  f"<li>The pod checks every source tag</li><li>The draft lands in Drafts</li>")
         out.append(f"<div class='quietrun'><div class='kick'>Running quietly{(' · since ' + e(_when(started))) if started else ''}"
                    f"</div><h4 style='margin:8px 0 0'>{e(who)}</h4><ol>{steps}</ol>"
-                   + (f"<div class='tail'>{e(tail)}</div>" if tail else "") + "</div>")
+                   + (f"<div class='small muted' style='margin-top:8px'>{e(tail)}</div>" if tail else "") + "</div>")
     return "".join(out)
 
 

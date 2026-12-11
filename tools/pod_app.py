@@ -1606,10 +1606,12 @@ def plan_chain(pod: Path, d: Path, agent: str, depth: int = 0) -> tuple[list | N
     return None, plain_wait(why)
 
 
-HOW_Q = re.compile(r"\b(?:how (?:do|should|would|can|could) (?:i|you|we)|where (?:do|should|would) i|what (?:should|do) i do|"
-                   r"what(?:'s| is) the best way|recommend)\b")
+HOW_Q = re.compile(r"\b(?:how (?:do|should|would|can|could) (?:i|you|we)|how to|where (?:do|should|would) i|"
+                   r"what (?:should|do) i do|what(?:'s| is) the (?:best|fastest|quickest) way|re+c+om+end\w*|"
+                   r"tips?|advice|suggest\w*|any ideas)\b")
 PROCESS_W = re.compile(r"\b(?:sections?|process|workflow|start|begin|this page|the page|the app|work(?:ing)? through|"
-                       r"go(?:ing)? through|order|structur\w*|use (?:this|the)|approach)\b")
+                       r"go(?:ing)? through|order|structur\w*|use (?:this|the)|approach|finish(?:ing)? the report|"
+                       r"(?:the|my) report|asap|faster|quicker)\b")
 
 
 def is_how_to(text: str) -> bool:

@@ -6,6 +6,7 @@ import json
 
 import agent_runner
 import drafts
+import company_page
 import pod_app
 from test_pod_app import pod  # noqa: F401  (the FAKE pod fixture)
 
@@ -119,6 +120,16 @@ def test_how_to_questions_get_a_plain_answer_not_a_helper(pod):  # noqa: F811
     assert not r["ok"] and "Update the research" in r["guide"]
     assert pod_app.is_how_to("where do I start on this page")
     assert not pod_app.is_how_to("how should I value the backlog")
+    assert pod_app.is_how_to("Do you have any reccomendations for how to structure my process/finish the report asap?")
+    assert not pod_app.is_how_to("what does the 10-Q say about backlog")
+
+
+def test_running_card_shows_plain_progress_not_paths():  # FAKE log lines
+    lines = ["  [Read] /Users/fake/pod/names/FAKECO/agents/inputs/A2.md", "  [Read] /Users/fake/pod/names/FAKECO/agents/inputs/A2.md (from line 400)",
+             "  [Grep] backlog", "Some thinking text"]
+    out = company_page.plain_progress(lines)
+    assert out == "Now searching the filings (2 reads, 1 search so far)."
+    assert "/" not in out and "A2" not in out
     assert drafts.route("structuring my process")[0] != "A5"
 
 

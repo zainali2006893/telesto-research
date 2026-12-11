@@ -469,7 +469,8 @@ def _readable(event: dict) -> list[str]:
             elif b.get("type") == "tool_use":
                 inp = b.get("input") or {}
                 what = inp.get("command") or inp.get("file_path") or inp.get("description") or ""
-                out.append(f"  [{b.get('name')}] {str(what)[:200]}")
+                rng = f" (from line {inp['offset']})" if inp.get("offset") else ""
+                out.append(f"  [{b.get('name')}] {str(what)[:200]}{rng}")
     elif t == "result":
         out.append(f"== Claude finished: {event.get('subtype', '')} ==")
     elif t == "system" and event.get("subtype") == "permission_denied":
