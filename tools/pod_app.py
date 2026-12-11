@@ -121,7 +121,8 @@ POD = Path(__file__).resolve().parent.parent
 e = html.escape
 TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,11}$")
 MAX_UPLOAD = 200 * 1024 * 1024
-SKIP_DIRS = {".git", "__pycache__", "dashboard", ".claude", "evals/runs", "node_modules", "assets"}
+SKIP_DIRS = {".git", "__pycache__", "dashboard", ".claude", "evals/runs", "node_modules", "assets",
+             "runs/cache"}   # runs/cache: the app's own speed caches (writing them is not a change to your pod)
 STATE_TONE = {"done": "good", "ready": "info", "you": "warn", "blocked": "muted", "later": "muted", "optional": "muted"}
 STATE_WORD = {"done": "done", "ready": "can run now", "you": "waiting on you", "blocked": "not yet",
               "later": "later", "optional": "any time"}
@@ -1335,6 +1336,50 @@ def page(pod: Path, main_only: bool = False) -> str:
     return full
 
 
+# ---------- page cache (2026-12-11 speed pass) ----------
+# Drawing every tab takes 0.4 s to 2.3 s on a real pod. When nothing in the pod changed (the same `stamp`: newest
+# file time and file count), nothing queued or running changed, the clock is in the same hour (the greeting and
+# market lines) and the code is the same, the page is the same: serve the last one. It is also kept in
+# runs/cache/, so opening the app shows the page at once; the first change redraws it as before.
+_PAGE_LOCK = threading.Lock()
+_PAGES: dict = {}
+
+
+def page_key(pod: Path, main_only: bool) -> str:
+    import memo_cache
+    cur, pending = queue_for(pod).snapshot()
+    return "|".join([stamp(pod), json.dumps([cur, pending], default=str, sort_keys=True),
+                     dt.datetime.now().strftime("%Y-%m-%d %H"), str(bool(agent_runner.claude_bin())),
+                     str(main_only), memo_cache.code_signature(Path(__file__).resolve().parent)])
+
+
+def cached_page(pod: Path, main_only: bool = False) -> str:
+    key = page_key(pod, main_only)
+    name = "main" if main_only else "page"
+    hit = _PAGES.get((str(pod), name))
+    if hit and hit[0] == key:
+        return hit[1]
+    f = pod / "runs" / "cache" / f"{name}.html"
+    try:
+        head, _, body = f.read_text(encoding="utf-8").partition("\n")
+        if head == key:
+            _PAGES[(str(pod), name)] = (key, body)
+            return body
+    except OSError:
+        pass
+    html = source_links.linkify(page(pod, main_only=main_only))
+    if page_key(pod, main_only) == key:   # nothing changed while it was drawn: safe to keep
+        _PAGES[(str(pod), name)] = (key, html)
+        with _PAGE_LOCK:
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                tmp = f.with_suffix(".tmp")
+                tmp.write_text(key + "\n" + html, encoding="utf-8")
+                tmp.replace(f)
+            except OSError:
+                pass
+    return html
+
 # ---------- actions ----------
 
 def safe_name(name: str) -> str | None:
@@ -2034,9 +2079,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
         try:
             if path == "/":
-                return self._send(200, source_links.linkify(page(self.pod)))
+                return self._send(200, cached_page(self.pod))
             if path == "/api/main":
-                return self._send(200, source_links.linkify(page(self.pod, main_only=True)))
+                return self._send(200, cached_page(self.pod, main_only=True))
             if path == "/api/stamp":
                 cur, pending = queue_for(self.pod).snapshot()
                 return self._json({"stamp": stamp(self.pod) + f"-{len(pending)}-{bool(cur)}"})

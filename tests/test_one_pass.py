@@ -150,3 +150,43 @@ def test_helpers_the_skill_names_are_run_by_the_app_and_pasted_in(pod):
     prompt = calls(pod)[0]["prompt"]
     assert "# Helper output the app ran for you" in prompt and "python3 tools/guidance.py names/FAKECO" in prompt
     assert prompt.index("Helper output") < prompt.index("# Your input bundle")
+
+
+# ---------- speed pass: page cache and saved checker results (new tests; no earlier test changed) ----------
+
+def test_page_cache_serves_the_same_page_until_something_changes(tmp_path):
+    import pod_app
+    p = dashboard.demo_pod(tmp_path)
+    pod_app.cached_page(p)                                               # the first draw fills the pod's own caches
+    first = pod_app.cached_page(p)
+    assert pod_app.cached_page(p) is first                               # nothing changed: the same page
+    pod_app._PAGES.clear()
+    assert pod_app.cached_page(p) == first                               # after a restart: read from runs/cache
+    (p / "desk").mkdir(exist_ok=True)
+    (p / "desk" / "worldview.md").write_text("FAKE: a new line in my worldview\n")
+    assert pod_app.cached_page(p) is not first                           # a change: drawn again
+    assert pod_app.stamp(p) == pod_app.stamp(p)
+    before = pod_app.stamp(p)
+    (p / "runs" / "cache" / "x.tmp2").write_text("cache files are not changes")
+    assert pod_app.stamp(p) == before
+
+
+def test_checker_results_survive_a_restart_but_not_a_change(tmp_path, monkeypatch):
+    import memo_cache
+    import pod_steps
+    p = dashboard.demo_pod(tmp_path)
+    nd = p / "names" / "FAKECO"
+    n = {"calls": 0}
+    real = pod_steps.check_agent_output.check
+
+    def counting(*a, **k):
+        n["calls"] += 1
+        return real(*a, **k)
+    monkeypatch.setattr(pod_steps.check_agent_output, "check", counting)
+    a = pod_steps.agent_done("A6", nd, p)
+    memo_cache.clear()                                                   # as if the app restarted
+    assert pod_steps.agent_done("A6", nd, p) == a and n["calls"] == 1
+    out = nd / "agents" / "bear_panel.md"
+    out.write_text(out.read_text() + "\nFAKE extra line.\n")
+    pod_steps.agent_done("A6", nd, p)
+    assert n["calls"] == 2
