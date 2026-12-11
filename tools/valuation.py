@@ -426,8 +426,8 @@ def html_block(pod: Path, name_dir: Path, as_of: dt.date | None = None) -> str:
         return (f"<div class='subpanel valn'><div class='small'><b>Your valuation</b></div><p class='small muted'>"
                 f"Write your assumptions once (growth, end cash margin, discount rate), each with your reason. The pod "
                 f"works out a value per share, shows how far you are from what today's price assumes, and logs every "
-                f"change with its reason. Helpers may propose changes that cite a checked fact; nothing changes "
-                f"until you approve it.</p><button class='run' onclick=\"editFile('{e(rel)}')\">"
+                f"change with its reason. Helpers may propose changes that cite a checked fact; you decide on each."
+                f"</p><button class='run' onclick=\"editFile('{e(rel)}')\">"
                 f"Start my valuation</button></div>")
     edit = f"<button class='run ghost' onclick=\"editFile('{e(rel)}')\">Edit my assumptions</button>"
     try:

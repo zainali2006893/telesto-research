@@ -271,7 +271,7 @@ def test_server_local_only_and_csrf_guard(pod):
         req = urllib.request.Request(base + "/api/run", data=b'{"agent":"A5","ticker":"FAKEMART"}', method="POST",
                                      headers={"X-Pod": "1"})
         res = json.loads(urllib.request.urlopen(req).read())
-        assert not res["ok"] and "BLOCKED" in res["message"]
+        assert not res["ok"] and "can't start" in res["message"]
         assert not (pod / "fake_claude_args.json").exists()
     finally:
         srv.shutdown()
