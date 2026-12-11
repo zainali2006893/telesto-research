@@ -2,6 +2,11 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Chat no longer covers the draft review (2026-12-11)
+- **Draft review gets the whole width.** When you open a draft to review (or the review queue, the coverage grid, or Rules and risk), the chat on the right folds away while it is open and comes back when you close it. The Chat tab on the right edge brings it back early if you want it; the review then shrinks to fit beside it instead of sliding underneath.
+- **Other panels too.** Every side panel (editor, chat, file viewer) now opens to the left of the chat instead of under it.
+- **Easier to read drafts.** When the report has nothing in that section yet, the draft uses the full width instead of half. Fact tables keep each column a few words wide and only break a word if it can't fit, so quotes no longer split mid-word.
+
 ## Theme pieces with charts on the Ideas tab (2026-12-10)
 - **A theme writer.** The Ideas tab has a new "Theme pieces" card. Type a theme, a bottleneck or a macro shift (or leave it empty and it picks a live question from your themes, maps and radar), press Write a theme piece. One run on your Claude plan. It follows the playbook: the shift in two sentences, the map and where the limit sits, who wins and who loses (losers = short candidates), what's priced and the season of the theme, the evidence against, what would change it and the data to pull next. It may search the web to map the ecosystem.
 - **Charts from real data.** The writer picks up to four charts, but the app draws them from data already on file (share prices incl. the idea finder's universe, trackers, FRED, company numbers, the capex ledger), so every line is a real number. Under each chart: how closely the first two series moved together, and a reminder that this is not cause.

@@ -98,6 +98,16 @@ html[data-theme=dark] #dock .msg.you{color:#0E1320}
 body.dock-on .askwrap{display:none}
 body.dock-on #toast{right:calc(var(--dock-w,380px) + 16px)}
 @media(max-width:1600px){:root{--dock-w:340px}}
+/* Drawers never slide under the chat (2026-12-11). A drawer opens to the left of the open chat and is sized to the room
+   left over. A wide review (side-by-side draft, review queue, coverage grid) folds the chat away while it is open, so the
+   draft gets the whole width; the Chat tab on the right edge brings it back, and closing the review restores it. */
+#drawer .head{flex-wrap:wrap;row-gap:8px}
+body.dock-on #drawer{right:var(--dock-w,380px);width:min(680px,calc(96vw - var(--dock-w,380px)))}
+body.dock-on.drawer-wide #drawer{width:min(1180px,calc(100vw - var(--dock-w,380px) - 24px))}
+body.drawer-open:not(.dock-on) #drawer{padding-right:46px}
+body.drawer-open:not(.dock-on) #dock-tab{z-index:31;box-shadow:-4px 0 14px rgba(28,21,48,.12)}
+@media(min-width:1880px){body.dock-on.drawer-open:not(.drawer-wide) main,body.dock-on.drawer-open:not(.drawer-wide) footer{margin-right:var(--dock-w,380px)}
+body.dock-on.drawer-open:not(.drawer-wide) #drawer{box-shadow:-12px 0 40px rgba(28,21,48,.14)}}
 """
 
 JS = r"""
@@ -107,7 +117,7 @@ var DK_HELP={answer:'A researched answer with sources. On a company it comes bac
   debate:'Argues against your view, one question at a time. Answer in your words.',
   coach:'Helps you think it through: asks questions and finds facts, never writes your view.',
   across:'One question across many companies, answered as one table. Numbers come from files in the pod, each with its source.'};
-function dockOpen(on){ document.body.classList.toggle('dock-on',on); localStorage.setItem('dk-open',on?'1':'0'); }
+function dockOpen(on){ if(typeof DK_WAS!=='undefined'&&DK_WAS!==null) DK_WAS='you'; document.body.classList.toggle('dock-on',on); localStorage.setItem('dk-open',on?'1':'0'); }
 function dockCtxFromPage(){ var h=location.hash||''; return h.indexOf('#name-')===0?h.slice(6):''; }
 function dockCompanies(){ return (loadCmdItems()||[]).filter(function(x){return x.hash&&x.hash.indexOf('#name-')===0;})
   .map(function(x){ return {t:x.hash.slice(6),title:x.title}; }); }
@@ -129,7 +139,16 @@ function dockBuild(){ if(document.getElementById('dock')) return;
   document.body.appendChild(tab);
   document.getElementById('dk-say').addEventListener('keydown',function(ev){ if(ev.key==='Enter'&&!ev.shiftKey){ ev.preventDefault(); dockSend(); } });
   var saved=localStorage.getItem('dk-open'); dockOpen(saved===null?window.innerWidth>=1280:saved==='1');
-  DK.about=dockCtxFromPage(); dockDraw(); }
+  DK.about=dockCtxFromPage(); dockDraw(); dockWatchWide(); }
+/* A wide review folds the chat away for as long as it is open, then puts it back as it was. Only the page's look
+   changes: the saved open/closed choice is left alone. If you open or fold the chat yourself during the review,
+   your choice stands when it closes. */
+var DK_WAS=null;
+function dockWatchWide(){ var b=document.body.classList;
+  new MutationObserver(function(){ var wide=b.contains('drawer-open')&&b.contains('drawer-wide');
+    if(wide&&DK_WAS===null){ DK_WAS=b.contains('dock-on'); if(DK_WAS) b.remove('dock-on'); }
+    else if(!wide&&DK_WAS!==null){ var w=DK_WAS; DK_WAS=null; if(w===true) b.add('dock-on'); } })
+  .observe(document.body,{attributes:true,attributeFilter:['class']}); }
 function dockMode(m){ DK.mode=m; localStorage.setItem('dk-mode',m); DK.chat=null;
   if(m==='across'&&(!DK.about||DK.about.indexOf(':')<0&&['all','book','watch'].indexOf(DK.about)<0)) DK.about='all';
   if(m!=='across'&&['all','book','watch'].indexOf(DK.about)>=0||m!=='across'&&DK.about.indexOf('theme:')===0) DK.about=dockCtxFromPage();
