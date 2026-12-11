@@ -2,6 +2,11 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Faster redraws and a correct cost on one-pass runs (2026-12-11)
+- **Pages redraw faster after a change.** Share price files are read once and kept until they change (about 114,000 rows were re-read on every redraw), and the daily drill questions are worked out once per day. A redraw after a change on your pod went from 0.38 to 0.24 seconds.
+- **The links finder skips files it has already read.** It remembers what it found in each raw filing until that file changes, so the daily links step went from about 3.6 seconds to 0.05 seconds after its first run.
+- **Correct cost for one-pass runs.** When the checker sends a file back for fixing, Claude reports the cost as a running total, and the app added the two together. Your first one-pass idea pitch showed $1.38; the real figure was about $0.76. The run log now also lists the checker's problems before each fix.
+
 ## Agent runs use far fewer tokens (2026-12-11)
 - **Less overhead on every run and chat.** Each agent run used to start with 26,000 to 35,000 tokens of Claude Code set-up the agents never use (17 plugin data connectors and about 146 plugin commands from your own Claude settings), re-sent on every step. Agent runs and chats now load only the pod's own settings, so that overhead is gone. The model is now pinned to Opus 5.5 for every agent and chat, so it can never quietly change.
 - **One-pass runs (switch on once, see below).** Before, an agent paged through its bundle, wrote its file, ran the checker, edited, checked again: each step a new turn that re-read everything so far (your A2 run on GOOG took 77 turns and 9.3 million tokens). In one-pass mode the app does the command steps itself (it runs the helper tools the skill names, builds the bundle, runs the checker) and hands the agent its instructions and its whole bundle in one message. The agent's reply is the file. If the checker finds problems, the agent gets the list and sends a corrected file (at most twice). Same Opus 5.5, same instructions, same bundle, same checks.

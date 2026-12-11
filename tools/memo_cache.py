@@ -51,11 +51,38 @@ def cached(key: tuple, sig: tuple, fn: Callable[[], Any]) -> Any:
 
 
 def clear() -> None:
+    flush()
     _STORE.clear()
     _DISK.clear()
 
 
-_DISK: dict = {}          # pod folder -> {"path", "data"}
+_DISK: dict = {}          # pod folder -> {"path", "data", "dirty", "saved"}
+DISK_MAX = 20_000         # entries kept on disk (one per agent file checked, one per raw file searched)
+SAVE_EVERY = 2.0          # seconds between saves while answers are being worked out; the rest is saved at exit
+
+
+def _save(d: dict) -> None:
+    import json
+    try:
+        d["path"].parent.mkdir(parents=True, exist_ok=True)
+        tmp = d["path"].with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(d["data"]), encoding="utf-8")
+        tmp.replace(d["path"])
+        d["dirty"], d["saved"] = False, time.time()
+    except OSError:
+        pass
+
+
+def flush() -> None:
+    """Save every cache with unsaved answers (runs at exit; the app's next miss saves too)."""
+    for d in list(_DISK.values()):
+        if d.get("dirty"):
+            _save(d)
+
+
+import atexit  # noqa: E402
+import time  # noqa: E402
+atexit.register(flush)
 _CODE: dict = {}          # tools folder -> code signature (worked out once per process)
 
 
@@ -85,7 +112,7 @@ def _disk(pod: Path) -> dict:
                 data = {}
         except (OSError, ValueError):
             data = {}
-        _DISK[key] = {"path": path, "data": data}
+        _DISK[key] = {"path": path, "data": data, "dirty": False, "saved": 0.0}
     return _DISK[key]
 
 
@@ -106,15 +133,38 @@ def disk_cached(pod: Path, key: tuple, sig: tuple, fn: Callable[[], Any]) -> Any
         val = fn()
         try:
             d["data"][k] = {"sig": want, "val": json.loads(json.dumps(val))}
-            if len(d["data"]) > 4 * MAX:
+            if len(d["data"]) > DISK_MAX:
                 d["data"].clear()
-            d["path"].parent.mkdir(parents=True, exist_ok=True)
-            tmp = d["path"].with_suffix(".json.tmp")
-            tmp.write_text(json.dumps(d["data"]), encoding="utf-8")
-            tmp.replace(d["path"])
-        except (OSError, TypeError, ValueError):
+                d["data"][k] = {"sig": want, "val": json.loads(json.dumps(val))}
+            d["dirty"] = True
+            if time.time() - d.get("saved", 0) > SAVE_EVERY:   # many misses in a row (a first build): save in batches
+                _save(d)
+        except (TypeError, ValueError):
             pass
     if len(_STORE) >= MAX:
         _STORE.clear()
     _STORE[key] = (full, val)
     return val
+
+
+def price_rows(path: Path) -> list:
+    """All (date, close) rows of a date,close price file, oldest first, read once while the file is unchanged.
+    The app's pages read the same price files many times per draw (book risk, drills, ideas, charts, baskets:
+    114k CSV rows per redraw on a real pod). Callers get a fresh list and filter by their own date."""
+    import csv
+    import datetime as dt
+
+    def read():
+        rows = []
+        try:
+            with open(path, newline="", encoding="utf-8-sig") as f:
+                for r in csv.DictReader(f):
+                    try:
+                        rows.append((dt.date.fromisoformat(r["date"][:10]), float(r["close"])))
+                    except (KeyError, ValueError, TypeError):
+                        continue
+        except OSError:
+            return []
+        rows.sort(key=lambda x: x[0])   # by date; same-day rows keep file order (the last one wins in a dict)
+        return rows
+    return list(cached(("price_rows", str(path)), signature([path]), read))

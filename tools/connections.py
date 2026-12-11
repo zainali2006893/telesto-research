@@ -121,9 +121,33 @@ def _sentence(text: str, start: int, end: int) -> str:
     return text[a: (b + 1 if b > 0 else end + 160)][:300]
 
 
+def _file_hits(f: Path, pats: list) -> list[list[str]]:
+    """[[term, sentence]] for each term the file uses in its business sense (first such use only)."""
+    import rawtext
+    try:
+        text = rawtext.normalise(rawtext.read_text(f))
+    except Exception:
+        return []
+    low = text.lower()
+    hits = []
+    for term, pat, needle, exact in pats:
+        # fast first pass: a plain substring check skips the regex for terms the file never mentions
+        # (Zain's real filings are megabytes long; a case-blind regex per term per file hung the build)
+        if needle not in (text if exact else low):
+            continue
+        for i, m in enumerate(pat.finditer(text)):
+            if i >= MAX_TRIES:
+                break
+            sent = _sentence(text, m.start(), m.end())
+            if business_sense(sent):
+                hits.append([term, sent])
+                break
+    return hits
+
+
 def mentions(pod: Path, terms: list[str], as_of: dt.date) -> dict[str, dict[str, list[tuple[dt.date, str, str]]]]:
     """ticker -> term -> [(date, file, sentence)] from text filings and calls in raw/, newest first."""
-    import rawtext
+    import memo_cache
     pats = [(t, _term_re(t), t if _exact(t) else t.lower(), _exact(t)) for t in terms]
     out: dict[str, dict[str, list]] = {}
     for nd in sorted((pod / "names").glob("*")) if (pod / "names").exists() else []:
@@ -140,24 +164,12 @@ def mentions(pod: Path, terms: list[str], as_of: dt.date) -> dict[str, dict[str,
             for f in sorted(folder.iterdir()):
                 if not f.is_file() or not any(k in f.name.upper().replace("-", "") for k in TEXT_KINDS):
                     continue
-                try:
-                    text = rawtext.normalise(rawtext.read_text(f))
-                except Exception:
-                    continue
-                low = text.lower()
-                for term, pat, needle, exact in pats:
-                    # fast first pass: a plain substring check skips the regex for terms the file never mentions
-                    # (Zain's real filings are megabytes long; a case-blind regex per term per file hung the build)
-                    if needle not in (text if exact else low):
-                        continue
-                    for i, m in enumerate(pat.finditer(text)):
-                        if i >= MAX_TRIES:
-                            break
-                        sent = _sentence(text, m.start(), m.end())
-                        if business_sense(sent):
-                            out.setdefault(nd.name.upper(), {}).setdefault(term, []).append(
-                                (day, f"{folder.name}/{f.name}", sent))
-                            break
+                # raw files never change, so each file's hits are kept (runs/cache/) until the file or the list of
+                # terms changes: the daily build re-read every filing (about 4 s on a real pod) to find the same hits
+                hits = memo_cache.disk_cached(pod, ("mentions", str(f)), (memo_cache.signature([f]), tuple(terms)),
+                                              lambda f=f: _file_hits(f, pats))
+                for term, sent in hits:
+                    out.setdefault(nd.name.upper(), {}).setdefault(term, []).append((day, f"{folder.name}/{f.name}", sent))
     return out
 
 

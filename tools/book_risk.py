@@ -39,17 +39,10 @@ MARKET = "SPY"
 
 def load_prices(pod: Path, t: str, as_of: dt.date) -> dict[dt.date, float]:
     p = pod / "data" / "prices" / f"{t}.csv"
-    out = {}
-    if p.exists():
-        with open(p, newline="", encoding="utf-8-sig") as f:
-            for r in csv.DictReader(f):
-                try:
-                    d = dt.date.fromisoformat(r["date"][:10])
-                    if d <= as_of:
-                        out[d] = float(r["close"])
-                except (KeyError, ValueError, TypeError):
-                    continue
-    return out
+    if not p.exists():
+        return {}
+    import memo_cache
+    return {d: c for d, c in memo_cache.price_rows(p) if d <= as_of}   # same rows, read once per file change
 
 
 def returns(a: dict, b: dict, window: int = WINDOW) -> tuple[list[float], list[float]]:
