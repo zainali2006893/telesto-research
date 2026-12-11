@@ -2,6 +2,11 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Agent runs use far fewer tokens (2026-12-11)
+- **Less overhead on every run and chat.** Each agent run used to start with 26,000 to 35,000 tokens of Claude Code set-up the agents never use (17 plugin data connectors and about 146 plugin commands from your own Claude settings), re-sent on every step. Agent runs and chats now load only the pod's own settings, so that overhead is gone. The model is now pinned to Opus 5.5 for every agent and chat, so it can never quietly change.
+- **One-pass runs (switch on once, see below).** Before, an agent paged through its bundle, wrote its file, ran the checker, edited, checked again: each step a new turn that re-read everything so far (your A2 run on GOOG took 77 turns and 9.3 million tokens). In one-pass mode the app does the command steps itself (it runs the helper tools the skill names, builds the bundle, runs the checker) and hands the agent its instructions and its whole bundle in one message. The agent's reply is the file. If the checker finds problems, the agent gets the list and sends a corrected file (at most twice). Same Opus 5.5, same instructions, same bundle, same checks.
+- To switch it on: `python3 tools/agent_runner.py --mode one-pass` (to go back: `--mode tools`). The Workshop token log marks one-pass runs.
+
 ## Chat no longer covers the draft review (2026-12-11)
 - **Draft review gets the whole width.** When you open a draft to review (or the review queue, the coverage grid, or Rules and risk), the chat on the right folds away while it is open and comes back when you close it. The Chat tab on the right edge brings it back early if you want it; the review then shrinks to fit beside it instead of sliding underneath.
 - **Other panels too.** Every side panel (editor, chat, file viewer) now opens to the left of the chat instead of under it.

@@ -152,7 +152,7 @@ def command(chat: dict, prompt: str) -> list[str]:
     cmd += ["--permission-mode", "acceptEdits",
             "--allowedTools", "Bash(python3 tools/*)", *EXTRA_TOOLS.get(agent, []),
             "--disallowedTools", *ar.disallowed(agent, ticker), *ar.ONE_SHOT_OFF,
-            "--max-turns", str(TURN_CAP), *ar.lean_rules(), "--output-format", "json"]
+            "--max-turns", str(TURN_CAP), *ar.lean_rules(), *ar.LEAN_FLAGS, "--output-format", "json"]
     return cmd
 
 
