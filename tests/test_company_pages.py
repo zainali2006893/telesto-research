@@ -1,6 +1,7 @@
 """Company pages, the Drafts tray and the prompt box (tools/drafts.py, tools/company_page.py). FAKE data only;
 a fake `claude` program stands in for Claude Code."""
 import datetime as dt
+import re
 import json
 
 import agent_runner
@@ -96,8 +97,29 @@ def test_ask_refuses_unknowns(pod):  # noqa: F811
     assert not pod_app.ask(pod, "NOPE", "x")["ok"]
     assert not pod_app.ask(pod, "FAKECO", "")["ok"]
     assert not pod_app.ask(pod, "FAKECO", "x", agent="A0")["ok"]          # conversations aren't one-shot asks
-    r = pod_app.ask(pod, "FAKEMART", "", agent="A5")                       # A5 needs the street view first
-    assert not r["ok"] and "can't start" in r["message"]
+    r = pod_app.ask(pod, "FAKEMART", "", agent="A5")      # needs the Street-vs-us note: that helper is queued first
+    assert r["ok"] and "street-vs-us analyst go first" in r["message"], r
+
+
+def test_blocked_helpers_say_why_in_plain_words(pod):  # noqa: F811
+    (pod / "names" / "FAKEMART" / "estimates.csv").write_text("metric,period,value\n")   # FAKE: no numbers of Zain's
+    r = pod_app.ask(pod, "FAKEMART", "", agent="A5")
+    assert not r["ok"] and "your own estimates first" in r["message"]
+    assert not re.search(r"\bA\d+\b|/|\.md|\.csv", r["message"]), r["message"]
+    # typed, not picked: a blocked match falls back to a helper that can start instead of erroring out
+    r = pod_app.ask(pod, "FAKEMART", "how would you hedge this with options")
+    assert r["ok"] and "signal hunter" in r["message"].lower(), r
+    for why in ("A5 needs agents/variant_note.md (run A3 first)", "raw/ is empty: add filings or transcripts first",
+                "write thesis.md first (one sentence, causal chain, catalyst)"):
+        assert not re.search(r"\bA\d+\b|\.md", pod_app.plain_wait(why))
+
+
+def test_how_to_questions_get_a_plain_answer_not_a_helper(pod):  # noqa: F811
+    r = pod_app.ask(pod, "FAKECO", "how do you recommend working through the sections? Or structuring my process")
+    assert not r["ok"] and "Update the research" in r["guide"]
+    assert pod_app.is_how_to("where do I start on this page")
+    assert not pod_app.is_how_to("how should I value the backlog")
+    assert drafts.route("structuring my process")[0] != "A5"
 
 
 def test_company_page_reads_like_a_report(pod):  # noqa: F811

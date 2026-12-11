@@ -438,8 +438,9 @@ def next_step(n: dict, name_dir: Path, waiting: list, busy: bool) -> tuple[str, 
         a = n["alerts"][0]
         return f"{a.kind}: {a.message}", ""
     if not drafts.approved(name_dir, "facts") and not (name_dir / "agents" / "fact_base.md").exists():
-        return ("Start the research: the pod reads the filings and drafts every section for you to approve.",
-                update_button(t))
+        return ("This page is still blank. One press reads the filings and drafts every section: facts first, then "
+                "what the street thinks, valuation, limits to growth, the bear case, management and outside signals.",
+                update_button(t, "Start the research"))
     if not drafts.zain_filled(name_dir, "thesis.md"):
         return ("Write your thesis in a few lines.",
                 f"<button class='run' onclick=\"editFile('names/{e(t)}/thesis.md')\">Write my thesis</button>")
@@ -571,13 +572,6 @@ def _context_banners(n: dict, pod: Path, as_of: dt.date) -> str:
     out = []
     rep = n["dir"] / "report"
     raw = n["dir"] / "raw"
-    if (not (rep.exists() and any(rep.glob("*.md"))) and not drafts.pending(pod, n["dir"]) and raw.exists()
-            and any(p.is_file() and p.name not in ("README.md", "raw_manifest.json") for p in raw.rglob("*"))):
-        out.append(f"<div class='card' style='margin-top:14px'><b>This page is still blank.</b> <span class='small muted'>"
-                   "The starter pack reads the newest filings and calls once and drafts What the street thinks, "
-                   "Valuation, Limits to growth and the Bear case, each with its reasoning. You approve each one."
-                   f"</span><div style='margin-top:8px'><button class='run' onclick=\"runAgent('A15','{e(t)}')\">"
-                   "Draft the starter pack</button></div></div>")
     dr = review.drift(n["dir"], as_of)
     if dr:
         out.append(f"<div class='banner'>Thesis drift: {e(dr)}</div>")
@@ -710,8 +704,9 @@ def todo_card(t: str, names: list[str], filled: int = 0) -> str:
            f"</b><div style='height:6px;background:var(--card2);border-radius:3px;margin-top:4px'><div style='height:6px;"
            f"width:{round(filled / total * 100)}%;background:var(--accent, #C8102E);border-radius:3px'></div></div></div>")
     return (f"<div class='rsec todo' id='sec-{e(t)}-todo'>{theme.kicker('Not researched yet')}{bar}"
-            f"<p class='small muted' style='margin:8px 0 10px'>{e(', '.join(names))}. One update fills them all as "
-            f"drafts, in order; nothing enters the report until you approve it.</p>{update_button(t)}</div>")
+            f"<p class='small muted' style='margin:8px 0 10px'>{e(', '.join(names))}. "
+            + ("Start the research at the top of the page fills them all as drafts, in order.</p>" if not filled else
+               f"One update fills them all as drafts, in order.</p>{update_button(t, ghost=True)}") + "</div>")
 
 
 def _street_extra(n: dict, as_of: dt.date) -> str:
@@ -1120,8 +1115,7 @@ def n_dir_of(d: dict) -> Path:
 
 def drafts_html(t: str, waiting: list) -> str:
     if not waiting:
-        return ("<p class='small muted'>No drafts waiting. Ask for something in the box above the report, or press a "
-                "button in an empty section. The result lands here; nothing enters the report until you approve it.</p>")
+        return ("<p class='small muted'>No drafts waiting. New research lands here.</p>")
     out = []
     for d in waiting:
         sid = f"dsec_{t}_{d['file'].replace('.', '_')}"

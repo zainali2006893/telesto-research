@@ -80,11 +80,23 @@ def drift(name_dir: str | Path, as_of: dt.date | None = None) -> str | None:
     return None
 
 
+YOUR_FILES = {"thesis.md": "your thesis", "memo.md": "your memo", "rules_sheet.md": "your rules sheet",
+              "estimates.csv": "your estimates", "valuation.md": "your valuation", "reverse_dcf.json": "your reverse DCF",
+              "notes/why_we_differ.md": "your view on why you differ", "notes/first_read.md": "your first read",
+              "notes/journal.md": "your journal", "kpi_terms.txt": "your KPI words"}
+
+
+def _words(stem: str) -> str:
+    return stem.replace("_", " ").replace("-", " ").strip()
+
+
 def changes_since(name_dir: str | Path, pod: Path, since: dt.datetime, limit: int = 12) -> list[str]:
+    """What changed on a company since you last looked, in plain words. App bookkeeping files (the report's log
+    and state, model logs, bundles) are left out: they change on their own and mean nothing to read."""
     d = Path(name_dir)
     t = d.name
     cut = since.timestamp()
-    out, raw_new = [], []
+    out, raw_new, drafts_new, approved = [], [], 0, []
     for p in sorted(d.rglob("*"), key=lambda x: x.stat().st_mtime if x.exists() else 0, reverse=True):
         if not p.is_file() or set(p.relative_to(d).parts) & SKIP or p.name.startswith(".") or p.name == "raw_manifest.json":
             continue
@@ -92,11 +104,18 @@ def changes_since(name_dir: str | Path, pod: Path, since: dt.datetime, limit: in
             continue
         rel = p.relative_to(d).as_posix()
         if rel.startswith("raw/"):
-            raw_new.append(p.name)
+            if p.name != "README.md":
+                raw_new.append(p.name)
         elif rel.startswith("agents/"):
-            out.append(f"agent output updated: {p.name}")
+            if p.suffix == ".md" and p.name != "README.md":
+                drafts_new += 1
+        elif rel.startswith("report/"):
+            if p.suffix == ".md":
+                approved.append(_words(p.stem))
         elif rel.startswith("check_reports/"):
-            out.append(f"Checker report: {p.name}")
+            out.append("a new memo check report")
+        elif rel.startswith("earnings_cards/"):
+            out.append(f"your earnings card for {p.stem}")
         elif rel == "metrics.csv":
             n = 0
             with open(p, newline="", encoding="utf-8-sig") as f:
@@ -106,18 +125,25 @@ def changes_since(name_dir: str | Path, pod: Path, since: dt.datetime, limit: in
                             n += 1
                     except ValueError:
                         pass
-            out.append(f"metrics.csv: {n} new number(s)" if n else "metrics.csv edited")
-        else:
-            out.append(f"{rel} saved")
+            out.append(f"{n} new number{'s' if n != 1 else ''} in the metrics" if n else "the metrics were edited")
+        elif rel in YOUR_FILES:
+            out.append(f"{YOUR_FILES[rel]} was saved")
+        elif rel.startswith("notes/") and p.suffix == ".md":
+            out.append(f"your notes: {_words(p.stem)}")
+        # anything else (models/ logs, json state, csv copies) is the app's own bookkeeping: not worth a line
+    if approved:
+        out.insert(0, "you approved " + ", ".join(sorted(set(approved))))
+    if drafts_new:
+        out.insert(0, f"{drafts_new} new or updated draft{'s' if drafts_new != 1 else ''} from the research helpers")
     if raw_new:
-        out.insert(0, f"new raw files: {raw_summary(raw_new)}")
+        out.insert(0, f"new filings and calls: {raw_summary(raw_new)}")
     px = book_risk.load_prices(pod, t.upper(), dt.date.today())
     if px:
         days = sorted(px)
         before = [x for x in days if x <= since.date()]
         if before and days[-1] > before[-1]:
             move = (px[days[-1]] / px[before[-1]] - 1) * 100
-            out.append(f"price {move:+.1f}% since {before[-1].isoformat()} (last close {days[-1].isoformat()})")
+            out.append(f"price {move:+.1f}% since {before[-1]:%-d %b}")
     return out[:limit]
 
 

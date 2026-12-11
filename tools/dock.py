@@ -37,7 +37,7 @@ def feed_html(pod: Path, ticker: str, current: dict | None, pending: list[dict])
           and (x.get("request") or "").strip()][:FEED_MAX]
     if not xs:
         return ("<div class='dk-empty'>Ask anything about " + e(t) + ". The answer comes back here as a card and as "
-                "a draft in its Drafts tray. Nothing enters the report until you approve it.</div>", False)
+                "a draft in its Drafts tray.</div>", False)
     out = []
     for x in reversed(xs):
         out.append(f"<div class='msg you'>{e(x['request'])}</div>")
@@ -195,7 +195,10 @@ function dockSend(){ var s=document.getElementById('dk-say'), text=s.value; var 
     api('/api/across',{action:'ask',question:text,names:DK.about||'all'}).then(function(j){ if(!j.ok){ toast(j.message); dockLoad(); return; } s.value=''; dockLoad(); }); return; }
   api('/api/ask/route',{mode:r.mode,ticker:r.t}).then(function(rt){ if(!rt.ok){ toast(rt.message); return; }
     if(rt.kind==='draft'){ if(!text.trim()){ toast('Type your question first.'); return; }
-      api('/api/ask',{ticker:r.t,text:text,agent:''}).then(function(j){ toast(j.message); if(j.ok){ s.value=''; dockLoad(); } }); return; }
+      api('/api/ask',{ticker:r.t,text:text,agent:''}).then(function(j){
+        if(j.guide){ var b=document.getElementById('dk-msgs'); var em=b.querySelector('.dk-empty'); if(em) em.remove();
+          b.innerHTML+="<div class='msg you'>"+esc(text)+"</div><div class='msg agent md'>"+j.guide+"</div>"; b.scrollTop=b.scrollHeight; s.value=''; return; }
+        toast(j.message); if(j.ok){ s.value=''; dockLoad(); } }); return; }
     if(DK.chat&&DK.chat.status!=='thinking'){ if(!text.trim()) return;
       api('/api/chat/send',{id:DK.chat.id,text:text}).then(function(k){ if(!k.ok){ toast(k.message); return; } s.value=''; dockShowChat(k.chat); }); return; }
     api('/api/chat/start',{agent:rt.agent,ticker:r.t,mode:rt.chat_mode,first:text}).then(function(j){ if(!j.ok){ toast(j.message); return; }

@@ -246,7 +246,12 @@ def test_changes_since_and_mark_seen(pod):
         os.utime(p, (old, old))
     (d / "agents" / "credibility_card.md").write_text("FAKE\n")
     ch = review.changes_since(d, pod, since)
-    assert ch == ["agent output updated: credibility_card.md"]
+    assert ch == ["1 new or updated draft from the research helpers"]
+    (d / "report").mkdir(exist_ok=True)
+    (d / "report" / "log.jsonl").write_text("{}\n")       # app bookkeeping: never listed
+    (d / "report" / "state.json").write_text("{}")
+    ch = review.changes_since(d, pod, since)
+    assert not any("log.jsonl" in x or "state.json" in x or "/" in x for x in ch), ch
 
 
 def test_weekly_review_builds_and_saves(pod):

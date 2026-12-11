@@ -105,6 +105,7 @@ import idea_screens  # noqa: E402
 import ideas  # noqa: E402
 import documents  # noqa: E402
 import drafts  # noqa: E402
+import gatekeeper  # noqa: E402
 import structured_forms  # noqa: E402
 import theme  # noqa: E402
 import theme_pieces  # noqa: E402
@@ -1558,6 +1559,82 @@ def chats_html(pod: Path) -> str:
     return f"<h2>Recent conversations</h2><ul class='small'>{rows}</ul>"
 
 
+# ---------- waits in plain words, and running what a helper needs first ----------
+
+# What each gate reason means, said to Zain: no helper codes, no file paths.
+PLAIN_WAIT = [
+    ("raw/ is empty", "there are no filings or calls for this company yet (they are fetched from the SEC when you add "
+                      "it; you can also drop files on the page)"),
+    ("variant_note.md", "it builds on the Street-vs-us view, which needs your own estimates first (Street view "
+                        "section: Edit my estimates)"),
+    ("estimates.csv", "it needs your own estimates first (Street view section: Edit my estimates)"),
+    ("fact_base.md", "it needs the fact base first"),
+    ("thesis.md", "it needs your thesis first (a few lines in the Thesis section)"),
+    ("bear points have no rebuttal", "some bear points still need your rebuttal"),
+    ("no bear panel yet", "it needs the bear panel's draft first"),
+    ("valuation assumptions", "it needs your valuation assumptions first (Valuation section: Start my valuation)"),
+    ("closed call", "it runs once a call on this company is closed"),
+    ("memo.md is not written", "it needs your memo first"),
+]
+# Missing helper output that the app can make itself, by running that helper first.
+MAKES_FIRST = {"fact_base.md": "A2", "variant_note.md": "A3"}
+
+
+def plain_wait(why: str) -> str:
+    """A gate reason in plain words, with no helper codes or file paths."""
+    for key, words in PLAIN_WAIT:
+        if key in (why or ""):
+            return words
+    return re.sub(r"\bA\d{1,2}\b ?", "", re.sub(r"\S+/\S+", "", why or "")).strip() or "something it needs is missing"
+
+
+def plan_chain(pod: Path, d: Path, agent: str, depth: int = 0) -> tuple[list | None, str]:
+    """(helpers to queue, in order, ending with `agent`; or None) and the plain reason when it can't start.
+    A missing fact base or Street-vs-us note is made first by its own helper; anything only Zain can write
+    (estimates, thesis, rebuttals, valuation) stops the chain with a plain reason."""
+    ok, why = agent_runner.gate(agent, d.name, pod)
+    if ok:
+        return [agent], ""
+    pre = next((a for f, a in MAKES_FIRST.items() if f in (why or "")), None)
+    if pre and depth < 3:
+        sub, wait = plan_chain(pod, d, pre, depth + 1)
+        if sub is None:
+            return None, wait
+        if agent in ("A3", "A5") and not gatekeeper.has_estimates(d):
+            return None, plain_wait("estimates.csv")
+        return sub + [agent], ""
+    return None, plain_wait(why)
+
+
+HOW_Q = re.compile(r"\b(?:how (?:do|should|would|can|could) (?:i|you|we)|where (?:do|should|would) i|what (?:should|do) i do|"
+                   r"what(?:'s| is) the best way|recommend)\b")
+PROCESS_W = re.compile(r"\b(?:sections?|process|workflow|start|begin|this page|the page|the app|work(?:ing)? through|"
+                       r"go(?:ing)? through|order|structur\w*|use (?:this|the)|approach)\b")
+
+
+def is_how_to(text: str) -> bool:
+    """'How do you recommend working through the sections?': a question about using the app, not about the company."""
+    low = (text or "").lower()
+    return bool(HOW_Q.search(low) and PROCESS_W.search(low))
+
+
+def how_to_html(d: Path) -> str:
+    """A fixed, plain answer on how to work through a company page (no AI, instant)."""
+    t = html.escape(d.name)
+    return ("<b>How to work through a company page</b><ol style='margin:6px 0 0 18px;padding:0'>"
+            "<li><b>Press the research button</b> at the top (Start the research, later Update the research). One press runs every research helper in order: "
+            "facts first, then the starter pack (what the street thinks, valuation, limits to growth, bear case), "
+            "management, outside signals. Each takes a few minutes and lands in the Drafts tray.</li>"
+            "<li><b>Read the drafts, Facts first</b>, because every other section leans on it. Approve, edit, or send "
+            "feedback and the helper redoes it.</li>"
+            "<li><b>Write your parts</b>: the Thesis in two sentences, Why we differ, and your estimates (Street view "
+            "section). Only you write these.</li>"
+            "<li><b>Press Update again</b>. With your thesis in, the bear panel attacks it; answer each point.</li>"
+            "<li><b>Set your rules</b> under Rules and risk, then log a call if you take the idea.</li></ol>"
+            f"<div class='small muted' style='margin-top:6px'>Want to talk it through instead? Switch to Coach and "
+            f"ask about {t}.</div>")
+
+
 def start_run(pod: Path, agent: str, ticker: str, force: bool = False) -> dict:
     agent = agent.upper()
     ticker = ticker.upper()
@@ -1569,23 +1646,24 @@ def start_run(pod: Path, agent: str, ticker: str, force: bool = False) -> dict:
         return {"ok": False, "message": f"names/{ticker}/ doesn't exist"}
     ok, why = agent_runner.gate(agent, ticker or None, pod)
     if not ok:
-        return {"ok": False, "message": f"BLOCKED: {agent} may not start on {ticker}: {why}"}
+        who = drafts.AGENT_NAME.get(agent, "This helper")
+        return {"ok": False, "message": f"The {who.lower()} can't start on {ticker} yet: {plain_wait(why)}."}
     if not agent_runner.claude_bin():
         return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
     same = None if force else agent_runner.unchanged(agent, ticker or None, pod)
     if same:
         return {"ok": False, "skipped": True,
-                "message": f"Nothing new for {agent} on {ticker or 'the desk'} since {same['started'][:16].replace('T', ' ')}: "
+                "message": f"Nothing new for the {drafts.AGENT_NAME.get(agent, 'helper').lower()} on {ticker or 'the desk'} since {same['started'][:16].replace('T', ' ')}: "
                 "same inputs as a run that passed its check, so it would give you the same answer."}
     job = {"kind": "agent", "agent": agent, "ticker": ticker}
     if force:
         job["force"] = True
     ahead = queue_for(pod).add(job)
     if ahead < 0:
-        return {"ok": False, "message": f"{agent} on {ticker or 'the desk'} is already queued or running."}
+        return {"ok": False, "message": f"The {drafts.AGENT_NAME.get(agent, 'helper').lower()} is already on {ticker or 'the desk'}."}
     time.sleep(0.3)
     where = "starting now" if ahead == 0 else f"{ahead} job(s) ahead of it"
-    return {"ok": True, "message": f"Queued {agent} on {ticker or 'the desk'} ({where}). The page updates by itself."}
+    return {"ok": True, "message": f"Sent to the {drafts.AGENT_NAME.get(agent, 'helper').lower()} on {ticker or 'the desk'} ({where}). The page updates by itself."}
 
 
 def name_dir_of(pod: Path, ticker: str) -> Path | None:
@@ -1601,6 +1679,7 @@ def ask(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
         return {"ok": False, "message": "Unknown company."}
     text = (text or "").strip()[:agent_runner.MAX_REQUEST]
     agent = (agent or "").upper()
+    picked = bool(agent)
     if agent:
         if agent not in drafts.AGENT_NAME:
             return {"ok": False, "message": "Pick one of the listed helpers."}
@@ -1608,20 +1687,35 @@ def ask(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
     else:
         if not text:
             return {"ok": False, "message": "Type what you want first."}
+        if is_how_to(text):
+            return {"ok": False, "guide": how_to_html(d),
+                    "message": "Press Update the research first; then read the drafts, Facts first, and write your thesis."}
         agent, why = drafts.route(text, d)
     who = drafts.AGENT_NAME[agent]
-    ok, gate_why = agent_runner.gate(agent, d.name, pod)
-    if not ok:
-        return {"ok": False, "message": f"The {who.lower()} can't start on {d.name} yet: {gate_why}."}
+    chain, wait = plan_chain(pod, d, agent)
+    if chain is None and not picked and agent != "A9":
+        alt, _ = plan_chain(pod, d, "A9")
+        if alt:
+            why = f"the {who.lower()} can't start yet ({wait}), so the signal hunter takes it"
+            agent, who, chain = "A9", drafts.AGENT_NAME["A9"], alt
+    if chain is None:
+        return {"ok": False, "message": f"The {who.lower()} can't start on {d.name} yet: {wait}."}
     if not agent_runner.claude_bin():
         return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
     job = {"kind": "agent", "agent": agent, "ticker": d.name}
     if text:
         job["request"] = text
-    elif agent_runner.unchanged(agent, d.name, pod):
+    elif agent_runner.unchanged(agent, d.name, pod) and len(chain) == 1:
         return {"ok": False, "skipped": True, "message": f"Nothing new for the {who.lower()} since its last run, so it "
                 "would give the same answer. Its draft is in the tray (or already in the report). Type a request to "
                 "ask it something specific."}
+    first = []
+    for a in chain[:-1]:     # what it needs first (the fact base, the Street-vs-us note), made by their own helpers
+        if not agent_runner.unchanged(a, d.name, pod) and queue_for(pod).add(
+                {"kind": "agent", "agent": a, "ticker": d.name}) >= 0:
+            first.append(drafts.AGENT_NAME.get(a, a).lower())
+    if first:
+        why += f"; the {' and the '.join(first)} go{'es' if len(first) == 1 else ''} first, because it builds on their work"
     ahead = queue_for(pod).add(job)
     if ahead < 0:
         return {"ok": False, "message": f"The {who.lower()} is already on it."}
@@ -1653,7 +1747,7 @@ def update_research(pod: Path, ticker: str) -> dict:
         who = drafts.AGENT_NAME.get(a, a).lower()
         ok, why = agent_runner.gate(a, d.name, pod)
         if not ok:
-            waits.append(f"the {who} ({why})")
+            waits.append(f"the {who}, because {plain_wait(why)}")
             continue
         if agent_runner.unchanged(a, d.name, pod):
             skipped.append(f"the {who}")
@@ -1670,7 +1764,7 @@ def update_research(pod: Path, ticker: str) -> dict:
     if skipped:
         parts.append(f"no new files for {', '.join(skipped)}")
     if waits:
-        parts.append(f"not yet: {'; '.join(waits)}")
+        parts.append(f"Later: {'; '.join(waits)}")
     return {"ok": bool(queued), "message": ". ".join(parts) + "."}
 
 
@@ -1743,8 +1837,11 @@ def ask_preview(pod: Path, ticker: str, text: str, agent: str = "") -> dict:
             return {"ok": False, "message": "Type what you want first."}
         agent, why = drafts.route(text, d)
         why = why[:1].upper() + why[1:]
-    ok, gate_why = agent_runner.gate(agent, d.name, pod)
-    blocked = "" if ok else f"It can't start on {d.name} yet: {gate_why}."
+    chain, wait = plan_chain(pod, d, agent)
+    ok = chain is not None
+    blocked = "" if ok else f"It can't start on {d.name} yet: {wait}."
+    if ok and len(chain) > 1:
+        why += ". It runs the " + " and the ".join(drafts.AGENT_NAME.get(a, a).lower() for a in chain[:-1]) + " first"
     if ok and not agent_runner.claude_bin():
         blocked = "Claude Code isn't installed or isn't on PATH, so it can't start."
     return {"ok": True, "agent": agent, "who": drafts.AGENT_NAME[agent], "why": why, "time": rough_time(pod, agent),

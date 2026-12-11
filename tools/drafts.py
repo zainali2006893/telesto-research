@@ -135,7 +135,7 @@ ROUTES = [
     ("A13", ["limit", "barrier", "ceiling", "constraint", "runway", "penetration", " tam ", "total addressable", "what stops", "cap on growth"]),
     ("A8", ["post-mortem", "post mortem", "what went wrong", "what went right", "lessons"]),
     ("A6", ["bear", "risk", "short case", "wrong", "attack", "kill", "downside", "what could go", "devil"]),
-    ("A5", ["express", "pair", "option", "hedge", "crowd", "structure"]),
+    ("A5", ["express", "pair trade", " pair ", "options", "hedge", "crowd", "trade structure", "structure the trade"]),
     ("A4", ["management", "guidance", "credib", "ceo", "cfo", "promise", "dodge", "evasive", "capital allocation"]),
     ("A9", ["signal", "alt data", "alternative data", "read-through", "read through", "supplier", "customer",
             "tracker", "hiring", "job posting", "web traffic", "prediction market", "early"]),

@@ -70,7 +70,7 @@ def test_since_shows_summary_not_file_names(pod):
     for i in range(4):
         (new / f"FAKECO_SEC_8K_2026-12-0{i + 1}__000123456{i}.htm").write_text("FAKE")
     items = review.changes_since(d, pod, since)
-    assert items[0] == "new raw files: 4× SEC 8K"
+    assert items[0] == "new filings and calls: 4× SEC 8K"
     assert not any("0001234560" in x for x in items)
 
 
