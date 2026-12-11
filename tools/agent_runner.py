@@ -173,6 +173,14 @@ ONE_SHOT_OFF = ["Agent", "Task", "TodoWrite", "NotebookEdit"]
 NO_WEB = ["WebSearch", "WebFetch"]
 WEB_AGENTS = {"A9", "A12", "A17"}   # A17: the theme writer maps the ecosystem (Substack, X, company sites)
 HEADLESS = "headless"   # tells the skill nobody is there to answer: do the whole job, ask nothing mid-way
+# Every agent and chat runs on Opus 5.5 (Zain's choice: never downgrade). Pinned here so a change in Claude Code's
+# default model can't move them.
+MODEL = "claude-opus-5-5"
+# Overhead every run used to carry before reading a word of its bundle (measured on Zain's Mac, 2026-12-11: 26-35k
+# tokens at the first turn, re-sent on every turn): 17 plugin MCP servers (financial data connectors the agents
+# never use) and 146 plugin slash commands from the user settings. The pod's own skills are project skills, so
+# loading only the project and local settings keeps them and drops the rest.
+LEAN_FLAGS = ["--model", MODEL, "--strict-mcp-config", "--setting-sources", "project,local"]
 
 
 def lean_rules(pod: Path | None = None) -> list[str]:
@@ -222,7 +230,191 @@ def command(agent: str, ticker: str | None, extra: str = HEADLESS) -> list[str]:
             "--disallowedTools", *disallowed(agent, ticker), *ONE_SHOT_OFF,
             *([] if agent in WEB_AGENTS else NO_WEB),
             "--max-turns", str(lim["turns"]), "--max-budget-usd", f"{lim['budget']:.2f}",
-            *lean_rules(), "--output-format", "stream-json", "--verbose"]
+            *lean_rules(), *LEAN_FLAGS, "--output-format", "stream-json", "--verbose"]
+
+
+# ---------- one-pass runs (2026-12-11: the token-efficiency pass) ----------
+# In the tool loop above the agent pages through its bundle, writes, runs the checker, edits, checks again: every
+# step is a new turn that re-sends everything so far (Zain's runs: 5 to 77 turns, 0.1M to 9.3M tokens). In a
+# one-pass run the app does the steps that need a command itself (gate, bundle, checker) and hands the agent its
+# skill and its whole bundle in ONE message, with no file or shell tools. The agent's reply is the file. If the
+# checker finds problems, the agent gets the list and replies with the corrected file (at most ONE_PASS_FIXES
+# times). Same model (Opus 5.5), same skill, same bundle, same checker; only the back-and-forth is gone.
+# Agents whose skill uses the web keep the two web tools (each search is still a turn, but a small one).
+# Switch: pod_config.json "agent_mode": "one_pass" (python3 tools/agent_runner.py --mode one-pass);
+# "tools" (or no setting) keeps the tool loop.
+ONE_PASS_FIXES = 2
+ONE_PASS_MAX_CHARS = 640_000   # about 160k tokens: a bigger bundle can't sit in one message, so it uses the tool loop
+ONE_PASS_OUTPUT_TOKENS = "64000"   # room for a long fact base in one reply (Claude Code's default is lower)
+ONE_PASS_NOTE = """
+---
+
+# How this run works: one pass (read this last; it overrides any step above that says otherwise)
+
+The app has already done every step that needs a command: it checked the gate, built your input bundle (below,
+complete: it is everything you may read) and it will run the checker on what you write. You have no file or
+shell tools in this run, so skip any step above that says to run a command, open a file, read the bundle or run
+the checker. Where the skill says to write your output file, your reply IS that file.
+
+Reply with the complete contents of `{out}` and nothing else: start at its first line, no preamble, no code
+fences, no remarks after it. The app saves your reply to that file word for word, then checks it. If the check
+finds problems you get the list and reply once more with the whole corrected file.
+{web}
+"""
+WEB_NOTE = ("\nYou do have web search and web fetch for the steps that use the web. Search first, then write the "
+            "file as your final reply.\n")
+
+
+def agent_mode(pod: Path = POD) -> str:
+    """'one_pass' or 'tools' (the default), from pod_config.json "agent_mode"."""
+    try:
+        cfg = json.loads((pod / "pod_config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "tools"
+    return "one_pass" if str(cfg.get("agent_mode", "")).replace("-", "_").lower() == "one_pass" else "tools"
+
+
+def set_mode(pod: Path, mode: str) -> str:
+    """Write "agent_mode" into pod_config.json, keeping every other setting as it is."""
+    mode = mode.replace("-", "_").lower()
+    if mode not in ("one_pass", "tools"):
+        raise ValueError("mode is one-pass or tools")
+    p = pod / "pod_config.json"
+    try:
+        cfg = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    except ValueError:
+        raise ValueError("pod_config.json isn't valid JSON: fix it first")
+    cfg["agent_mode"] = mode
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(p)
+    return mode
+
+
+def skill_text(agent: str, arguments: str, pod: Path = POD) -> str:
+    """The agent's SKILL.md without its front matter, with $ARGUMENTS filled in (what `/skill ARGS` does)."""
+    p = pod / "skills" / SKILLS[agent] / "SKILL.md"
+    text = p.read_text(encoding="utf-8") if p.exists() else ""
+    if text.startswith("---"):
+        end = text.find("\n---", 3)
+        if end != -1:
+            text = text[end + 4:]
+    return text.replace("$ARGUMENTS", arguments).strip()
+
+
+def one_pass_prompt(agent: str, ticker: str | None, extra: str, bundle: Path, out_rel: str, pod: Path = POD,
+                    helpers: str = "") -> str:
+    args = (f"{ticker} " if ticker else "") + extra
+    bundle_rel = bundle.relative_to(pod).as_posix() if bundle.is_relative_to(pod) else bundle.name
+    return (skill_text(agent, args.strip(), pod)
+            + ONE_PASS_NOTE.format(out=out_rel, web=WEB_NOTE if agent in WEB_AGENTS else "")
+            + helpers
+            + f"\n# Your input bundle ({bundle_rel})\n\n"
+            + bundle.read_text(encoding="utf-8", errors="replace").strip() + "\n\n"
+            + f"# Now write `{out_rel}`\n\nYour reply is the complete file, from its first line.\n")
+
+
+PRE_RUN_CHARS = 30_000   # per helper output pasted into a one-pass message
+
+
+def _newest(name_dir: Path, kinds: set, n: int = 2) -> list[Path]:
+    raw = name_dir / "raw"
+    if not raw.is_dir():
+        return []
+    files = [f for f in raw.rglob("*") if f.is_file() and agent_inputs.raw_kind(f) in kinds]
+    files.sort(key=lambda f: (f.parent.name, f.name))
+    return files[-n:]
+
+
+def pre_runs(agent: str, name_dir: Path | None, pod: Path = POD) -> list[tuple[str, list[str]]]:
+    """The mechanical helpers a skill tells its agent to run itself. A one-pass agent has no shell, so the app runs
+    them first and pastes their output into the message (same commands, same output, no AI)."""
+    if name_dir is None:
+        return [("python3 tools/score_calls.py calls/call_log.csv", ["tools/score_calls.py", "calls/call_log.csv"])] \
+            if agent == "A8" and (pod / "calls" / "call_log.csv").exists() else []
+    rel = name_dir.relative_to(pod).as_posix() if name_dir.is_relative_to(pod) else str(name_dir)
+    out: list[tuple[str, list[str]]] = []
+    if agent == "A2":
+        two = _newest(name_dir, {"10Q", "10K"})
+        if len(two) == 2:
+            a, b = (f.relative_to(pod).as_posix() for f in two)
+            out.append((f"python3 tools/filing_diff.py {a} {b} --risk-factors",
+                        ["tools/filing_diff.py", a, b, "--risk-factors"]))
+    if agent == "A3" and (name_dir / "reverse_dcf.json").exists():
+        out.append((f"python3 tools/reverse_dcf.py --config {rel}/reverse_dcf.json",
+                    ["tools/reverse_dcf.py", "--config", f"{rel}/reverse_dcf.json"]))
+    if agent == "A4":
+        out.append((f"python3 tools/guidance.py {rel}", ["tools/guidance.py", rel]))
+        if (name_dir / "guidance.csv").exists():
+            out.append((f"python3 tools/earnings.py guidance {rel}/guidance.csv",
+                        ["tools/earnings.py", "guidance", f"{rel}/guidance.csv"]))
+        two = _newest(name_dir, {"TRANSCRIPT", "CALL"})
+        if len(two) == 2 and (name_dir / "kpi_terms.txt").exists():
+            a, b = (f.relative_to(pod).as_posix() for f in two)
+            out.append((f"python3 tools/transcript.py compare {a} {b} --terms {rel}/kpi_terms.txt",
+                        ["tools/transcript.py", "compare", a, b, "--terms", f"{rel}/kpi_terms.txt"]))
+    if agent == "A8" and (pod / "calls" / "call_log.csv").exists():
+        out.append(("python3 tools/score_calls.py calls/call_log.csv", ["tools/score_calls.py", "calls/call_log.csv"]))
+    return out
+
+
+def run_pre(agent: str, name_dir: Path | None, pod: Path = POD) -> str:
+    """Run pre_runs and return their outputs as one markdown block ('' if none)."""
+    parts = []
+    for label, args in pre_runs(agent, name_dir, pod):
+        try:
+            pr = subprocess.run([sys.executable, *args], cwd=pod, capture_output=True, text=True, timeout=300)
+            text = (pr.stdout or "") + (("\n" + pr.stderr) if pr.returncode not in (0, 1) and pr.stderr else "")
+        except (OSError, subprocess.TimeoutExpired) as ex:
+            text = f"(could not run: {ex})"
+        text = text.strip() or "(no output)"
+        if len(text) > PRE_RUN_CHARS:
+            text = text[:PRE_RUN_CHARS] + "\n(... cut here)"
+        parts.append(f"## `{label}`\n\n{text}\n")
+    if not parts:
+        return ""
+    return ("\n# Helper output the app ran for you (the commands your skill names; paste from here, don't "
+            "recompute)\n\n" + "\n".join(parts))
+
+
+def one_pass_command(agent: str, pod: Path = POD, resume: str = "") -> list[str]:
+    lim = LIMITS.get(agent, DEFAULT_LIMITS)
+    web = agent in WEB_AGENTS
+    cmd = [claude_bin() or "claude", "-p"]
+    if resume:
+        cmd += ["--resume", resume]
+    return cmd + ["--model", MODEL, "--system-prompt-file", str(system_prompt_file(pod)),
+                  "--tools", ",".join(NO_WEB) if web else "", *(["--allowedTools", *NO_WEB] if web else []),
+                  "--strict-mcp-config", "--setting-sources", "project,local", "--disable-slash-commands",
+                  "--max-turns", str(lim["turns"] if web else 2), "--max-budget-usd", f"{lim['budget']:.2f}",
+                  "--output-format", "stream-json", "--verbose"]
+
+
+def clean_reply(text: str) -> str:
+    """The reply as the file: drop a code fence wrapped round the whole thing, keep everything else as written."""
+    t = (text or "").strip()
+    m = re.match(r"^```[a-zA-Z]*\n(.*)\n```$", t, re.S)
+    if m:
+        t = m.group(1).strip()
+    return t + "\n" if t else ""
+
+
+def fix_prompt(problems: list[str]) -> str:
+    return ("The checker found these problems in the file you wrote:\n\n" + "\n".join(f"- {p}" for p in problems)
+            + "\n\nFix every one. Reply with the complete corrected file and nothing else (no preamble, no code "
+              "fences): it replaces the old file word for word.\n")
+
+
+def add_usage(total: dict | None, more: dict | None) -> dict | None:
+    if not more:
+        return total
+    if not total:
+        return dict(more)
+    out = dict(total)
+    for k, v in more.items():
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = round(out.get(k, 0) + v, 4)
+    return out
 
 
 def interactive_command(agent: str, ticker: str | None, pod: Path = POD) -> str:
@@ -590,6 +782,10 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         return finish("skipped", "nothing new for the fact base: the only new files are ones A2 skips (insider forms, "
                       "older copies) or already has. Use Run anyway for a full rebuild.")
     cmd = command(agent, ticker, ask_prompt(rec["request"]))
+    if (agent_mode(pod) == "one_pass" and bundle is not None and bundle.exists()
+            and bundle.stat().st_size <= ONE_PASS_MAX_CHARS):
+        rec["mode"] = "one_pass"
+        cmd = one_pass_command(agent, pod)
     rec["command"] = " ".join(shlex.quote(c) for c in cmd)
     if dry_run:
         return finish("dry-run", "gate passed; command not run")
@@ -616,44 +812,51 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
         log.write(f"$ {rec['command']}\n\n")
         log.flush()
         tool_counts: dict = {}
+        one_pass = rec.get("mode") == "one_pass"
         try:
-            proc = subprocess.Popen(cmd, cwd=pod, env=agent_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    stdin=subprocess.DEVNULL, text=True, bufsize=1)
-            deadline = time.time() + TIMEOUT_S
-            for line in proc.stdout:
-                events.write(line)
-                if logged_out(line):
-                    rec["not_logged_in"] = True
-                try:
-                    ev = json.loads(line)
-                    if isinstance(ev, dict):
-                        usage.count_tools(ev, tool_counts)
-                    if isinstance(ev, dict) and ev.get("type") == "result":
-                        rec["usage"] = usage.from_result(ev)
-                        rec["stop_reason"] = ev.get("subtype", "")
-                    if isinstance(ev, dict) and ev.get("type") == "assistant":
-                        said = [b.get("text", "") for b in (ev.get("message") or {}).get("content", []) or []
-                                if b.get("type") == "text" and b.get("text", "").strip()]
-                        if said:
-                            rec["last_words"] = said[-1].strip()[-600:]
-                    lines = _readable(ev)
-                except ValueError:
-                    lines = [line.rstrip()] if line.strip() else []
-                for s in lines:
-                    log.write(s + "\n")
-                    say(s)
-                log.flush()
-                if time.time() > deadline:
-                    proc.terminate()
-                    log.write("== stopped: took longer than the time limit ==\n")
-                    break
-            rec["exit_code"] = proc.wait(timeout=60)
+            if not one_pass:
+                ev = _stream(cmd, pod, None, log, events, rec, tool_counts, say)
+                if ev is not None:
+                    rec["usage"] = usage.from_result(ev)
+            else:
+                helpers = run_pre(agent, name_dir, pod)
+                if helpers and agent == "A4":   # the guidance ledger feeds the bundle: rebuild it (no AI)
+                    agent_inputs.build(agent, name_dir, pod, request=rec["request"])
+                prompt = one_pass_prompt(agent, ticker, ask_prompt(rec["request"]), bundle,
+                                         out_path.relative_to(pod).as_posix(), pod, helpers)
+                rec["prompt_chars"] = len(prompt)
+                fixes = 0
+                while True:
+                    ev = _stream(cmd, pod, prompt, log, events, rec, tool_counts, say, one_pass=True)
+                    if ev is not None:
+                        rec["usage"] = add_usage(rec.get("usage"), usage.from_result(ev))
+                    if rec["exit_code"] not in (0, None) or rec.get("not_logged_in") or ev is None:
+                        break
+                    text = clean_reply(str(ev.get("result") or ""))
+                    if not text:
+                        break
+                    out_path.parent.mkdir(parents=True, exist_ok=True)
+                    out_path.write_text(text, encoding="utf-8")
+                    rec["passes"] = fixes + 1
+                    memo = (name_dir / "memo.md") if (agent == "A7" and name_dir) else None
+                    probs = check_agent_output.check(agent, out_path, memo=memo if memo and memo.exists() else None,
+                                                     pod=pod)
+                    if not probs or fixes >= ONE_PASS_FIXES or not ev.get("session_id"):
+                        break
+                    fixes += 1
+                    log.write(f"\n== check found {len(probs)} problem(s); asking for the corrected file "
+                              f"(fix {fixes} of {ONE_PASS_FIXES}) ==\n")
+                    say(f"Check found {len(probs)} problem(s); asking for a corrected file")
+                    cmd = one_pass_command(agent, pod, resume=ev["session_id"])
+                    prompt = fix_prompt(probs)
         finally:
             log.close()
             events.close()
             if rec.get("usage") is not None or tool_counts:
                 rec["usage"] = {**(rec.get("usage") or {}), "tools": tool_counts,
                                 "cap_hit": rec.get("stop_reason", "") in usage.CAP_HIT}
+                if one_pass:
+                    rec["usage"]["mode"] = "one_pass"
             usage.record(pod, "run", agent, ticker, rec.get("usage"), note=rid)
 
         # 4. Guard: your files back as they were; raw must be untouched.
@@ -724,6 +927,56 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
             pass
 
 
+def _stream(cmd: list[str], pod: Path, stdin_text: str | None, log, events, rec: dict, tool_counts: dict, say,
+            one_pass: bool = False) -> dict | None:
+    """Run one Claude Code call, logging its stream; returns its "result" event (None if it never came)."""
+    result = None
+    env = agent_env()
+    if one_pass:
+        env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = ONE_PASS_OUTPUT_TOKENS
+    proc = subprocess.Popen(cmd, cwd=pod, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
+                            text=True, bufsize=1)
+    if stdin_text is not None:
+        try:
+            proc.stdin.write(stdin_text)
+            proc.stdin.close()
+        except OSError:
+            pass
+    deadline = time.time() + TIMEOUT_S
+    for line in proc.stdout:
+        events.write(line)
+        if logged_out(line):
+            rec["not_logged_in"] = True
+        try:
+            ev = json.loads(line)
+            if isinstance(ev, dict):
+                usage.count_tools(ev, tool_counts)
+            if isinstance(ev, dict) and ev.get("type") == "result":
+                result = ev
+                rec["stop_reason"] = ev.get("subtype", "")
+            if isinstance(ev, dict) and ev.get("type") == "assistant":
+                said = [b.get("text", "") for b in (ev.get("message") or {}).get("content", []) or []
+                        if b.get("type") == "text" and b.get("text", "").strip()]
+                if said:
+                    rec["last_words"] = said[-1].strip()[-600:]
+            lines = _readable(ev)
+            if one_pass and isinstance(ev, dict) and ev.get("type") == "assistant":
+                lines = [ln if ln.startswith("  [") else f"(wrote {len(ln):,} characters)" for ln in lines]
+        except ValueError:
+            lines = [line.rstrip()] if line.strip() else []
+        for s_ in lines:
+            log.write(s_ + "\n")
+            say(s_)
+        log.flush()
+        if time.time() > deadline:
+            proc.terminate()
+            log.write("== stopped: took longer than the time limit ==\n")
+            break
+    rec["exit_code"] = proc.wait(timeout=60)
+    return result
+
+
 def draft_versions(agent: str, name_dir: Path | None) -> dict[str, bytes]:
     """The agent's current draft files on this name, before a run (a rerun must never lose them)."""
     if name_dir is None:
@@ -758,13 +1011,21 @@ def keep_history(name_dir: Path | None, before: dict[str, bytes], rid: str) -> l
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("agent")
+    ap.add_argument("agent", nargs="?")
     ap.add_argument("ticker", nargs="?")
+    ap.add_argument("--mode", choices=["one-pass", "tools"],
+                    help="switch every agent run to one-pass (fewer tokens) or back to the tool loop, then stop")
     ap.add_argument("--pod", default=str(POD))
     ap.add_argument("--as-of")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--force", action="store_true", help="run even if nothing changed since the last passing run")
     a = ap.parse_args(argv)
+    if a.mode:
+        m = set_mode(Path(a.pod), a.mode)
+        print(f"Agent runs now use the {'one-pass' if m == 'one_pass' else 'tool-loop'} mode (pod_config.json \"agent_mode\").")
+        return 0
+    if not a.agent:
+        ap.error("name an agent, e.g. A6 CBRS (or use --mode)")
     rec = start(a.agent, a.ticker, Path(a.pod), dt.date.fromisoformat(a.as_of) if a.as_of else None,
                 a.dry_run, on_line=print, force=a.force)
     if rec.get("command") and a.dry_run:
