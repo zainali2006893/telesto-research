@@ -406,13 +406,18 @@ def fix_prompt(problems: list[str]) -> str:
 
 
 def add_usage(total: dict | None, more: dict | None) -> dict | None:
+    """Sum the usage of a one-pass run and its fix passes. Tokens, turns and seconds are per call, but a resumed
+    session reports total_cost_usd as a running total for the whole session, so the cost is the latest, not a sum
+    (summing counted the first pass twice: Zain's first one-pass idea pitch showed $1.38 for about $0.76)."""
     if not more:
         return total
     if not total:
         return dict(more)
     out = dict(total)
     for k, v in more.items():
-        if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if k == "cost_usd" and isinstance(v, (int, float)):
+            out[k] = round(max(out.get(k, 0), v), 4)
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
             out[k] = round(out.get(k, 0) + v, 4)
     return out
 
@@ -845,7 +850,7 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
                         break
                     fixes += 1
                     log.write(f"\n== check found {len(probs)} problem(s); asking for the corrected file "
-                              f"(fix {fixes} of {ONE_PASS_FIXES}) ==\n")
+                              f"(fix {fixes} of {ONE_PASS_FIXES}) ==\n" + "".join(f"- {p}\n" for p in probs))
                     say(f"Check found {len(probs)} problem(s); asking for a corrected file")
                     cmd = one_pass_command(agent, pod, resume=ev["session_id"])
                     prompt = fix_prompt(probs)

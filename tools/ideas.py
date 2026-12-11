@@ -82,16 +82,8 @@ def save_brief(pod: Path, text: str) -> dict:
 
 
 def _prices(p: Path, as_of: dt.date) -> list[tuple[dt.date, float]]:
-    out = []
-    with open(p, newline="") as f:
-        for r in csv.DictReader(f):
-            try:
-                d, c = dt.date.fromisoformat(r["date"][:10]), float(r["close"])
-            except (KeyError, ValueError, TypeError):
-                continue
-            if d <= as_of:
-                out.append((d, c))
-    return sorted(out)
+    import memo_cache
+    return [x for x in memo_cache.price_rows(p) if x[0] <= as_of]   # read once per file change
 
 
 def _ret(px: list[tuple[dt.date, float]], days: int) -> float | None:

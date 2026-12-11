@@ -41,21 +41,23 @@ BANK_FIELDS = ["id", "question", "context", "outcome", "resolved_on", "source"]
 
 def _prices(pod: Path) -> dict[str, list[tuple[dt.date, float]]]:
     out = {}
+    import memo_cache
     for p in sorted((pod / "data" / "prices").glob("*.csv")):
-        rows = []
-        with open(p, newline="", encoding="utf-8-sig") as f:
-            for r in csv.DictReader(f):
-                try:
-                    rows.append((dt.date.fromisoformat(r["date"][:10]), float(r["close"])))
-                except (KeyError, ValueError, TypeError):
-                    continue
+        rows = memo_cache.price_rows(p)   # read once per file change
         if len(rows) >= 10:
-            out[p.stem.upper()] = sorted(rows)
+            out[p.stem.upper()] = rows
     return out
 
 
 def price_questions(pod: Path, today: dt.date) -> list[dict]:
     """Every price question the files allow, each with a fixed id so it is never asked twice."""
+    import memo_cache
+    files = sorted((pod / "data" / "prices").glob("*.csv"))
+    return [dict(q) for q in memo_cache.cached(("price_questions", str(pod), today), memo_cache.signature(files),
+                                               lambda: _price_questions(pod, today))]
+
+
+def _price_questions(pod: Path, today: dt.date) -> list[dict]:
     qs = []
     for t, rows in _prices(pod).items():
         for i, (d, c) in enumerate(rows):
