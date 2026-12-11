@@ -111,3 +111,15 @@ def test_dock_feed_shows_your_questions_with_cards(tmp_path):
     assert "FAKE: what changed?" in h and "Draft ready" in h and "Open the draft" in h and not busy
     h, busy = dock.feed_html(pod, "FAKECO", None, [{"kind": "agent", "agent": "A9", "ticker": "FAKECO", "request": "FAKE why?"}])
     assert "Queued" in h and busy
+
+
+def test_dock_never_covers_a_drawer():
+    """FAKE-free check of the page code: drawers open left of the chat, and a wide review folds the chat away
+    while it is open (then puts it back). Zain, 2026-12-11: the chat hid the draft review."""
+    import dock
+    import theme
+    assert "body.dock-on #drawer{right:var(--dock-w" in dock.CSS
+    assert "body.dock-on.drawer-wide #drawer{width:min(1180px,calc(100vw - var(--dock-w" in dock.CSS
+    assert "dockWatchWide" in dock.JS and "MutationObserver" in dock.JS
+    assert "if(w===true) b.add('dock-on')" in dock.JS
+    assert ".sbs:has(>div:first-child>.empty){grid-template-columns:1fr}" in theme.CSS

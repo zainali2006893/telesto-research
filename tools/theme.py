@@ -212,6 +212,12 @@ details.conflicts{cursor:pointer}details.conflicts ol{margin:8px 0 4px;padding-l
 .sbs mark{background:#FFE9A8;color:inherit;border-radius:3px;padding:0 1px}
 .sbs .reason{font-size:13px;color:var(--ink2);background:var(--card2);border-radius:8px;padding:8px 12px;margin:-2px 0 10px}
 .sbs .empty{color:var(--muted);font-style:italic}
+/* Nothing in the report yet: the draft gets the whole width, the note sits above it as one short line. Table rows keep
+   each column at least a few words wide (the box scrolls sideways instead) and break only words too long for a column. */
+.sbs:has(>div:first-child>.empty){grid-template-columns:1fr}
+.sbs>div:first-child:has(>.empty){display:flex;gap:14px;align-items:baseline;padding:12px 20px}
+.sbs>div:first-child:has(>.empty) .kick{margin:0!important}
+.sbs .ln.tr{grid-auto-columns:minmax(6.5em,1fr)!important}.sbs .ln.tr span{overflow-wrap:break-word!important;min-width:0}
 .sbskey{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:6px}
 .sbskey i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
 /* list pages: numbered link cards */
