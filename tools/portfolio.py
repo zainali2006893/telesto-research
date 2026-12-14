@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import book_risk  # noqa: E402
+import book_stats  # noqa: E402
 import positions as pos  # noqa: E402
 
 POD = Path(__file__).resolve().parent.parent
@@ -49,7 +50,8 @@ def history(pod: Path) -> list[tuple[dt.date, float, float]]:
                     out.append((dt.date.fromisoformat(r["date"]), float(r["equity"]), float(r.get("profit_loss") or 0)))
                 except (KeyError, ValueError):
                     continue
-    return [h for h in sorted(out) if h[1] > 0]
+    rows = [h for h in sorted(out) if h[1] > 0]
+    return book_stats.align_dates(rows, set(book_risk.load_prices(pod, "SPY", dt.date.max)))
 
 
 def growth(hist: list[tuple[dt.date, float, float]]) -> list[tuple[dt.date, float]]:
@@ -472,7 +474,6 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
            tile("Cash", money(s["cash"])),
            tile("Invested (of the book)", f"{s['invested_pct']:.0f}%" if s["invested_pct"] is not None else "-")]
     if pstats:
-        out.append(tile("Worst fall from a high", f"{pstats['max_dd_pct']:.1f}%", "crit" if pstats["max_dd_pct"] < -5 else ""))
         if pstats.get("win_day_pct") is not None:
             slug = (f" · avg up day {pstats['slugging']:.2f}x avg down day" if pstats.get("slugging") is not None else "")
             out.append(tile("Up days", f"{pstats['win_day_pct']:.0f}%<span class='small muted'>{slug}</span>"))
@@ -491,6 +492,7 @@ def render(pod: Path, as_of: dt.date, findings=None, sheet_rows=None, app: bool 
     else:
         out.append("<p class='small muted'>The performance chart appears after the next Alpaca refresh "
                    "(it reads your account's daily value history).</p>")
+    out.append(book_stats.html_section(pod, as_of))
     if s["rows"]:
         f2 = lambda v: f"{v:,.2f}" if isinstance(v, (int, float)) else "-"  # noqa: E731
         lines = {r["ticker"]: (r.get("lines") or {}) for r in (sheet_rows or [])}
