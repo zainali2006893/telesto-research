@@ -77,7 +77,7 @@ NO_TOUCH = ["tools/**", "skills/**", ".claude/**", "pod_config.json", "CLAUDE.md
 SECRET_ENV = re.compile(r"ALPACA|APCA|BROKER", re.I)
 # A Python script can open any file, so after each role the app also reads what its tools were asked to do and
 # flags anything that went near the keys or a broker (shown on the run; nothing is hidden).
-SECRET_USE = re.compile(r"(?<![\w])\.env\b|alpaca|apca|/v2/orders|data/positions", re.I)
+SECRET_USE = re.compile(r"(?<![\w])\.env\b|alpaca|apca|/v2/order|data/positions", re.I)
 RID_RE = re.compile(r"^\d{8}-\d{6}_(thesis|bear)$")
 MAX_THESIS = 6000
 MAX_IMG_BYTES = 4_000_000
