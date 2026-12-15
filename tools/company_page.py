@@ -1171,7 +1171,8 @@ def busy_line(t: str, cur: dict | None, pending: list) -> str:
     mine = [j for j in jobs if j and j.get("ticker") == t]
     if not mine:
         return ""
-    words = [f"{drafts.AGENT_NAME.get(j.get('agent', ''), 'An agent')} {'working now' if j is cur else 'waiting'}"
+    words = [f"{'The offensive research team' if j.get('kind') == 'offense' else drafts.AGENT_NAME.get(j.get('agent', ''), 'An agent')} "
+             f"{'working now' if j is cur else 'waiting'}"
              for j in mine]
     return "In progress: " + ", ".join(words) + "."
 
@@ -1217,6 +1218,11 @@ def _running_card(pod: Path, t: str, cur: dict | None, pending: list) -> str:
         return ""
     out = []
     for j in mine:
+        if j.get("kind") == "offense":   # its own card shows the team's progress
+            out.append(f"<div class='quietrun'><div class='kick'>{'Working now' if j is cur else 'Waiting its turn'}"
+                       f"</div><h4 style='margin:8px 0 0'>Offensive research team</h4><div class='small muted'>"
+                       f"Progress is in the Offensive research card below.</div></div>")
+            continue
         who = drafts.AGENT_NAME.get(j.get("agent", ""), "An agent")
         if j is not cur:
             out.append(f"<div class='quietrun'><div class='kick'>Waiting its turn</div><h4 style='margin:8px 0 0'>"
@@ -1343,6 +1349,15 @@ def chart_markers(pod: Path, n: dict, as_of: dt.date) -> list[tuple[dt.date, str
     return uniq[:10]
 
 
+def _offense_card(pod: Path, t: str, have: bool) -> str:
+    """The offensive research card (tools/offense.py). A broken run folder must never break the company page."""
+    try:
+        import offense
+        return offense.card_html(pod, t, have)
+    except Exception:
+        return ""
+
+
 def render(n: dict, g: dict, pod: Path, have: bool, cur=None, pending=(), extra_bottom: str = "",
            head_extra: str = "", left: str = "", in_book: bool = False) -> str:
     """One company: left = companies + 'On this page', middle = the report (Drafts and Activity folded under the header); the docked chat is on the right.
@@ -1368,6 +1383,7 @@ def render(n: dict, g: dict, pod: Path, have: bool, cur=None, pending=(), extra_
             + ask_html(t, have, busy)
             + head_html(n, g, pod, name_dir, waiting, bool(busy), in_book)
             + rail_html(pod, t, name_dir, waiting, have, cur, pending)
+            + _offense_card(pod, t, have)
             + _context_banners(n, pod, as_of) + price
             + sections_html(n, name_dir, pod, waiting, as_of=as_of)
             + (f"<div class='rsec'>{theme.kicker('Files and journal')}<div style='margin-top:14px'>{head_extra}</div>"

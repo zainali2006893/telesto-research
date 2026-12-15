@@ -2,6 +2,14 @@
 
 Fixes are batched: each update arrives as one pull request. After you merge it, run `git pull` in ~/Documents/pod.
 
+## Offensive research: a whole research team on one thesis (2026-12-15)
+- **A new card on every company page: Offensive research.** Paste your thesis, pick a stance (work from my thesis, or use a bear thesis), choose how many specialists (3 to 10, default 6) and press Start the team.
+- **How the team works.** A lead analyst breaks "what drives the value over 1 to 3 years?" into 10 to 20 ranked narrow questions plus at least 3 case-crackers (overlooked bottlenecks, second-order effects, odd angles) and hands one branch to each specialist. The specialists work three at a time and go deep: web search, Python, their own datasets, their own tests and charts, patents, papers and the filings in raw/. A short seller then attacks every finding and re-checks at least 5 numbers against the original sources. Finally the PM/editor writes the report: two-sentence thesis, ranked issue tree, workstreams with charts, what's priced in, a judgement log (every call a dated bet: probability, deadline, wrong if) and the wall (what nobody could answer, who would know, and the exact question to ask them).
+- **Every role is kept on its own** (lead.md, one file per specialist, short_seller.md, report.md) so you can score each one. Open a run from the card or from Tasks: the viewer has a tab per role and shows the charts.
+- **Guardrails loosened for this mode only.** No input bundle, full web and Python, much higher step limits, no process boilerplate. Still in place: your files, raw/ and the desk can't be changed (and are put back if touched), the agents never get your Alpaca keys, and any tool call that goes near the keys, a broker or your account data is flagged on the run. Opus 5.5 throughout.
+- **It is big.** A run takes a few hours and many times the tokens of a normal helper; your other helpers wait in line until it finishes. With a Pro plan it may hit the 5-hour limit part-way: the roles that finished keep their files.
+- The words each role gets live in `tools/offense_roles.md`; edit them to change how the team works.
+
 ## Faster redraws and a correct cost on one-pass runs (2026-12-11)
 - **Pages redraw faster after a change.** Share price files are read once and kept until they change (about 114,000 rows were re-read on every redraw), and the daily drill questions are worked out once per day. A redraw after a change on your pod went from 0.38 to 0.24 seconds.
 - **The links finder skips files it has already read.** It remembers what it found in each raw filing until that file changes, so the daily links step went from about 3.6 seconds to 0.05 seconds after its first run.
