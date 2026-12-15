@@ -49,8 +49,13 @@ def feed_html(pod: Path, ticker: str, current: dict | None, pending: list[dict])
                     "<button class='run ghost' onclick='openReview()'>Review all drafts</button></div>")
         elif st == "done":
             card = (f"<b>Done</b><div class='small muted'>{e(x['who'])}: {e(x['line'] or 'finished')}</div>"
-                    + (f"<div class='dk-btns'><button class='run ghost' onclick='openDraftFile({e(json.dumps(t), quote=True)},"
+                    + (f"<div class='dk-btns'><button class='run ghost' onclick='offView({e(json.dumps(t), quote=True)},"
+                       f"{e(json.dumps(x['result']['offense']), quote=True)},\"\")'>Open</button></div>"
+                       if x.get("result") and x["result"].get("offense") else
+                       f"<div class='dk-btns'><button class='run ghost' onclick='openDraftFile({e(json.dumps(t), quote=True)},"
                        f"{e(json.dumps(x['result']['file']), quote=True)})'>Open</button></div>" if x.get("result") else ""))
+        elif st == "error" and x.get("agent") == "OFFENSE":
+            card = f"<b>It didn't finish</b><div class='small'>{e(x['line'] or 'The run failed.')}</div>"
         elif st == "error":
             card = (f"<b>It didn't finish</b><div class='small'>{e(x['line'] or 'The run failed.')}</div>"
                     f"<div class='dk-btns'><button class='run' onclick='taskRetry({e(json.dumps(x['agent']), quote=True)},"

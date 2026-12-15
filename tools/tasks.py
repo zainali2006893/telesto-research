@@ -142,6 +142,10 @@ def _run_task(pod: Path, r: dict, pending: dict[str, set]) -> dict:
         status = "done"
         if out and t:
             result = {"label": "Result", "file": Path(out).name, "ticker": t}
+    if r.get("offense") and t:   # a whole-team run: its report opens in the viewer
+        result = {"label": "Open the report", "offense": r["offense"], "ticker": t, "file": "report.md"}
+        if status == "needs_you":
+            status = "done"
     if r.get("fired_by"):
         kind = "Standing request"
     elif r.get("request"):
@@ -207,7 +211,8 @@ def items(pod: Path, current: dict | None = None, pending_jobs: list[dict] | Non
     pend = _pending_files(pod)
     out: list[dict] = []
     for i, j in enumerate(pending_jobs or []):
-        who = _agent_name(j.get("agent", "")) if j.get("kind") == "agent" else "Run all ready"
+        who = (_agent_name(j.get("agent", "")) if j.get("kind") == "agent" else
+               "Offensive research team" if j.get("kind") == "offense" else "Run all ready")
         t = j.get("ticker", "")
         out.append({"id": f"queue:{i}-{j.get('agent', 'auto')}-{t or 'desk'}", "source": "queue",
                     "kind": "Standing request" if j.get("fired_by") else ("You asked" if j.get("request") else "Research run"),
@@ -293,6 +298,9 @@ def detail_html(x: dict) -> str:
         if res.get("across"):
             open_js = f"openAcross({json.dumps(res['across'])})"
             name = "Answer table"
+        elif res.get("offense"):
+            open_js = f"offView({json.dumps(res['ticker'])},{json.dumps(res['offense'])},'')"
+            name = "Offensive research"
         else:
             open_js = f"openDraftFile({json.dumps(res['ticker'])},{json.dumps(res['file'])})"
             name = res["file"]
@@ -303,7 +311,7 @@ def detail_html(x: dict) -> str:
         parts.append(f"<button class='run' onclick='resumeChat({e(json.dumps(x['chat']), quote=True)})'>Open the conversation</button> ")
     btns = []
     tid = e(json.dumps(x["id"]), quote=True)
-    if x["status"] == "error" and x.get("agent") and x["source"] == "run":
+    if x["status"] == "error" and x.get("agent") and x["agent"] != "OFFENSE" and x["source"] == "run":
         btns.append(f"<button class='run' onclick='taskRetry({e(json.dumps(x['agent']), quote=True)},"
                     f"{e(json.dumps(x['ticker']), quote=True)})'>Try again</button>")
     if x["source"] != "queue":

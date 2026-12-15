@@ -933,10 +933,11 @@ def start(agent: str, ticker: str | None, pod: Path = POD, as_of: dt.date | None
 
 
 def _stream(cmd: list[str], pod: Path, stdin_text: str | None, log, events, rec: dict, tool_counts: dict, say,
-            one_pass: bool = False) -> dict | None:
-    """Run one Claude Code call, logging its stream; returns its "result" event (None if it never came)."""
+            one_pass: bool = False, env: dict | None = None, timeout_s: int = TIMEOUT_S) -> dict | None:
+    """Run one Claude Code call, logging its stream; returns its "result" event (None if it never came).
+    env/timeout_s: the offensive research mode (tools/offense.py) passes its own."""
     result = None
-    env = agent_env()
+    env = dict(env) if env is not None else agent_env()
     if one_pass:
         env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = ONE_PASS_OUTPUT_TOKENS
     proc = subprocess.Popen(cmd, cwd=pod, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -948,7 +949,7 @@ def _stream(cmd: list[str], pod: Path, stdin_text: str | None, log, events, rec:
             proc.stdin.close()
         except OSError:
             pass
-    deadline = time.time() + TIMEOUT_S
+    deadline = time.time() + timeout_s
     for line in proc.stdout:
         events.write(line)
         if logged_out(line):

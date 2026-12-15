@@ -96,6 +96,7 @@ import ask as ask_box  # noqa: E402
 import articles  # noqa: E402
 import coverage  # noqa: E402
 import overnight  # noqa: E402
+import offense  # noqa: E402
 import daily_run  # noqa: E402
 import sector_pack  # noqa: E402
 import company_page  # noqa: E402
@@ -589,6 +590,10 @@ class Queue:
                                              force=bool(job.get("force")), request=job.get("request", ""),
                                              fired_by=job.get("fired_by", ""))
                     self.history.append(f"{job['agent']} {job.get('ticker', '')}: {rec['status']} {rec.get('check', '')}")
+                elif job["kind"] == "offense":   # a whole research team on one thesis (tools/offense.py)
+                    r = offense.start(self.pod, job["ticker"], job.get("thesis", ""), job.get("stance", "thesis"),
+                                      job.get("specialists", offense.DEFAULT_SPECIALISTS))
+                    self.history.append(f"Offensive research on {job['ticker']}: {r.get('message', '')}")
                 elif job["kind"] == "across":   # a standing request that asks one question across your names
                     r = across.ask(self.pod, job["question"], job.get("names", "all"), fired_by=job.get("fired_by", ""))
                     self.history.append(f"Across your names: {r.get('message', '')}")
@@ -625,6 +630,8 @@ def queue_for(pod: Path) -> Queue:
 
 
 def job_label(j: dict) -> str:
+    if j["kind"] == "offense":
+        return f"Offensive research team on {j.get('ticker', '')}"
     if j["kind"] == "across":
         return f"Across your names: {j.get('question', '')[:60]}"
     if j["kind"] == "agent":
@@ -1315,8 +1322,8 @@ def page(pod: Path, main_only: bool = False) -> str:
              ("ideas", "Ideas", ideas.render(pod, g["as_of"], have)), ("desk", "Desk", desk_page(g, pod, have)),
              ("workshop", "Workshop", workshop_page(g, pod, have))]
     full = dashboard.render(g, extra_pages=extra, only=TABS,
-                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{ask_box.CSS}{articles.CSS}{coverage.CSS}{tasks.CSS}{standing_requests.CSS}{across.CSS}{dock.CSS}{look.CSS}{source_links.CSS}</style><script>"
-                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{theme_pieces.JS}{morning.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{ask_box.js()}{articles.JS}{coverage.JS}{tasks.JS}{standing_requests.JS}{dock.JS}var DK_THEMES={dock_themes(pod)};{look.JS}</script>"),
+                            extra_head=(f"{look.HEAD}<style>{APP_CSS}{app_board.CSS}{company_page.CSS}{portfolio.VS_CSS}{morning.CSS}{calendar_page.CSS}{ideas.CSS}{documents.CSS}{theme.CSS}{source_view.CSS}{chart_finder.CSS}{review_queue.CSS}{connections.CSS}{calls_page.CSS}{ask_box.CSS}{articles.CSS}{coverage.CSS}{tasks.CSS}{standing_requests.CSS}{across.CSS}{dock.CSS}{offense.CSS}{look.CSS}{source_links.CSS}</style><script>"
+                                        f"{APP_JS.replace('__OLD_TABS__', json.dumps(OLD_TABS))}{company_page.JS}{portfolio.VS_JS}{ideas.JS}{theme_pieces.JS}{morning.JS}{documents.JS}{baskets.JS}{theme.JS}{source_view.JS}{review_queue.JS}{connections.JS}{ask_box.js()}{articles.JS}{coverage.JS}{tasks.JS}{standing_requests.JS}{dock.JS}{offense.JS}var DK_THEMES={dock_themes(pod)};{look.JS}</script>"),
                             footer="Telesto Research · runs on this Mac only (127.0.0.1). Research and alerts only: "
                                    "anything you do in the market you do yourself, in Alpaca.")
     for k, label in TABS:
@@ -1994,6 +2001,33 @@ def write_theme(pod: Path, topic: str, mode: str = "", update: str = "") -> dict
             + ". The piece appears under Theme pieces when done."}
 
 
+def start_offense(pod: Path, ticker: str, thesis: str, stance: str = "thesis", n="") -> dict:
+    """The company page's Offensive research card: queue one whole-team run on Zain's thesis."""
+    d = name_dir_of(pod, ticker)
+    if d is None:
+        return {"ok": False, "message": "Unknown company."}
+    thesis = (thesis or "").strip()[:offense.MAX_THESIS]
+    if len(thesis) < 20:
+        return {"ok": False, "message": "Write the thesis to attack first (a few sentences)."}
+    if stance not in offense.STANCES:
+        return {"ok": False, "message": "Pick a stance."}
+    if not agent_runner.claude_bin():
+        return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
+    try:
+        k = max(offense.MIN_SPECIALISTS, min(offense.MAX_SPECIALISTS, int(n or offense.DEFAULT_SPECIALISTS)))
+    except (TypeError, ValueError):
+        k = offense.DEFAULT_SPECIALISTS
+    ahead = queue_for(pod).add({"kind": "offense", "ticker": d.name, "thesis": thesis, "stance": stance,
+                                "specialists": k})
+    if ahead < 0:
+        return {"ok": False, "message": "That run is already queued."}
+    drafts.log_event(pod, d, f"Started the offensive research team ({offense.STANCE_LABEL[stance]}, {k} specialists)")
+    time.sleep(0.2)
+    where = "starting now" if ahead == 0 else f"{ahead} job(s) ahead of it"
+    return {"ok": True, "message": f"The research team is on {d.name} ({where}): lead analyst, {k} specialists, short "
+            "seller, then the editor. It takes a few hours; progress shows in the card and in Tasks."}
+
+
 def find_ideas(pod: Path) -> dict:
     """Free screens now, then the pitch writer on the best 1 to 3 (queued like any agent run)."""
     p, n = ideas.save_candidates(pod, dt.date.today())
@@ -2216,6 +2250,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(dock_feed(self.pod, args))
             if url.path == "/api/source":
                 return self._json(source_view.view(self.pod, s("ticker"), s("ref"), s("near")[:600]), links=False)
+            if url.path == "/api/offense/start":
+                return self._json(start_offense(self.pod, s("ticker"), s("thesis"), s("stance") or "thesis",
+                                                s("specialists")))
+            if url.path == "/api/offense/view":
+                t = s("ticker").upper()
+                if not name_dir_of(self.pod, t):
+                    return self._json({"ok": False, "message": "Unknown company."})
+                return self._json(offense.view(self.pod, t, s("id"), s("file")), links=False)
             if url.path == "/api/update-research":
                 return self._json(update_research(self.pod, s("ticker")))
             if url.path == "/api/ask/preview":
