@@ -183,6 +183,32 @@ def agent_prompt(job: dict, lab: Path = LAB) -> str:
             "via the Write tool). Then reply with the single word: done.")
 
 
+def batch_prompt(batch: list[dict], lab: Path = LAB) -> str:
+    """One agent, several different cases in a row (same arm, same module, never two versions of one case).
+    Used after the 5-hour usage limit made one-agent-per-case too costly (2026-12-16)."""
+    mod = batch[0]["module"]
+    first = [str(lab / "prompts" / "task.md")] + ([mod] if mod else [])
+    lines = [f"{i + 1}) case {j['case_file']} -> answer {j['out']}" for i, j in enumerate(batch)]
+    return ("You are running " + str(len(batch)) + " separate cases in a research experiment. Use only the Read and "
+            "Write tools: no web search, no web fetch, no shell, no other files. First read " + " and ".join(first) +
+            ". Then, for each case below in order: read the case file, make your call on that case alone (the cases "
+            "are unrelated; nothing in one tells you anything about another), and write only its JSON answer to its "
+            "path, following the task file. Cases:\n" + "\n".join(lines) + "\nThen reply with the single word: done.")
+
+
+def batches(js: list[dict], size: int = 4) -> list[list[dict]]:
+    """Split jobs into batches of different cases (a case id never repeats inside a batch)."""
+    out: list[list[dict]] = []
+    for j in js:
+        for b in out:
+            if len(b) < size and all(x["case"] != j["case"] and x["module"] == j["module"] for x in b):
+                b.append(j)
+                break
+        else:
+            out.append([j])
+    return out
+
+
 # ---------- answers ----------
 
 def parse_answer(text: str) -> dict:
@@ -651,7 +677,8 @@ def main(argv=None) -> int:
     ap.add_argument("cmd")
     ap.add_argument("arm", nargs="?")
     ap.add_argument("--half", default="all")
-    ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--runs", type=int, default=1)
+    ap.add_argument("--size", type=int, default=4)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--reveal", action="store_true")
     ap.add_argument("--json", action="store_true")
@@ -662,6 +689,17 @@ def main(argv=None) -> int:
     elif a.cmd == "prompts":
         for j in jobs(a.arm, a.half, a.runs):
             print(agent_prompt(j))
+    elif a.cmd == "batches":
+        bdir = WORK / "batches"
+        bdir.mkdir(parents=True, exist_ok=True)
+        for old in bdir.glob(f"{a.arm}_*.md"):
+            old.unlink()
+        names = []
+        for i, b in enumerate(batches(jobs(a.arm, a.half, a.runs), a.size)):
+            f = bdir / f"{a.arm}_{i:03d}.md"
+            f.write_text(batch_prompt(b) + "\n")
+            names.append(f.stem)
+        print(len(names), "batches:", " ".join(names))
     elif a.cmd == "check":
         bad = 0
         d = RUNS / a.arm
