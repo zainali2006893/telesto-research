@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Grade the reasoning (blind)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--ink:#1d1d24;--muted:#6b6b78;--line:#e4e2ea;--bg:#faf9fb;--card:#fff;--accent:#4A47A3;--pass:#1f7a4d;--fail:#b3261e}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+header{position:sticky;top:0;background:var(--accent);color:#fff;padding:10px 20px;display:flex;gap:16px;align-items:center;z-index:2}
+header b{font-family:Georgia,serif;font-size:18px;font-weight:600}header .sp{flex:1}
+header button{background:#fff;color:var(--accent);border:0;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer}
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;padding:18px 20px;max-width:1500px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+h2{font-size:15px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+pre{white-space:pre-wrap;font:13px/1.45 ui-monospace,Menlo,monospace;margin:0}
+.release{max-height:420px;overflow:auto;border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.f{margin:0 0 10px}.f b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.call{font-size:20px;font-weight:700}.beat{color:var(--pass)}.lag{color:var(--fail)}
+.check{border-top:1px solid var(--line);padding:9px 0}.check p{margin:2px 0 6px;color:var(--muted);font-size:13px}
+.seg button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 12px;margin-right:6px;cursor:pointer}
+.seg button.on.pass{background:var(--pass);color:#fff;border-color:var(--pass)}.seg button.on.fail{background:var(--fail);color:#fff;border-color:var(--fail)}
+.seg button.on.n{background:var(--accent);color:#fff;border-color:var(--accent)}
+textarea{width:100%;min-height:50px;border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit}
+nav{display:flex;gap:8px;margin-top:12px}nav button{flex:1;padding:9px;border-radius:6px;border:1px solid var(--accent);background:#fff;color:var(--accent);font-weight:600;cursor:pointer}
+nav button.primary{background:var(--accent);color:#fff}
+.intro{max-width:900px;margin:30px auto;padding:0 20px}.intro li{margin:6px 0}
+.muted{color:var(--muted)}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+</style></head><body>
+<header><b>Grade the reasoning</b><span id="pos"></span><span class="sp"></span><span id="done"></span>
+<button onclick="download()">Download my grades (CSV)</button></header>
+<div id="intro" class="intro card" style="display:none">
+<h1 style="font-family:Georgia,serif">Grade the reasoning, before anyone knows the result</h1>
+<p>Each page shows one company's results press release and one AI analyst's call on how the stock would trade on the day
+(beat or lag the S&amp;P 500). <b>This page does not know the outcome</b>, so your grade can't be swayed by it.</p>
+<ul>
+<li>Grade six checks as pass or fail, then give a trust score from 1 (ignore this call) to 5 (I'd act on it).</li>
+<li>Grade the reasoning, not whether you agree with the call.</li>
+<li>If you remember how the stock actually moved, tick "I remember how this stock moved". That trace is left out of the test (your grade would carry hindsight).</li>
+<li>About 3 minutes each. Aim for 40; more is better. Your work saves in this browser as you go, so you can stop and come back.</li>
+<li>When done (or at any break), press <b>Download my grades (CSV)</b> and put the file in <code>lab/grades/</code>.</li>
+</ul>
+<p class="muted">Write your priors (lab/priors/zain_priors.md) before you start grading: reading these cases first would colour them.</p>
+<nav><button class="primary" onclick="start()">Start grading</button></nav></div>
+<main id="main" style="display:none">
+<section class="card"><h2>The case</h2><pre id="head"></pre>
+<details><summary style="cursor:pointer;margin-top:8px">This quarter's press release</summary><pre id="release" class="release"></pre></details></section>
+<section>
+<div class="card" id="trace"></div>
+<div class="card" style="margin-top:14px"><h2>Your grade</h2><div id="checks"></div>
+<div class="check"><b>Trust score</b><p>1 = ignore this call, 5 = I'd act on it.</p><div class="seg" id="trust"></div></div>
+<div class="check"><label><input type="checkbox" id="remember"> I remember how this stock moved after these results</label></div>
+<div class="check"><b>Note (optional)</b><textarea id="note" placeholder="Where did the reasoning break?"></textarea></div>
+<nav><button onclick="go(-1)">Back</button><button class="primary" onclick="go(1)">Save and next</button></nav></div>
+</section></main>
+<script>
+const DATA=/*DATA*/null;
+const CHECKS=[
+["right_metric","Right metric","Did it name the one or two numbers this stock trades on this quarter (not just headline revenue or EPS)?"],
+["real_numbers","Only real numbers","Is every figure traceable to the release? No invented consensus or made-up expectations?"],
+["expected","What was expected","Did it say what the price and expectations assumed going in, with evidence (guide vs result, run-up)?"],
+["peers","Peers and season","Did it put the print in the context of similar companies or the sector?"],
+["management","Management discount","Did it test management's framing instead of repeating it as fact?"],
+["size_kill","Size and kill line","Did it size the move and name what would prove it wrong?"]];
+const KEY="lab_grades_v1";let G=JSON.parse(localStorage.getItem(KEY)||"{}");let i=+(localStorage.getItem(KEY+"_pos")||0);
+const $=id=>document.getElementById(id);
+function esc(s){return String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))}
+function start(){$("intro").style.display="none";$("main").style.display="grid";show()}
+function field(l,v){return `<div class="f"><b>${l}</b>${Array.isArray(v)?v.map(esc).join("<br>"):esc(v)}</div>`}
+function show(){const d=DATA[i];const g=G[d.id]||{checks:{}};const t=d.trace;
+$("pos").textContent=`Trace ${i+1} of ${DATA.length} · ${d.id}`;$("done").textContent=Object.keys(G).length+" graded";
+$("head").textContent=d.head;$("release").textContent=d.release;
+$("trace").innerHTML=`<h2>The AI analyst's call</h2><div class="call ${t.call}">${t.call==="beat"?"Beat the market":"Lag the market"} · probability of beat ${t.probability_beat} · expected ${t.expected_move_pts>0?"+":""}${t.expected_move_pts} pts</div>`+
+field("Key metrics",t.key_metrics)+field("What was expected",t.what_was_expected)+field("Peers and season",t.peers_and_season)+
+field("Management check",t.management_check)+field("Reasoning",t.reasoning)+field("Weakest link",t.weakest_link)+field("Wrong if",t.wrong_if);
+$("checks").innerHTML=CHECKS.map(([k,l,q])=>`<div class="check"><b>${l}</b><p>${q}</p><div class="seg" data-k="${k}">
+<button class="pass ${g.checks[k]==="pass"?"on":""}" onclick="setc('${k}','pass')">Pass</button><button class="fail ${g.checks[k]==="fail"?"on":""}" onclick="setc('${k}','fail')">Fail</button></div></div>`).join("");
+$("trust").innerHTML=[1,2,3,4,5].map(n=>`<button class="n ${g.trust==n?"on":""}" onclick="sett(${n})">${n}</button>`).join("");
+$("remember").checked=!!g.remember;$("note").value=g.note||"";window.scrollTo(0,0)}
+function cur(){const id=DATA[i].id;G[id]=G[id]||{checks:{}};return G[id]}
+function setc(k,v){cur().checks[k]=v;save();show()}
+function sett(n){cur().trust=n;save();show()}
+function save(){const g=cur();g.remember=$("remember").checked;g.note=$("note").value;g.at=new Date().toISOString();localStorage.setItem(KEY,JSON.stringify(G));localStorage.setItem(KEY+"_pos",i)}
+function go(s){const g=cur();if(s>0&&(Object.keys(g.checks).length<6||!g.trust)){if(!confirmMissing())return}save();i=Math.max(0,Math.min(DATA.length-1,i+s));localStorage.setItem(KEY+"_pos",i);show()}
+function confirmMissing(){$("done").textContent="Finish all six checks and the trust score first";return false}
+function download(){if($("main").style.display!=="none")save();const cols=["case_id",...CHECKS.map(c=>"check_"+c[0]),"trust","remember_outcome","note","graded_at"];
+const rows=[cols.join(",")];for(const[id,g]of Object.entries(G)){if(!g.trust)continue;rows.push([id,...CHECKS.map(c=>g.checks[c[0]]||""),g.trust,g.remember?"yes":"no",'"'+String(g.note||"").replace(/"/g,'""')+'"',g.at||""].join(","))}
+const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([rows.join("\n")+"\n"],{type:"text/csv"}));a.download="zain_grades_"+new Date().toISOString().slice(0,10)+".csv";a.click()}
+$("intro").style.display="block";
+</script></body></html>
