@@ -1,0 +1,13 @@
+{
+ "candidates": 239,
+ "dropped": {
+  "intraday": 2,
+  "no prices": 0,
+  "small move": 24,
+  "no release text": 4
+ },
+ "kept_after_move_rule": 215,
+ "final": 198,
+ "oct": 74,
+ "nov": 124
+}
