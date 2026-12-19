@@ -201,3 +201,28 @@ def test_build_cases_fake(tmp_path):
     season = sealmod.unseal(tmp_path / "sealed" / "season.sealed")
     nov_case = [r for r in csv.DictReader((tmp_path / "cases" / "index.csv").open()) if r["half"] == "nov"][0]
     assert "FKA" in season[nov_case["id"]]   # October peers are visible to November cases
+
+
+def test_benchmarks_and_outcome_switch(tmp_path):
+    import benchmarks
+    rows, oc = _fake_lab(tmp_path, 2, 2)
+    days = ["2026-06-%02d" % d for d in range(1, 29)] + ["2026-07-%02d" % d for d in range(1, 29)] + \
+           ["2026-08-%02d" % d for d in range(1, 29)] + ["2026-10-28", "2026-10-29"]
+    spy = {d: 100 + (i % 5) for i, d in enumerate(days)}
+    stock = {d: 50 + 2 * (i % 5) for i, d in enumerate(days)}
+    assert round(benchmarks.beta(stock, spy, days, "2026-10-28"), 1) > 0
+    cache = tmp_path / "cache" / "prices"
+    cache.mkdir(parents=True)
+    for name, px in [("SPY", spy), ("SMH", {d: 100 for d in days})] + [(f"FK{i}", stock) for i in range(4)]:
+        (cache / f"{name}.csv").write_text("date,close\n" + "".join(f"{d},{v}\n" for d, v in px.items()))
+    full = sealmod.unseal(tmp_path / "sealed" / "outcomes.sealed")
+    for cid, o in full.items():
+        o.update(ticker="FK" + cid[-1], base="2026-10-28", react="2026-10-29", stock_ret=3.0 if o["excess"] > 0 else -3.0)
+    sealmod.seal(full, tmp_path / "sealed" / "outcomes.sealed")
+    with (tmp_path / "cases" / "index.csv").open() as f:
+        text = f.read()
+    (tmp_path / "cases" / "index.csv").write_text(text.replace("Semiconductors", "Semiconductors and equipment"))
+    benchmarks.add(tmp_path)
+    sec = lab.outcomes(tmp_path, "sector")
+    assert all(o["excess"] == o["excess_sector"] for o in sec.values())
+    assert set(lab.outcomes(tmp_path, "spy")) == set(full)

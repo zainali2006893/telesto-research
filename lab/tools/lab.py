@@ -58,8 +58,21 @@ def index(lab: Path = LAB) -> list[dict]:
     return list(csv.DictReader((lab / "cases" / "index.csv").open()))
 
 
-def outcomes(lab: Path = LAB) -> dict:
-    return unseal(lab / "sealed" / "outcomes.sealed")
+BENCHMARKS = {"spy": "excess", "sector": "excess_sector", "beta": "excess_beta"}
+
+
+def outcomes(lab: Path = LAB, benchmark: str = "spy", min_move: float = 1.0) -> dict:
+    """Sealed outcomes. With benchmark sector or beta, 'excess' is replaced by that measure and
+    cases that moved less than min_move points against it are left out."""
+    oc = unseal(lab / "sealed" / "outcomes.sealed")
+    if benchmark == "spy":
+        return oc
+    key = BENCHMARKS[benchmark]
+    out = {}
+    for cid, o in oc.items():
+        if key in o and abs(o[key]) >= min_move:
+            out[cid] = dict(o, excess=o[key], excess_spy=o["excess"])
+    return out
 
 
 # ---------- priors ----------
@@ -405,7 +418,7 @@ def binom_two_sided(k: int, n: int) -> float:
 def arm_table(arm: str, ids: list[str], oc: dict, runs: dict) -> dict:
     rows = []
     for cid in ids:
-        if cid not in runs:
+        if cid not in runs or cid not in oc:
             continue
         call, p = majority(runs[cid])
         up = oc[cid]["excess"] > 0
@@ -482,6 +495,8 @@ def zain_grades(lab: Path = LAB) -> dict:
 def trace_test(oc: dict, bare: dict, claude: dict, zain: dict) -> dict:
     rows = []
     for cid, ans in bare.items():
+        if cid not in oc:
+            continue
         a = next((x for x in ans if x.get("_run", "").endswith("_r1")), ans[0])
         up = oc[cid]["excess"] > 0
         r = {"id": cid, "right": (a["call"] == "beat") == up, "confidence": abs(float(a["probability_beat"]) - 0.5)}
@@ -558,14 +573,17 @@ def twin_test(oc: dict, bare: dict, twins: dict, edits: dict) -> dict:
     return out
 
 
-def score(lab: Path = LAB) -> dict:
-    oc = outcomes(lab)
+def score(lab: Path = LAB, benchmark: str = "spy") -> dict:
+    oc = outcomes(lab, benchmark)
     packed = unseal(lab / "sealed" / "runs.sealed") if (lab / "sealed" / "runs.sealed").exists() else None
     idx = index(lab)
     nov = [r["id"] for r in idx if r["half"] == "nov"]
     octo = [r["id"] for r in idx if r["half"] == "oct"]
     runs = {arm: load_runs(arm, lab, packed) for arm in ARMS}
-    res = {"cases": {"oct": len(octo), "nov": len(nov)}, "arms_nov": {}, "arms_oct": {}, "paired_nov_vs_bare": {}}
+    nov = [i for i in nov if i in oc]
+    octo = [i for i in octo if i in oc]
+    res = {"benchmark": benchmark, "cases": {"oct": len(octo), "nov": len(nov),
+           "nov_beat_share": round(sum(oc[i]["excess"] > 0 for i in nov) / max(1, len(nov)), 3)}, "arms_nov": {}, "arms_oct": {}, "paired_nov_vs_bare": {}}
     for arm in ("bare", "machine", "priors", "both", "season"):
         t = arm_table(arm, nov, oc, runs[arm])
         if t["n"]:
@@ -588,8 +606,8 @@ def score(lab: Path = LAB) -> dict:
             edits[e.get("case_id") or f.name.split("_")[0]] = e
         except Exception:
             pass
-    res["twins"] = twin_test(oc, runs["bare"], {k[5:]: runs[k] for k in ("twin_flip", "twin_tone", "twin_anon")}, edits)
-    seal(res, lab / "sealed" / "results.sealed")
+    res["twins"] = twin_test(oc, {k: v for k, v in runs["bare"].items() if k in oc}, {k[5:]: runs[k] for k in ("twin_flip", "twin_tone", "twin_anon")}, edits)
+    seal(res, lab / "sealed" / ("results.sealed" if benchmark == "spy" else f"results_{benchmark}.sealed"))
     return res
 
 
@@ -600,7 +618,7 @@ def _grader_work(lab: Path) -> dict:
 
 def summary(res: dict) -> str:
     """Plain-English results (only shown after unseal)."""
-    L = [f"# Earnings judgement lab: results\n", f"Cases: {res['cases']['oct']} October (learning half), "
+    L = [f"# Earnings judgement lab: results (benchmark: {res.get('benchmark', 'spy')})\n", f"Cases: {res['cases']['oct']} October (learning half), "
          f"{res['cases']['nov']} November (test half), half beat and half lagged the market in each.\n",
          "## Test 1: which rules help (November cases)\n",
          "| Arm | Cases | Accuracy | 95% range | Brier (lower is better) | Share of 'lag' calls | Median predicted size | Median actual size |",
@@ -682,6 +700,7 @@ def main(argv=None) -> int:
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--reveal", action="store_true")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--benchmark", choices=list(BENCHMARKS), default="spy")
     a = ap.parse_args(argv)
     if a.cmd == "jobs":
         js = jobs(a.arm, a.half, a.runs)
@@ -722,7 +741,7 @@ def main(argv=None) -> int:
     elif a.cmd == "grading-page":
         print(grading_page())
     elif a.cmd == "score":
-        res = score()
+        res = score(benchmark=a.benchmark)
         print(summary(res) if a.reveal else "Scored and sealed into lab/sealed/results.sealed (not shown: blind test).")
     elif a.cmd == "unseal":
         ok, why = priors_ready()
@@ -730,7 +749,7 @@ def main(argv=None) -> int:
         if not a.force and not (ok and graded):
             print("Not yet. " + (why if not ok else "No grades file in lab/grades/ yet (download it from the grading page)."))
             return 1
-        res = score()
+        res = score(benchmark=a.benchmark)
         out = LAB / "results" / "results.md"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(summary(res))
