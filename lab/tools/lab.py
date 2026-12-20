@@ -163,12 +163,36 @@ def module_for(arm: str, cid: str, lab: Path = LAB) -> Path | None:
 
 def case_file(arm: str, cid: str, lab: Path = LAB) -> Path:
     if arm.startswith("twin_"):
-        return lab / "twins" / f"{cid}_{arm[5:]}.md"
+        # the agent reads a copy under a neutral name, so the file name can't hint that it was edited
+        import hashlib
+        src = lab / "twins" / f"{cid}_{arm[5:]}.md"
+        dst = lab / "work" / "cases_b" / ("T" + hashlib.sha1(f"{cid}|{arm}".encode()).hexdigest()[:8].upper() + ".md")
+        if src.exists() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(src.read_text())
+        return dst
     return lab / "cases" / f"{cid}.md"
 
 
 def out_file(arm: str, cid: str, run: int, lab: Path = LAB) -> Path:
+    if arm.startswith("twin_"):   # neutral name, so the path can't hint that the case was edited
+        import hashlib
+        return lab / "work" / "out" / ("T" + hashlib.sha1(f"{cid}|{arm}|{run}".encode()).hexdigest()[:8].upper() + ".json")
     return lab / "work" / "runs" / arm / f"{cid}_r{run}.json"
+
+
+def run_files(arm: str, lab: Path = LAB) -> list[tuple[str, Path]]:
+    """(case id, answer file) for every answer an arm has on disk."""
+    if arm.startswith("twin_"):
+        out = []
+        for cid in twin_ids(lab):
+            for r in range(1, 6):
+                f = out_file(arm, cid, r, lab)
+                if f.exists():
+                    out.append((cid, f.with_name(f.name)))
+        return out
+    d = lab / "work" / "runs" / arm
+    return [(f.name.split("_r")[0], f) for f in sorted(d.glob("*_r*.json"))] if d.exists() else []
 
 
 def arm_cases(arm: str, half: str, lab: Path = LAB) -> list[str]:
@@ -260,14 +284,11 @@ def check_answer(path: Path, cid: str) -> tuple[dict | None, list[str]]:
 def load_runs(arm: str, lab: Path = LAB, packed: dict | None = None) -> dict[str, list[dict]]:
     """{case_id: [answers]} for an arm, from work files, else from the sealed pack."""
     out: dict[str, list[dict]] = {}
-    d = lab / "work" / "runs" / arm
-    if d.exists():
-        for f in sorted(d.glob("*_r*.json")):
-            cid = f.name.split("_r")[0]
-            a, probs = check_answer(f, cid)
-            if a is not None and not probs:
-                a["_run"] = f.stem
-                out.setdefault(cid, []).append(a)
+    for k, (cid, f) in enumerate(run_files(arm, lab)):
+        a, probs = check_answer(f, cid)
+        if a is not None and not probs:
+            a["_run"] = f"{cid}_r{len(out.get(cid, [])) + 1}"
+            out.setdefault(cid, []).append(a)
     if not out:
         if packed is None and (lab / "sealed" / "runs.sealed").exists():
             packed = unseal(lab / "sealed" / "runs.sealed")
@@ -280,14 +301,9 @@ def pack(lab: Path = LAB) -> dict:
     """Seal every valid answer, plus learner/twin/grader outputs, so they survive in the repo."""
     allruns = {}
     for arm in ARMS:
-        d = lab / "work" / "runs" / arm
-        if not d.exists():
-            continue
-        allruns[arm] = {}
-        for f in sorted(d.glob("*_r*.json")):
-            a, probs = check_answer(f, f.name.split("_r")[0])
-            if a is not None and not probs:
-                allruns[arm][f.stem] = a
+        runs = load_runs(arm, lab, packed={})
+        if runs:
+            allruns[arm] = {a["_run"]: a for ans in runs.values() for a in ans}
     gdir = lab / "work" / "grader"
     if gdir.exists():
         allruns["claude_grades"] = {f.stem: json.loads(f.read_text()) for f in sorted(gdir.glob("*.json"))
@@ -490,6 +506,8 @@ def paired(a: dict, b: dict) -> dict:
 def rule_scores(runs: dict, oc: dict) -> list[dict]:
     stats: dict[str, list[int]] = {}
     for cid, ans in runs.items():
+        if cid not in oc:  # dropped under this benchmark (move under 1 point)
+            continue
         up = oc[cid]["excess"] > 0
         for a in ans:
             for rid in set(a.get("rules_used") or []):
@@ -759,9 +777,8 @@ def main(argv=None) -> int:
         print(len(names), "batches:", " ".join(names))
     elif a.cmd == "check":
         bad = 0
-        d = RUNS / a.arm
-        for f in sorted(d.glob("*.json")) if d.exists() else []:
-            _, probs = check_answer(f, f.name.split("_r")[0])
+        for cid, f in run_files(a.arm):
+            _, probs = check_answer(f, cid)
             if probs:
                 bad += 1
                 print(f.name, probs)
