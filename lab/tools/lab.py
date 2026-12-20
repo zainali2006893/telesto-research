@@ -61,7 +61,10 @@ def index(lab: Path = LAB) -> list[dict]:
 BENCHMARKS = {"spy": "excess", "sector": "excess_sector", "beta": "excess_beta"}
 
 
-def outcomes(lab: Path = LAB, benchmark: str = "spy", min_move: float = 1.0) -> dict:
+DEFAULT_BENCHMARK = "sector"   # Zain chose the sector ETF on 2026-12-19
+
+
+def outcomes(lab: Path = LAB, benchmark: str = DEFAULT_BENCHMARK, min_move: float = 1.0) -> dict:
     """Sealed outcomes. With benchmark sector or beta, 'excess' is replaced by that measure and
     cases that moved less than min_move points against it are left out."""
     oc = unseal(lab / "sealed" / "outcomes.sealed")
@@ -318,7 +321,7 @@ def majority(answers: list[dict]) -> tuple[str, float]:
 def learner_input(lab: Path = LAB) -> Path:
     oc = outcomes(lab)
     runs = load_runs("bare", lab)
-    rows = [r for r in index(lab) if r["half"] == "oct"]
+    rows = [r for r in index(lab) if r["half"] == "oct" and r["id"] in oc]
     parts = ["# October 2026 cases: no-rules agent calls and what happened\n"]
     for r in rows:
         cid = r["id"]
@@ -337,7 +340,8 @@ def learner_input(lab: Path = LAB) -> Path:
             f"expected move {a['expected_move_pts']:+} pts.\n"
             f"Key metrics it used: {a['key_metrics']}\nWhat it thought was expected: {a['what_was_expected']}\n"
             f"Its reasoning: {' '.join(a['reasoning'])}\n"
-            f"WHAT HAPPENED: stock {o['stock_ret']:+.1f}%, SPY {o['spy_ret']:+.1f}%, stock minus SPY "
+            f"WHAT HAPPENED: stock {o['stock_ret']:+.1f}%, its sector ETF {o.get('sector_etf', 'SPY')} "
+            f"{o.get('sector_ret', o['spy_ret']):+.1f}%, stock minus sector ETF "
             f"{o['excess']:+.1f} pts -> {'BEAT' if o['excess'] > 0 else 'LAG'}. Agent was "
             f"{'RIGHT' if (o['excess'] > 0) == (call == 'beat') else 'WRONG'}.\n")
     p = lab / "work" / "learner_input.md"
@@ -377,6 +381,40 @@ def twins_pick(lab: Path = LAB, n: int = TWIN_N, seed: int = SEED) -> list[str]:
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"cases": ids, "note": "balanced on outcome, spread across industries"}, indent=1))
     return ids
+
+
+def twins_apply(lab: Path = LAB) -> dict:
+    """Turn each lab/twins/<ID>_edits.json into <ID>_flip.md, _tone.md and _anon.md.
+    Returns, per case, the finds that matched nothing (those edits are reported, not silently skipped)."""
+    report = {}
+    for cid in twin_ids(lab):
+        ef = lab / "twins" / f"{cid}_edits.json"
+        if not ef.exists():
+            report[cid] = "no edits file"
+            continue
+        e = parse_answer(ef.read_text())
+        base = (lab / "cases" / f"{cid}.md").read_text()
+        head, sep, body = base.partition("## This quarter's results press release")
+        missing = {}
+        for kind in ("flip", "tone", "anon"):
+            text_head, text_body = head, body
+            miss = []
+            for ed in e.get(kind, []):
+                f, r = ed.get("find", ""), ed.get("replace", "")
+                if not f:
+                    continue
+                hit = False
+                if kind == "anon" and f in text_head and not f.startswith("# Case"):
+                    text_head, hit = text_head.replace(f, r), True
+                if f in text_body:
+                    text_body, hit = text_body.replace(f, r), True
+                if not hit:
+                    miss.append(f[:80])
+            (lab / "twins" / f"{cid}_{kind}.md").write_text(text_head + sep + text_body)
+            if miss:
+                missing[kind] = miss
+        report[cid] = missing or "ok"
+    return report
 
 
 def grader_jobs(lab: Path = LAB, batch: int = 5) -> list[dict]:
@@ -573,7 +611,7 @@ def twin_test(oc: dict, bare: dict, twins: dict, edits: dict) -> dict:
     return out
 
 
-def score(lab: Path = LAB, benchmark: str = "spy") -> dict:
+def score(lab: Path = LAB, benchmark: str = DEFAULT_BENCHMARK) -> dict:
     oc = outcomes(lab, benchmark)
     packed = unseal(lab / "sealed" / "runs.sealed") if (lab / "sealed" / "runs.sealed").exists() else None
     idx = index(lab)
@@ -607,7 +645,7 @@ def score(lab: Path = LAB, benchmark: str = "spy") -> dict:
         except Exception:
             pass
     res["twins"] = twin_test(oc, {k: v for k, v in runs["bare"].items() if k in oc}, {k[5:]: runs[k] for k in ("twin_flip", "twin_tone", "twin_anon")}, edits)
-    seal(res, lab / "sealed" / ("results.sealed" if benchmark == "spy" else f"results_{benchmark}.sealed"))
+    seal(res, lab / "sealed" / ("results.sealed" if benchmark == DEFAULT_BENCHMARK else f"results_{benchmark}.sealed"))
     return res
 
 
@@ -700,7 +738,7 @@ def main(argv=None) -> int:
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--reveal", action="store_true")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--benchmark", choices=list(BENCHMARKS), default="spy")
+    ap.add_argument("--benchmark", choices=list(BENCHMARKS), default=DEFAULT_BENCHMARK)
     a = ap.parse_args(argv)
     if a.cmd == "jobs":
         js = jobs(a.arm, a.half, a.runs)
@@ -734,6 +772,8 @@ def main(argv=None) -> int:
         print(learner_input())
     elif a.cmd == "twins-pick":
         print(twins_pick())
+    elif a.cmd == "twins-apply":
+        print(json.dumps(twins_apply(), indent=1))
     elif a.cmd == "grader-jobs":
         print(json.dumps(grader_jobs()))
     elif a.cmd == "priors-check":

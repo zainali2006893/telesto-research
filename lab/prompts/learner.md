@@ -3,7 +3,7 @@
 You are building a short rulebook that a buy-side analyst agent will use to call how stocks trade on
 the day of their results. You are given the October 2026 cases: for each, the company, timing, how the
 stock ran up into the print, what an analyst agent with no rules called and why, and what actually
-happened (stock minus SPY on the reacting session, in percentage points).
+happened (stock minus its sector ETF, e.g. SMH for chip stocks, on the reacting session, in percentage points).
 
 Your job: find the patterns that would have improved those calls, and write them as rules.
 This is the "learn a rulebook from the first half of the season, test it on the second half" method.

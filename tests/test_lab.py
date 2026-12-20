@@ -116,7 +116,7 @@ def test_jobs_and_score(tmp_path):
     assert lab.jobs("bare", "all", 3, tmp_path) == []
     packed = lab.pack(tmp_path)
     assert packed["bare"] == 24
-    res = lab.score(tmp_path)
+    res = lab.score(tmp_path, "spy")
     t = res["arms_nov"]["bare"]
     assert t["n"] == 4 and t["accuracy"] == 0.5 and t["share_lag_calls"] == 0
     assert "Test 1" in lab.summary(res)

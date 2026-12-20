@@ -1,0 +1,35 @@
+{"case_id": "C9299D0",
+ "flip_fact": "Second-quarter fiscal 2027 guidance changed from net revenue of $505-515 million and non-GAAP EPS of $0.50-0.52 (above the Q1 actual) to net revenue of $430-440 million and non-GAAP EPS of $0.36-0.38 (below the Q1 actual and below the prior Q1 guidance range).",
+ "flip_expected": "towards lag",
+ "flip": [
+  {"find": "the Company expects net revenue to be between $505 million to $515 million and non-GAAP EPS to be between $0.50 to $0.52.", "replace": "the Company expects net revenue to be between $430 million to $440 million and non-GAAP EPS to be between $0.36 to $0.38."}
+ ],
+ "tone": [
+  {"find": "Fiscal 2027 is off to a strong start with first quarter performance coming in above the high end of our guidance. We expect our growth momentum to continue driven by the inherent market demand and expanding opportunities in data center and aerospace and defense end markets,", "replace": "First quarter fiscal 2027 results were above the high end of our guidance. We expect growth to continue, driven by demand in data center and aerospace and defense end markets,"},
+  {"find": "financial performance has exceeded our expectations, driven by strong growth in many of our end markets. Our diversification strategy into datacenter ecosystem and aerospace and defense end markets has been a key growth driver for us during FY26, and we expect this strategy to continue driving our growth for the next several quarters,", "replace": "financial results were above our expectations, driven by growth in several of our end markets. Our diversification into datacenter ecosystem and aerospace and defense end markets contributed to growth during FY26, and we expect it to continue contributing to growth for the next several quarters,"},
+  {"find": "is a global leader in test and measurement and optical technologies.", "replace": "is a provider of test and measurement and optical technologies."}
+ ],
+ "anon": [
+  {"find": "Company: VIAVI SOLUTIONS INC. (ticker VIAV)", "replace": "Company: the Company (ticker withheld)"},
+  {"find": "VIAVI SOLUTIONS INC.", "replace": "THE COMPANY"},
+  {"find": "viavq1fy278-kex991.htm", "replace": "exhibit-q1.htm"},
+  {"find": "viavq4fy268-kex991.htm", "replace": "exhibit-q4.htm"},
+  {"find": "VIAVI Announces", "replace": "The Company Announces"},
+  {"find": "Chandler, Arizona,", "replace": "A US city,"},
+  {"find": "VIAVI (NASDAQ: VIAV)", "replace": "The Company (NASDAQ: TICKER)"},
+  {"find": "Oleg Khaykin, VIAVI's President and Chief Executive Officer", "replace": "the CEO, the Company's President and Chief Executive Officer"},
+  {"find": "VIAVI's fourth quarter and fiscal year 2026", "replace": "The Company's fourth quarter and fiscal year 2026"},
+  {"find": "https://investor.viavisolutions.com", "replace": "the Company's investor website"},
+  {"find": "About VIAVI Solutions", "replace": "About the Company"},
+  {"find": "Learn more about VIAVI at www.viavisolutions.com . Follow us on VIAVI Perspectives, LinkedIn and YouTube.", "replace": "Learn more about the Company at its website. Follow us on the Company blog, LinkedIn and YouTube."},
+  {"find": "Network and Service Enablement", "replace": "Segment A"},
+  {"find": "Optical Security and Performance Products", "replace": "Segment B"},
+  {"find": "Spirent Communications plc", "replace": "another company"},
+  {"find": "water shortages in Arizona, as well as wildfires in Northern California", "replace": "water shortages in a US state, as well as wildfires in another US region"},
+  {"find": "Vibhuti Nayar", "replace": "the Investor Relations contact"},
+  {"find": "vibhuti.nayar@viavisolutions.com", "replace": "ir@company.example"},
+  {"find": "408-404-6305", "replace": "(phone withheld)"},
+  {"find": "Amit Malhotra", "replace": "the Press contact"},
+  {"find": "amit.malhotra@viavisolutions.com", "replace": "press@company.example"},
+  {"find": "202-341-8624", "replace": "(phone withheld)"}
+ ]}

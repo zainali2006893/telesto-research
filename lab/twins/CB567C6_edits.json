@@ -1,0 +1,38 @@
+{"case_id": "CB567C6",
+ "flip_fact": "Contract Value growth (the key subscription metric) changed from accelerating (+1.1% sequentially, +2.5% YoY, up from +1.7% YoY last quarter, GTS +2.1% / GBS +3.7% YoY) to slowing (-0.4% sequentially, +1.0% YoY, GTS +0.5% / GBS +2.5% YoY), with the CEO quote changed from 'accelerated again' to 'slowed'.",
+ "flip_expected": "towards lag",
+ "flip": [
+  {"find": "Contract Value, FX Neutral: $5.3 billion, +1.1% Sequentially, +2.5% YoY", "replace": "Contract Value, FX Neutral: $5.3 billion, -0.4% Sequentially, +1.0% YoY"},
+  {"find": "“Contract Value growth accelerated again.", "replace": "“Contract Value growth slowed."},
+  {"find": "(GTS CV): $4.0 billion, +0.8% Sequentially, +2.1% YoY", "replace": "(GTS CV): $4.0 billion, -0.6% Sequentially, +0.5% YoY"},
+  {"find": "(GBS CV): $1.3 billion, +1.8% Sequentially, +3.7% YoY", "replace": "(GBS CV): $1.3 billion, +0.2% Sequentially, +2.5% YoY"}
+ ],
+ "tone": [
+  {"find": "“Contract Value growth accelerated again. Revenues, Adjusted EBITDA excluding divested operation, Adjusted EPS, and free cash flow were ahead of expectations. We repurchased $1.7 billion of stock over the last four quarters, as our capital allocation continues to create value for our shareholders. In addition, we increased our full year Revenues, Adjusted EBITDA excluding divested operation, Adjusted EPS, and free cash flow guidance.”", "replace": "“Contract Value growth was higher than in the prior quarter. Revenues, Adjusted EBITDA excluding divested operation, Adjusted EPS, and free cash flow were above our expectations. We repurchased $1.7 billion of stock over the last four quarters. We increased our full year Revenues, Adjusted EBITDA excluding divested operation, Adjusted EPS, and free cash flow guidance.”"},
+  {"find": "\"Contract Value growth accelerated again. Revenues, Adjusted EBITDA excluding divested operation, Adjusted EPS, and free cash flow were ahead of expectations. We repurchased $547 million of stock in the quarter, as our capital allocation continues to create value for our shareholders. In addition, we increased our full year Adjusted EBITDA excluding divested operation, Adjusted EPS, and free cash flow guidance even with the stronger dollar.\"", "replace": "\"Contract Value growth was higher than in the prior quarter. Revenues, Adjusted EBITDA excluding divested operation, Adjusted EPS, and free cash flow were above our expectations. We repurchased $547 million of stock in the quarter. We increased our full year Adjusted EBITDA excluding divested operation, Adjusted EPS, and free cash flow guidance, which includes the effect of the stronger dollar.\""},
+  {"find": "delivers actionable, objective business and technology insights that drive smarter decisions and stronger performance on an organization’s mission-critical priorities.", "replace": "provides business and technology research and advice to organizations."}
+ ],
+ "anon": [
+  {"find": "Company: GARTNER INC (ticker IT)", "replace": "Company: the Company (ticker withheld)"},
+  {"find": "it-09302026xex991.htm", "replace": "ex991-q3.htm"},
+  {"find": "it-06302026xex991.htm", "replace": "ex991-q2.htm"},
+  {"find": "Gartner | Press Release", "replace": "The Company | Press Release"},
+  {"find": "Gartner Reports ", "replace": "The Company Reports "},
+  {"find": "STAMFORD, Conn., ", "replace": "A US CITY, "},
+  {"find": "Gartner, Inc. (NYSE: IT)", "replace": "The Company"},
+  {"find": "https://investor.gartner.com", "replace": "[company website]"},
+  {"find": "Gene Hall, Gartner’s Chairman and Chief Executive Officer, commented,", "replace": "The CEO commented,"},
+  {"find": "ABOUT GARTNER", "replace": "ABOUT THE COMPANY"},
+  {"find": "David Cohen", "replace": "The IR contact"},
+  {"find": "SVP, Investor Relations, Gartner", "replace": "SVP, Investor Relations, the Company"},
+  {"find": "+1 203.316.6631", "replace": "[phone]"},
+  {"find": "investor.relations@gartner.com", "replace": "[email]"},
+  {"find": "our Gartner Symposium/Xpo series", "replace": "our flagship conference series"},
+  {"find": "found on Gartner’s website at", "replace": "found on the Company’s website at"},
+  {"find": "and Gartner disclaims", "replace": "and the Company disclaims"},
+  {"find": "GARTNER, INC.", "replace": "THE COMPANY"},
+  {"find": "Source: Gartner, Inc.", "replace": "Source: the Company"},
+  {"find": "Gartner-IR", "replace": "Company-IR"},
+  {"find": "Digital Markets", "replace": "Business B"}
+ ]
+}
