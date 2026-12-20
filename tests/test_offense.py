@@ -211,3 +211,112 @@ def test_secret_uses_flagged(tmp_path):
     ev.write_text("\n".join(json.dumps(x) for x in lines))
     hits = offense.secret_uses(ev)
     assert len(hits) == 1 and hits[0].startswith("Bash")
+
+
+# ---------- a run that stops part way (2026-12-20: the 15 Dec CBRS run hit the usage limit) ----------
+
+LIMIT_CLAUDE = r'''#!/usr/bin/env python3
+# FAKE stand-in: every call says the usage limit ran out. Never calls any AI.
+import json, sys
+sys.stdin.read()
+with open("fake_limit_calls.txt", "a") as f:
+    f.write("x\n")
+print(json.dumps({"type": "result", "subtype": "success", "num_turns": 1, "duration_ms": 10, "session_id": "fake",
+                  "result": "You've hit your 5-hour limit \u00b7 resets 9pm (Europe/London) \u00b7 out of usage credits",
+                  "total_cost_usd": 0.0, "usage": {"input_tokens": 1, "output_tokens": 1}}))
+'''
+
+
+def _cut_off_run(pod, tmp_path, monkeypatch):
+    """A FAKE run that finished, then lose B2, B3, the short seller and the report, as if the limit cut it off."""
+    r = offense.start(pod, "FAKECO", THESIS, n=3)
+    d = offense.run_dir_of(pod, "FAKECO", r["id"])
+    for f in ("report.md", "short_seller.md"):
+        (d / f).unlink()
+    for b in ("B2", "B3"):
+        next((d / "specialists").glob(f"{b}_*.md")).unlink()
+    (d / "work" / "B2" / "half_done_FAKE.csv").write_text("a,b\n1,2\n")
+    (d / "work" / "B3").mkdir(exist_ok=True)
+    for x in (d / "work" / "B3").iterdir():
+        x.unlink()
+    st = offense.load_state(d)
+    for k in ("specialist_B2", "specialist_B3", "short_seller", "editor"):
+        st["roles"][k]["status"] = "problems"
+    offense.save_state(d, st)
+    (pod / "fake_calls.jsonl").unlink()
+    return r["id"], d
+
+
+def test_usage_limit_pauses_the_team(pod, tmp_path, monkeypatch):
+    lim = tmp_path / "claude_limit"
+    lim.write_text(LIMIT_CLAUDE)
+    lim.chmod(lim.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("POD_CLAUDE", str(lim))
+    r = offense.start(pod, "FAKECO", THESIS, n=3)
+    assert not r["ok"] and r["status"] == "paused"
+    assert "usage limit" in r["message"] and "9pm" in r["message"]
+    assert len((pod / "fake_limit_calls.txt").read_text().splitlines()) == 1   # no fix attempts, no other roles
+    d = offense.run_dir_of(pod, "FAKECO", r["id"])
+    assert offense.progress(d)["word"] in ("paused", "failed")
+
+
+def test_finish_does_only_the_missing_parts(pod, tmp_path, monkeypatch):
+    rid, d = _cut_off_run(pod, tmp_path, monkeypatch)
+    pr = offense.progress(d)
+    assert pr["word"] == "partly done" and pr["can_finish"]
+    assert pr["missing"] == ["specialist B2", "specialist B3", "short seller", "final report"]
+    v = offense.view(pod, "FAKECO", rid)
+    assert "Finish this run" in v["html"] and "Partly done" in v["html"]
+    res = offense.finish(pod, "FAKECO", rid)
+    assert res["ok"], res
+    roles_run = [c["role"][0] for c in calls(pod)]
+    assert len(roles_run) == 4                                  # B2, B3, short seller, editor; not the lead or B1
+    assert not any("lead analyst" in x for x in roles_run)
+    assert offense.progress(d)["word"] == "finished" and not offense.progress(d)["missing"]
+    st = offense.load_state(d)
+    assert st["status"] == "finished" and st["finished_parts"] == 1
+    assert offense.finish(pod, "FAKECO", rid)["message"].startswith("Nothing to finish")
+
+
+def test_finish_tells_a_cut_off_specialist_to_reuse_its_work(pod, tmp_path, monkeypatch):
+    rid, d = _cut_off_run(pod, tmp_path, monkeypatch)
+    seen = []
+    real = offense.Team.call
+
+    def spy(self, key, role, prompt, check):
+        seen.append((key, prompt))
+        return real(self, key, role, prompt, check)
+    monkeypatch.setattr(offense.Team, "call", spy)
+    offense.finish(pod, "FAKECO", rid)
+    p = dict(seen)
+    assert "earlier attempt at this branch was cut off" in p["specialist_B2"]
+    assert "earlier attempt" not in p["specialist_B3"]             # nothing left behind, so a clean start
+
+
+def test_tasks_show_partly_done_with_finish_button(pod, tmp_path, monkeypatch):
+    import tasks
+    rid, d = _cut_off_run(pod, tmp_path, monkeypatch)
+    x = next(t for t in tasks.items(pod) if (t.get("result") or {}).get("offense") == rid)
+    assert x["status"] == "partial" and not x["check"]
+    h = tasks.detail_html(x)
+    assert "Finish this run" in h and "Partly done" in h and "Still to do" in h
+
+
+def test_viewer_paths_become_short_links(pod, tmp_path, monkeypatch):
+    rid, d = _cut_off_run(pod, tmp_path, monkeypatch)
+    lead = d / "lead.md"
+    lead.write_text(lead.read_text() + "\n- **10-Q** = `names/FAKECO/raw/2026-11-04/FAKECO_SEC_10Q_2026Q3.txt` (trust: high)\n"
+                    "- **Prices** = `data/prices/FAKECO.csv`\n- **Probe** = `work/B2/half_done_FAKE.csv`\n")
+    v = offense.view(pod, "FAKECO", rid, "lead.md")["html"]
+    assert "<code>names/FAKECO/raw" not in v and "srclink" in v
+    assert "Prices FAKECO" in v and "offfile" in v
+    w = offense.view(pod, "FAKECO", rid, "work/B2/half_done_FAKE.csv")
+    assert w["ok"] and "<table>" in w["html"]
+    assert not offense.view(pod, "FAKECO", rid, "work/../../../thesis.md")["ok"]
+
+
+def test_app_finish_endpoint(pod, tmp_path, monkeypatch):
+    import pod_app
+    rid, d = _cut_off_run(pod, tmp_path, monkeypatch)
+    assert not pod_app.finish_offense(pod, "FAKECO", "nope")["ok"]
+    assert "Finish this run" in offense.card_html(pod, "FAKECO")

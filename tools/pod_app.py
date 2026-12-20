@@ -191,7 +191,8 @@ background:var(--card);color:var(--ink)}input.txt.w{width:100%}
 .tickers{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.tickers a{padding:4px 11px;border:1px solid var(--line);border-radius:99px;text-decoration:none;font-weight:600;background:var(--card)}
 .new{border-left:3px solid var(--accent);padding-left:10px}
 #drawer{position:fixed;top:0;right:0;bottom:0;width:min(680px,96vw);background:var(--card);border-left:1px solid var(--line);
-box-shadow:-12px 0 40px rgba(28,21,48,.14);z-index:8;display:none;flex-direction:column;padding:16px 18px}
+box-shadow:-12px 0 40px rgba(28,21,48,.14);z-index:8;display:none;flex-direction:column;padding:16px 18px;
+overflow-y:auto;overscroll-behavior:contain}
 #drawer.on{display:flex}#drawer .head{display:flex;align-items:center;gap:8px}#drawer .head h2{margin:0;flex:1;font-size:20px}
 /* The drawer sits beside the page only when the screen is wide enough for the three-column company page to stay
    whole (about 1280px left over); otherwise it floats over the page and nothing gets squashed. */
@@ -594,6 +595,9 @@ class Queue:
                     r = offense.start(self.pod, job["ticker"], job.get("thesis", ""), job.get("stance", "thesis"),
                                       job.get("specialists", offense.DEFAULT_SPECIALISTS))
                     self.history.append(f"Offensive research on {job['ticker']}: {r.get('message', '')}")
+                elif job["kind"] == "offense_finish":   # only the parts a cut-off run is missing
+                    r = offense.finish(self.pod, job["ticker"], job["id"])
+                    self.history.append(f"Offensive research on {job['ticker']}: {r.get('message', '')}")
                 elif job["kind"] == "across":   # a standing request that asks one question across your names
                     r = across.ask(self.pod, job["question"], job.get("names", "all"), fired_by=job.get("fired_by", ""))
                     self.history.append(f"Across your names: {r.get('message', '')}")
@@ -632,6 +636,8 @@ def queue_for(pod: Path) -> Queue:
 def job_label(j: dict) -> str:
     if j["kind"] == "offense":
         return f"Offensive research team on {j.get('ticker', '')}"
+    if j["kind"] == "offense_finish":
+        return f"Finishing the offensive research run on {j.get('ticker', '')}"
     if j["kind"] == "across":
         return f"Across your names: {j.get('question', '')[:60]}"
     if j["kind"] == "agent":
@@ -2001,6 +2007,30 @@ def write_theme(pod: Path, topic: str, mode: str = "", update: str = "") -> dict
             + ". The piece appears under Theme pieces when done."}
 
 
+def finish_offense(pod: Path, ticker: str, rid: str) -> dict:
+    """Finish this run: queue only the parts of a cut-off offensive run that are missing."""
+    d = name_dir_of(pod, ticker)
+    if d is None:
+        return {"ok": False, "message": "Unknown company."}
+    rd = offense.run_dir_of(pod, d.name, rid)
+    if rd is None:
+        return {"ok": False, "message": "That run isn't on file."}
+    if not agent_runner.claude_bin():
+        return {"ok": False, "message": "Claude Code isn't installed or isn't on PATH."}
+    pr = offense.progress(rd)
+    if not pr["can_finish"]:
+        return {"ok": False, "message": "That run is still working." if pr["word"] == "working"
+                else "Nothing to finish: every part of that run is done."}
+    ahead = queue_for(pod).add({"kind": "offense_finish", "ticker": d.name, "id": rid})
+    if ahead < 0:
+        return {"ok": False, "message": "Finishing that run is already queued."}
+    drafts.log_event(pod, d, f"Finishing the offensive research run ({', '.join(pr['missing'])})")
+    time.sleep(0.2)
+    where = "starting now" if ahead == 0 else f"{ahead} job(s) ahead of it"
+    return {"ok": True, "message": f"Finishing the run on {d.name} ({where}). Only these parts are done: "
+            f"{', '.join(pr['missing'])}. Progress shows in Tasks."}
+
+
 def start_offense(pod: Path, ticker: str, thesis: str, stance: str = "thesis", n="") -> dict:
     """The company page's Offensive research card: queue one whole-team run on Zain's thesis."""
     d = name_dir_of(pod, ticker)
@@ -2253,6 +2283,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/offense/start":
                 return self._json(start_offense(self.pod, s("ticker"), s("thesis"), s("stance") or "thesis",
                                                 s("specialists")))
+            if url.path == "/api/offense/finish":
+                return self._json(finish_offense(self.pod, s("ticker"), s("id")))
             if url.path == "/api/offense/view":
                 t = s("ticker").upper()
                 if not name_dir_of(self.pod, t):
