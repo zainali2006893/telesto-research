@@ -49,3 +49,7 @@ __pycache__/
 venv/
 /evals/runs/
 /Telesto Research.app/
+
+# --- Earnings judgement lab: downloads and working copies (sealed copies are committed) ---
+/lab/cache/
+/lab/work/

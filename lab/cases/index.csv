@@ -1,0 +1,199 @@
+id,half,ticker,name,group,release_ny,when,base,react
+C3DE2AE,oct,ACN,Accenture plc,Financial technology and data,2026-10-01 06:42,before the market opened,2026-09-30,2026-10-01
+C081F62,oct,TSLA,"Tesla, Inc.","Industrials, autos, aerospace and defence",2026-10-02 09:04,before the market opened,2026-10-01,2026-10-02
+CE71A2F,oct,HUBS,HUBSPOT INC,Software and internet services,2026-10-06 08:15,before the market opened,2026-10-05,2026-10-06
+CC4F73B,oct,NOC,NORTHROP GRUMMAN CORP /DE/,"Industrials, autos, aerospace and defence",2026-10-20 06:00,before the market opened,2026-10-19,2026-10-20
+CEF240C,oct,EFX,EQUIFAX INC,Financial technology and data,2026-10-20 06:31,before the market opened,2026-10-19,2026-10-20
+C1208D6,oct,MSCI,MSCI Inc.,Financial technology and data,2026-10-20 06:46,before the market opened,2026-10-19,2026-10-20
+C39484F,oct,GM,General Motors Co,"Industrials, autos, aerospace and defence",2026-10-20 07:30,before the market opened,2026-10-19,2026-10-20
+C2E54FC,oct,NFLX,NETFLIX INC,Telecom and media,2026-10-20 16:01,after the market closed,2026-10-20,2026-10-21
+C94B7A3,oct,SMCI,"Super Micro Computer, Inc.","Computers, storage and networking hardware",2026-10-20 16:44,after the market closed,2026-10-20,2026-10-21
+CCFBCB1,oct,T,AT&T INC.,Telecom and media,2026-10-21 06:32,before the market opened,2026-10-20,2026-10-21
+C9C91EC,oct,META,"Meta Platforms, Inc.",Software and internet services,2026-10-21 16:03,after the market closed,2026-10-21,2026-10-22
+CAF0603,oct,LRCX,LAM RESEARCH CORP,Semiconductors and equipment,2026-10-21 16:13,after the market closed,2026-10-21,2026-10-22
+CB5C5B6,oct,IBM,INTERNATIONAL BUSINESS MACHINES CORP,"Computers, storage and networking hardware",2026-10-21 16:19,after the market closed,2026-10-21,2026-10-22
+C1EBAB1,oct,HON,HONEYWELL INTERNATIONAL INC,"Industrials, autos, aerospace and defence",2026-10-22 06:02,before the market opened,2026-10-21,2026-10-22
+CE3B716,oct,LMT,LOCKHEED MARTIN CORP,"Industrials, autos, aerospace and defence",2026-10-22 06:26,before the market opened,2026-10-21,2026-10-22
+C210A82,oct,CMCSA,COMCAST CORP,Telecom and media,2026-10-22 07:05,before the market opened,2026-10-21,2026-10-22
+CCB543A,oct,WDC,WESTERN DIGITAL CORP,"Computers, storage and networking hardware",2026-10-22 16:04,after the market closed,2026-10-22,2026-10-23
+C5AE8F8,oct,RNG,"RingCentral, Inc.",Software and internet services,2026-10-22 16:50,after the market closed,2026-10-22,2026-10-23
+CBE00D4,oct,VZ,VERIZON COMMUNICATIONS INC,Telecom and media,2026-10-26 07:00,before the market opened,2026-10-23,2026-10-26
+CEC78FF,oct,CDNS,CADENCE DESIGN SYSTEMS INC,Software and internet services,2026-10-26 16:03,after the market closed,2026-10-26,2026-10-27
+C27BA9B,oct,RMBS,RAMBUS INC,Semiconductors and equipment,2026-10-26 16:07,after the market closed,2026-10-26,2026-10-27
+CE4E078,oct,AMKR,"AMKOR TECHNOLOGY, INC.",Semiconductors and equipment,2026-10-26 16:07,after the market closed,2026-10-26,2026-10-27
+C2F82E0,oct,CLS,CELESTICA INC,Semiconductors and equipment,2026-10-26 16:23,after the market closed,2026-10-26,2026-10-27
+C93D57A,oct,TRU,TransUnion,Financial technology and data,2026-10-27 06:15,before the market opened,2026-10-26,2026-10-27
+C923286,oct,GLW,CORNING INC /NY,"Industrials, autos, aerospace and defence",2026-10-27 07:01,before the market opened,2026-10-26,2026-10-27
+C5D9715,oct,PYPL,"PayPal Holdings, Inc.",Financial technology and data,2026-10-27 07:02,before the market opened,2026-10-26,2026-10-27
+C9638D9,oct,SOFI,"SoFi Technologies, Inc.",Financial technology and data,2026-10-27 07:02,before the market opened,2026-10-26,2026-10-27
+C90F87C,oct,BA,BOEING CO,"Industrials, autos, aerospace and defence",2026-10-27 07:30,before the market opened,2026-10-26,2026-10-27
+C6CFFFB,oct,HOOD,"Robinhood Markets, Inc.",Financial technology and data,2026-10-27 16:06,after the market closed,2026-10-27,2026-10-28
+C0B64A8,oct,LOGI,LOGITECH INTERNATIONAL S.A.,"Computers, storage and networking hardware",2026-10-27 16:07,after the market closed,2026-10-27,2026-10-28
+CC47016,oct,UCTT,"Ultra Clean Holdings, Inc.",Semiconductors and equipment,2026-10-27 16:07,after the market closed,2026-10-27,2026-10-28
+CBF23C8,oct,STX,Seagate Technology Holdings plc,"Computers, storage and networking hardware",2026-10-27 16:12,after the market closed,2026-10-27,2026-10-28
+C8210A7,oct,INTA,"Intapp, Inc.",Software and internet services,2026-10-27 16:17,after the market closed,2026-10-27,2026-10-28
+CEA1A6E,oct,NXPI,NXP Semiconductors N.V.,Semiconductors and equipment,2026-10-27 16:23,after the market closed,2026-10-27,2026-10-28
+C002D7B,oct,TER,"TERADYNE, INC",Semiconductors and equipment,2026-10-28 06:00,before the market opened,2026-10-27,2026-10-28
+C899B3D,oct,VRT,Vertiv Holdings Co,Semiconductors and equipment,2026-10-28 06:02,before the market opened,2026-10-27,2026-10-28
+CD7004A,oct,GEV,GE Vernova Inc.,"Power, energy and electrical equipment",2026-10-28 06:16,before the market opened,2026-10-27,2026-10-28
+C932C6F,oct,TEL,TE Connectivity plc,"Retail, travel and consumer internet",2026-10-28 06:19,before the market opened,2026-10-27,2026-10-28
+C56BBAA,oct,ADP,AUTOMATIC DATA PROCESSING INC,Software and internet services,2026-10-28 06:55,before the market opened,2026-10-27,2026-10-28
+CF0311C,oct,GRMN,GARMIN LTD,"Industrials, autos, aerospace and defence",2026-10-28 07:00,before the market opened,2026-10-27,2026-10-28
+C06234F,oct,ETSY,ETSY INC,Financial technology and data,2026-10-28 07:07,before the market opened,2026-10-27,2026-10-28
+C417FE0,oct,FLEX,FLEX LTD.,Semiconductors and equipment,2026-10-28 07:10,before the market opened,2026-10-27,2026-10-28
+C02CB0F,oct,EXTR,EXTREME NETWORKS INC,"Computers, storage and networking hardware",2026-10-28 07:29,before the market opened,2026-10-27,2026-10-28
+CC447CC,oct,FTV,Fortive Corp,"Industrials, autos, aerospace and defence",2026-10-28 07:31,before the market opened,2026-10-27,2026-10-28
+C729A23,oct,GOOGL,Alphabet Inc.,Software and internet services,2026-10-28 16:01,after the market closed,2026-10-28,2026-10-29
+C378148,oct,FORM,FORMFACTOR INC,Semiconductors and equipment,2026-10-28 16:02,after the market closed,2026-10-28,2026-10-29
+CD0CC90,oct,CVNA,CARVANA CO.,"Retail, travel and consumer internet",2026-10-28 16:05,after the market closed,2026-10-28,2026-10-29
+C16FD8D,oct,ALKT,"ALKAMI TECHNOLOGY, INC.",Software and internet services,2026-10-28 16:06,after the market closed,2026-10-28,2026-10-29
+CC7F1C4,oct,KLAC,KLA CORP,Semiconductors and equipment,2026-10-28 16:07,after the market closed,2026-10-28,2026-10-29
+CDA6589,oct,F,FORD MOTOR CO,"Industrials, autos, aerospace and defence",2026-10-28 16:07,after the market closed,2026-10-28,2026-10-29
+CDD4D27,oct,TENB,"Tenable Holdings, Inc.",Software and internet services,2026-10-28 16:07,after the market closed,2026-10-28,2026-10-29
+C17D28E,oct,FTNT,"Fortinet, Inc.","Computers, storage and networking hardware",2026-10-28 16:09,after the market closed,2026-10-28,2026-10-29
+C00190B,oct,NOW,"ServiceNow, Inc.",Software and internet services,2026-10-28 16:14,after the market closed,2026-10-28,2026-10-29
+C510436,oct,PLXS,PLEXUS CORP,Semiconductors and equipment,2026-10-28 16:17,after the market closed,2026-10-28,2026-10-29
+C30342B,oct,PI,IMPINJ INC,Semiconductors and equipment,2026-10-28 16:18,after the market closed,2026-10-28,2026-10-29
+CE7AF79,oct,TYL,TYLER TECHNOLOGIES INC,Software and internet services,2026-10-28 16:25,after the market closed,2026-10-28,2026-10-29
+C418B0E,oct,WEX,WEX Inc.,Financial technology and data,2026-10-28 16:33,after the market closed,2026-10-28,2026-10-29
+C2C60E3,oct,LHX,"L3HARRIS TECHNOLOGIES, INC. /DE/","Industrials, autos, aerospace and defence",2026-10-29 06:04,before the market opened,2026-10-28,2026-10-29
+C02BAC8,oct,BAND,Bandwidth Inc.,Software and internet services,2026-10-29 07:01,before the market opened,2026-10-28,2026-10-29
+CF3F280,oct,DASH,"DoorDash, Inc.",Financial technology and data,2026-10-29 07:21,before the market opened,2026-10-28,2026-10-29
+CD1C53E,oct,SIRI,SIRIUS XM HOLDINGS INC.,Telecom and media,2026-10-29 07:54,before the market opened,2026-10-28,2026-10-29
+CAE708C,oct,RIVN,"Rivian Automotive, Inc. / DE","Industrials, autos, aerospace and defence",2026-10-29 16:00,after the market closed,2026-10-29,2026-10-30
+C3CB0D9,oct,MPWR,"MONOLITHIC POWER SYSTEMS, INC.",Semiconductors and equipment,2026-10-29 16:01,after the market closed,2026-10-29,2026-10-30
+C4EE0E9,oct,PINS,"PINTEREST, INC.",Software and internet services,2026-10-29 16:07,after the market closed,2026-10-29,2026-10-30
+CF2F394,oct,TWLO,TWILIO INC,Software and internet services,2026-10-29 16:07,after the market closed,2026-10-29,2026-10-30
+C258B8F,oct,INTC,INTEL CORP,Semiconductors and equipment,2026-10-29 16:08,after the market closed,2026-10-29,2026-10-30
+CC9DFEC,oct,RDDT,"Reddit, Inc.",Software and internet services,2026-10-29 16:08,after the market closed,2026-10-29,2026-10-30
+CDD3809,oct,SPSC,SPS COMMERCE INC,Software and internet services,2026-10-29 16:09,after the market closed,2026-10-29,2026-10-30
+CE40666,oct,COIN,"Coinbase Global, Inc.",Financial technology and data,2026-10-29 16:09,after the market closed,2026-10-29,2026-10-30
+C40C597,oct,RBLX,Roblox Corp,Software and internet services,2026-10-29 16:10,after the market closed,2026-10-29,2026-10-30
+C100B90,oct,GDDY,GoDaddy Inc.,Software and internet services,2026-10-29 16:11,after the market closed,2026-10-29,2026-10-30
+C6BB83F,oct,SNDK,Sandisk Corp,"Computers, storage and networking hardware",2026-10-29 16:13,after the market closed,2026-10-29,2026-10-30
+C7E6C0A,oct,AXTI,AXT INC,Semiconductors and equipment,2026-10-29 16:16,after the market closed,2026-10-29,2026-10-30
+C1BF97B,oct,GD,GENERAL DYNAMICS CORP,"Industrials, autos, aerospace and defence",2026-10-30 08:09,before the market opened,2026-10-29,2026-10-30
+C8E5AE9,nov,LITE,Lumentum Holdings Inc.,"Computers, storage and networking hardware",2026-11-02 07:12,before the market opened,2026-10-30,2026-11-02
+C7F0F34,nov,CIFR,Cipher Digital Inc.,Financial technology and data,2026-11-02 07:17,before the market opened,2026-10-30,2026-11-02
+CC02A3D,nov,MRVL,"Marvell Technology, Inc.",Semiconductors and equipment,2026-11-02 08:06,before the market opened,2026-10-30,2026-11-02
+C54FA7F,nov,PLTR,Palantir Technologies Inc.,Software and internet services,2026-11-02 16:06,after the market closed,2026-11-02,2026-11-03
+C63AAF2,nov,ICHR,"ICHOR HOLDINGS, LTD.",Semiconductors and equipment,2026-11-02 16:12,after the market closed,2026-11-02,2026-11-03
+C2DB2AD,nov,MTCH,"Match Group, Inc.",Software and internet services,2026-11-02 16:13,after the market closed,2026-11-02,2026-11-03
+CEB36F2,nov,ON,ON SEMICONDUCTOR CORP,Semiconductors and equipment,2026-11-02 16:15,after the market closed,2026-11-02,2026-11-03
+C155C6C,nov,AEHR,AEHR TEST SYSTEMS,Semiconductors and equipment,2026-11-02 16:21,after the market closed,2026-11-02,2026-11-03
+C655369,nov,LSCC,LATTICE SEMICONDUCTOR CORP,Semiconductors and equipment,2026-11-02 16:27,after the market closed,2026-11-02,2026-11-03
+C992632,nov,AAPL,Apple Inc.,"Computers, storage and networking hardware",2026-11-02 16:30,after the market closed,2026-11-02,2026-11-03
+C9B59D3,nov,FN,Fabrinet,"Computers, storage and networking hardware",2026-11-02 16:30,after the market closed,2026-11-02,2026-11-03
+C255BCF,nov,CALX,"CALIX, INC",Telecom and media,2026-11-02 17:07,after the market closed,2026-11-02,2026-11-03
+CB567C6,nov,IT,GARTNER INC,"Industrials, autos, aerospace and defence",2026-11-03 08:05,before the market opened,2026-11-02,2026-11-03
+C96E5B2,nov,ETN,Eaton Corp plc,"Industrials, autos, aerospace and defence",2026-11-03 08:08,before the market opened,2026-11-02,2026-11-03
+CCB307B,nov,DT,"Dynatrace, Inc.",Software and internet services,2026-11-03 08:08,before the market opened,2026-11-02,2026-11-03
+CE9BE41,nov,SHOP,SHOPIFY INC.,Software and internet services,2026-11-03 08:08,before the market opened,2026-11-02,2026-11-03
+CFF9ADA,nov,TLN,Talen Energy Corp,"Power, energy and electrical equipment",2026-11-03 08:08,before the market opened,2026-11-02,2026-11-03
+C257868,nov,ADTN,"ADTRAN Holdings, Inc.","Computers, storage and networking hardware",2026-11-03 08:11,before the market opened,2026-11-02,2026-11-03
+C5FC9D9,nov,APTV,Aptiv PLC,"Industrials, autos, aerospace and defence",2026-11-03 08:42,before the market opened,2026-11-02,2026-11-03
+CC93091,nov,ZBRA,ZEBRA TECHNOLOGIES CORP,"Industrials, autos, aerospace and defence",2026-11-03 09:24,before the market opened,2026-11-02,2026-11-03
+C5A7FC4,nov,FLYW,Flywire Corp,Financial technology and data,2026-11-03 16:01,after the market closed,2026-11-03,2026-11-04
+C1B1324,nov,BKNG,Booking Holdings Inc.,"Retail, travel and consumer internet",2026-11-03 16:03,after the market closed,2026-11-03,2026-11-04
+C3CE262,nov,SWKS,"SKYWORKS SOLUTIONS, INC.",Semiconductors and equipment,2026-11-03 16:04,after the market closed,2026-11-03,2026-11-04
+CA224AC,nov,DUOL,"Duolingo, Inc.",Software and internet services,2026-11-03 16:06,after the market closed,2026-11-03,2026-11-04
+CE3DB1B,nov,CPNG,"Coupang, Inc.","Retail, travel and consumer internet",2026-11-03 16:07,after the market closed,2026-11-03,2026-11-04
+C057DEB,nov,NVTS,Navitas Semiconductor Corp,Semiconductors and equipment,2026-11-03 16:08,after the market closed,2026-11-03,2026-11-04
+C542D78,nov,MQ,"Marqeta, Inc.",Software and internet services,2026-11-03 16:09,after the market closed,2026-11-03,2026-11-04
+CF7DC48,nov,ALAB,"Astera Labs, Inc.",Semiconductors and equipment,2026-11-03 16:09,after the market closed,2026-11-03,2026-11-04
+C1F7905,nov,ANET,"Arista Networks, Inc.","Computers, storage and networking hardware",2026-11-03 16:10,after the market closed,2026-11-03,2026-11-04
+C6DCCF3,nov,VRNS,VARONIS SYSTEMS INC,Software and internet services,2026-11-03 16:10,after the market closed,2026-11-03,2026-11-04
+C209D00,nov,TOST,"Toast, Inc.",Software and internet services,2026-11-03 16:12,after the market closed,2026-11-03,2026-11-04
+CA08E8F,nov,XYZ,"Block, Inc.",Software and internet services,2026-11-03 16:12,after the market closed,2026-11-03,2026-11-04
+CB57D28,nov,HUT,Hut 8 Corp.,Financial technology and data,2026-11-04 06:37,before the market opened,2026-11-03,2026-11-04
+C49D0D4,nov,UBER,"Uber Technologies, Inc",Financial technology and data,2026-11-04 06:55,before the market opened,2026-11-03,2026-11-04
+C8A9761,nov,NYT,NEW YORK TIMES CO,Telecom and media,2026-11-04 07:03,before the market opened,2026-11-03,2026-11-04
+C04C61A,nov,TRMB,TRIMBLE INC.,"Industrials, autos, aerospace and defence",2026-11-04 07:04,before the market opened,2026-11-03,2026-11-04
+C97E16B,nov,W,Wayfair Inc.,"Retail, travel and consumer internet",2026-11-04 07:04,before the market opened,2026-11-03,2026-11-04
+CC5F5C6,nov,CDW,CDW Corp,"Retail, travel and consumer internet",2026-11-04 07:07,before the market opened,2026-11-03,2026-11-04
+CBE5E7A,nov,VSH,VISHAY INTERTECHNOLOGY INC,"Industrials, autos, aerospace and defence",2026-11-04 07:21,before the market opened,2026-11-03,2026-11-04
+CD0C159,nov,RIOT,"Riot Platforms, Inc.",Financial technology and data,2026-11-04 07:30,before the market opened,2026-11-03,2026-11-04
+C44AB51,nov,EXPE,"Expedia Group, Inc.","Retail, travel and consumer internet",2026-11-04 16:00,after the market closed,2026-11-04,2026-11-05
+C0BF554,nov,PTC,PTC INC.,Software and internet services,2026-11-04 16:03,after the market closed,2026-11-04,2026-11-05
+C7AC84F,nov,QCOM,QUALCOMM INC/DE,"Computers, storage and networking hardware",2026-11-04 16:03,after the market closed,2026-11-04,2026-11-05
+CDFB7EC,nov,ZG,"ZILLOW GROUP, INC.",Financial technology and data,2026-11-04 16:06,after the market closed,2026-11-04,2026-11-05
+C167424,nov,FSLY,"Fastly, Inc.",Software and internet services,2026-11-04 16:08,after the market closed,2026-11-04,2026-11-05
+CADFBC9,nov,APP,AppLovin Corp,Software and internet services,2026-11-04 16:08,after the market closed,2026-11-04,2026-11-05
+CEFD616,nov,RPD,"Rapid7, Inc.",Software and internet services,2026-11-04 16:08,after the market closed,2026-11-04,2026-11-05
+CE0A1AE,nov,PAYC,"Paycom Software, Inc.",Software and internet services,2026-11-04 16:10,after the market closed,2026-11-04,2026-11-05
+C645576,nov,EGHT,8X8 INC /DE/,Software and internet services,2026-11-04 16:13,after the market closed,2026-11-04,2026-11-05
+CB29968,nov,NTGR,"NETGEAR, INC.","Computers, storage and networking hardware",2026-11-04 16:16,after the market closed,2026-11-04,2026-11-05
+CEE0892,nov,SITM,SITIME Corp,Semiconductors and equipment,2026-11-04 16:16,after the market closed,2026-11-04,2026-11-05
+C4448C0,nov,NWSA,NEWS CORP,Telecom and media,2026-11-04 16:17,after the market closed,2026-11-04,2026-11-05
+C9299D0,nov,VIAV,VIAVI SOLUTIONS INC.,Semiconductors and equipment,2026-11-04 16:17,after the market closed,2026-11-04,2026-11-05
+CB830AC,nov,LUMN,"Lumen Technologies, Inc.",Telecom and media,2026-11-04 16:17,after the market closed,2026-11-04,2026-11-05
+C6F273C,nov,WOLF,"WOLFSPEED, INC.",Semiconductors and equipment,2026-11-04 16:20,after the market closed,2026-11-04,2026-11-05
+C1FE990,nov,EPAM,"EPAM Systems, Inc.",Software and internet services,2026-11-04 18:55,after the market closed,2026-11-04,2026-11-05
+C094119,nov,U,Unity Software Inc.,Software and internet services,2026-11-05 07:01,before the market opened,2026-11-04,2026-11-05
+C9330A0,nov,GPN,GLOBAL PAYMENTS INC,Financial technology and data,2026-11-05 07:02,before the market opened,2026-11-04,2026-11-05
+CA383CB,nov,CORZ,"Core Scientific, Inc./tx",Financial technology and data,2026-11-05 07:04,before the market opened,2026-11-04,2026-11-05
+C9EF019,nov,TRIP,"TripAdvisor, Inc.",Software and internet services,2026-11-05 07:06,before the market opened,2026-11-04,2026-11-05
+C16B8F9,nov,APPN,APPIAN CORP,Software and internet services,2026-11-05 07:13,before the market opened,2026-11-04,2026-11-05
+CF6CB9D,nov,VRSK,"Verisk Analytics, Inc.",Software and internet services,2026-11-05 07:17,before the market opened,2026-11-04,2026-11-05
+CC51745,nov,MTSI,"MACOM Technology Solutions Holdings, Inc.",Semiconductors and equipment,2026-11-05 07:33,before the market opened,2026-11-04,2026-11-05
+CF01E10,nov,PAYO,Payoneer Global Inc.,Financial technology and data,2026-11-05 07:35,before the market opened,2026-11-04,2026-11-05
+C2D818A,nov,CARS,Cars.com Inc.,Software and internet services,2026-11-05 07:45,before the market opened,2026-11-04,2026-11-05
+CA2B4EF,nov,ACLS,AXCELIS TECHNOLOGIES INC,Semiconductors and equipment,2026-11-05 08:09,before the market opened,2026-11-04,2026-11-05
+C1CECE6,nov,BILL,"BILL Holdings, Inc.",Software and internet services,2026-11-05 16:02,after the market closed,2026-11-05,2026-11-06
+C7FE216,nov,ABNB,"Airbnb, Inc.","Industrials, autos, aerospace and defence",2026-11-05 16:02,after the market closed,2026-11-05,2026-11-06
+C5654C6,nov,IREN,IREN Ltd,Financial technology and data,2026-11-05 16:03,after the market closed,2026-11-05,2026-11-06
+CBA1D5C,nov,SOUN,"SOUNDHOUND AI, INC.",Software and internet services,2026-11-05 16:04,after the market closed,2026-11-05,2026-11-06
+CE568AA,nov,AFRM,"Affirm Holdings, Inc.",Financial technology and data,2026-11-05 16:04,after the market closed,2026-11-05,2026-11-06
+C9E458C,nov,KTOS,"KRATOS DEFENSE & SECURITY SOLUTIONS, INC.","Industrials, autos, aerospace and defence",2026-11-05 16:05,after the market closed,2026-11-05,2026-11-06
+CCC2D66,nov,VSAT,VIASAT INC,Telecom and media,2026-11-05 16:05,after the market closed,2026-11-05,2026-11-06
+C442BF0,nov,BL,"BLACKLINE, INC.",Software and internet services,2026-11-05 16:06,after the market closed,2026-11-05,2026-11-06
+C6523EA,nov,AOSL,ALPHA & OMEGA SEMICONDUCTOR Ltd,Semiconductors and equipment,2026-11-05 16:06,after the market closed,2026-11-05,2026-11-06
+CCD83DB,nov,YELP,YELP INC,"Industrials, autos, aerospace and defence",2026-11-05 16:06,after the market closed,2026-11-05,2026-11-06
+CC3DEAD,nov,PCTY,Paylocity Holding Corp,Software and internet services,2026-11-05 16:07,after the market closed,2026-11-05,2026-11-06
+C5AD68C,nov,INDI,"indie Semiconductor, Inc.",Semiconductors and equipment,2026-11-05 16:08,after the market closed,2026-11-05,2026-11-06
+C750F1F,nov,FROG,JFrog Ltd,Software and internet services,2026-11-05 16:08,after the market closed,2026-11-05,2026-11-06
+CFC7883,nov,AKAM,AKAMAI TECHNOLOGIES INC,Financial technology and data,2026-11-05 16:08,after the market closed,2026-11-05,2026-11-06
+C5BC959,nov,LYFT,"Lyft, Inc.",Financial technology and data,2026-11-05 16:09,after the market closed,2026-11-05,2026-11-06
+C8C29C0,nov,TEAM,Atlassian Corp,Software and internet services,2026-11-05 16:09,after the market closed,2026-11-05,2026-11-06
+C48FF92,nov,AAOI,"APPLIED OPTOELECTRONICS, INC.",Semiconductors and equipment,2026-11-05 16:10,after the market closed,2026-11-05,2026-11-06
+C5F442A,nov,CARG,"CarGurus, Inc.",Software and internet services,2026-11-05 16:10,after the market closed,2026-11-05,2026-11-06
+CEEED3C,nov,FIVN,"Five9, Inc.",Software and internet services,2026-11-05 16:11,after the market closed,2026-11-05,2026-11-06
+C4532CB,nov,OPEN,Opendoor Technologies Inc.,Financial technology and data,2026-11-05 16:16,after the market closed,2026-11-05,2026-11-06
+C2C2D2B,nov,MCHP,MICROCHIP TECHNOLOGY INC,Semiconductors and equipment,2026-11-05 16:18,after the market closed,2026-11-05,2026-11-06
+C5A81C6,nov,NET,"Cloudflare, Inc.",Software and internet services,2026-11-05 16:18,after the market closed,2026-11-05,2026-11-06
+CD4477D,nov,DIOD,DIODES INC /DEL/,Semiconductors and equipment,2026-11-05 17:03,after the market closed,2026-11-05,2026-11-06
+C3D1DE8,nov,CHTR,"CHARTER COMMUNICATIONS, INC. /MO/",Telecom and media,2026-11-06 07:00,before the market opened,2026-11-05,2026-11-06
+C5170DD,nov,VST,Vistra Corp.,"Power, energy and electrical equipment",2026-11-06 07:01,before the market opened,2026-11-05,2026-11-06
+CBB5167,nov,WULF,TERAWULF INC.,Financial technology and data,2026-11-06 07:02,before the market opened,2026-11-05,2026-11-06
+CAC5CC1,nov,NRG,"NRG ENERGY, INC.","Power, energy and electrical equipment",2026-11-09 06:45,before the market opened,2026-11-06,2026-11-09
+CFD94C7,nov,CEG,Constellation Energy Corp,"Power, energy and electrical equipment",2026-11-09 06:53,before the market opened,2026-11-06,2026-11-09
+CBE68FA,nov,CEVA,CEVA INC,Software and internet services,2026-11-09 07:07,before the market opened,2026-11-06,2026-11-09
+C4170C9,nov,MARA,"MARA Holdings, Inc.",Financial technology and data,2026-11-09 16:05,after the market closed,2026-11-09,2026-11-10
+CF49C78,nov,SANM,SANMINA CORP,Semiconductors and equipment,2026-11-09 16:05,after the market closed,2026-11-09,2026-11-10
+CA65199,nov,RKLB,Rocket Lab Corp,"Industrials, autos, aerospace and defence",2026-11-09 16:06,after the market closed,2026-11-09,2026-11-10
+C0C7B44,nov,IHRT,"iHeartMedia, Inc.",Telecom and media,2026-11-09 16:07,after the market closed,2026-11-09,2026-11-10
+CDB5718,nov,ONTO,ONTO INNOVATION INC.,"Industrials, autos, aerospace and defence",2026-11-09 16:08,after the market closed,2026-11-09,2026-11-10
+C95A8C0,nov,TTD,"Trade Desk, Inc.",Software and internet services,2026-11-09 16:09,after the market closed,2026-11-09,2026-11-10
+CAEAE28,nov,TTWO,TAKE TWO INTERACTIVE SOFTWARE INC,Software and internet services,2026-11-09 16:10,after the market closed,2026-11-09,2026-11-10
+C8CB1DF,nov,ASTS,"AST SpaceMobile, Inc.",Telecom and media,2026-11-09 16:49,after the market closed,2026-11-09,2026-11-10
+CA2F8CD,nov,CRWV,"CoreWeave, Inc.",Software and internet services,2026-11-10 16:05,after the market closed,2026-11-10,2026-11-11
+C84AB56,nov,SLAB,SILICON LABORATORIES INC.,Semiconductors and equipment,2026-11-10 16:07,after the market closed,2026-11-10,2026-11-11
+CA600C4,nov,DGII,DIGI INTERNATIONAL INC,"Computers, storage and networking hardware",2026-11-12 09:23,before the market opened,2026-11-11,2026-11-12
+C55A062,nov,AMAT,APPLIED MATERIALS INC /DE,Semiconductors and equipment,2026-11-12 16:02,after the market closed,2026-11-12,2026-11-13
+CAA335B,nov,CBRS,Cerebras Systems Inc.,Semiconductors and equipment,2026-11-12 16:03,after the market closed,2026-11-12,2026-11-13
+C05AB06,nov,CSCO,"CISCO SYSTEMS, INC.","Computers, storage and networking hardware",2026-11-12 16:06,after the market closed,2026-11-12,2026-11-13
+C6ADE39,nov,NVDA,NVIDIA CORP,Semiconductors and equipment,2026-11-17 16:20,after the market closed,2026-11-17,2026-11-18
+C78DBBC,nov,KLIC,KULICKE & SOFFA INDUSTRIES INC,Semiconductors and equipment,2026-11-18 16:06,after the market closed,2026-11-18,2026-11-19
+CBEA8A8,nov,PANW,Palo Alto Networks Inc,"Computers, storage and networking hardware",2026-11-18 16:37,after the market closed,2026-11-18,2026-11-19
+C8F2DD1,nov,ESTC,Elastic N.V.,Software and internet services,2026-11-19 16:07,after the market closed,2026-11-19,2026-11-20
+CABC3A4,nov,INTU,INTUIT INC.,Software and internet services,2026-11-19 16:08,after the market closed,2026-11-19,2026-11-20
+CCDC8C3,nov,KEYS,"Keysight Technologies, Inc.","Industrials, autos, aerospace and defence",2026-11-19 16:09,after the market closed,2026-11-19,2026-11-20
+C669A30,nov,CRWD,"CrowdStrike Holdings, Inc.",Software and internet services,2026-11-23 06:04,before the market opened,2026-11-20,2026-11-23
+CBD3A96,nov,ZS,"Zscaler, Inc.",Software and internet services,2026-11-23 07:33,before the market opened,2026-11-20,2026-11-23
+CFC7B9B,nov,ZM,"Zoom Communications, Inc.",Software and internet services,2026-11-23 16:05,after the market closed,2026-11-23,2026-11-24
+CF21614,nov,HPE,Hewlett Packard Enterprise Co,"Computers, storage and networking hardware",2026-11-23 16:12,after the market closed,2026-11-23,2026-11-24
+CB0C322,nov,SMTC,SEMTECH CORP,Semiconductors and equipment,2026-11-23 16:15,after the market closed,2026-11-23,2026-11-24
+C5EF25F,nov,ADI,ANALOG DEVICES INC,Semiconductors and equipment,2026-11-24 07:03,before the market opened,2026-11-23,2026-11-24
+CB456A5,nov,ADSK,"Autodesk, Inc.",Software and internet services,2026-11-24 16:05,after the market closed,2026-11-24,2026-11-25
+C010B1C,nov,CLSK,"CLEANSPARK, INC.",Financial technology and data,2026-11-24 16:10,after the market closed,2026-11-24,2026-11-25
+CBEDA8A,nov,HPQ,HP INC,"Computers, storage and networking hardware",2026-11-24 16:17,after the market closed,2026-11-24,2026-11-25
