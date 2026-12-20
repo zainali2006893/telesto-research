@@ -7,6 +7,8 @@ fired shows up here as one row. Each row has a status:
     working    running now
     needs_you  a draft to review, or a conversation where it is your turn to reply
     error      it failed, was blocked, or its output failed the house-rules check
+    partial    partly done: a run that stopped part way (e.g. the usage limit ran out) with useful parts saved;
+               "Finish this run" does only what is missing
     queued     waiting for the job in front of it
     done       finished, nothing waiting on you (or you marked it done)
 
@@ -30,8 +32,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 e = html.escape
-STATUSES = ("working", "needs_you", "error", "queued", "done")
-STATUS_WORD = {"working": "Working", "needs_you": "Needs you", "error": "Error", "queued": "Queued", "done": "Done"}
+STATUSES = ("working", "needs_you", "partial", "error", "queued", "done")
+STATUS_WORD = {"working": "Working", "needs_you": "Needs you", "partial": "Partly done", "error": "Error",
+               "queued": "Queued", "done": "Done"}
 FILTERS = (("all", "All"),) + tuple((k, STATUS_WORD[k]) for k in STATUSES)
 MAX_RUNS = 200
 MAX_CHATS = 60
@@ -144,7 +147,25 @@ def _run_task(pod: Path, r: dict, pending: dict[str, set]) -> dict:
             result = {"label": "Result", "file": Path(out).name, "ticker": t}
     if r.get("offense") and t:   # a whole-team run: its report opens in the viewer
         result = {"label": "Open the report", "offense": r["offense"], "ticker": t, "file": "report.md"}
-        if status == "needs_you":
+        try:
+            import offense
+            rd = offense.run_dir_of(pod, t, r["offense"])
+            pr = offense.progress(rd) if rd else None
+        except Exception:   # a half-written run folder must not break the inbox
+            pr = None
+        if pr and pr["word"] == "working":
+            status = "working"
+        elif pr and pr["word"] in ("paused", "partly done") and r.get("status") != "running":
+            status = "partial"
+            check = ""
+            line = ("Paused when the Claude usage limit ran out." if pr["word"] == "paused" else
+                    "Stopped part way. What was written is saved and can be opened.")
+            r = {**r, "message": line + " Finish this run does only the missing parts.",
+                 "problems": [f"Still to do: {', '.join(pr['missing'])}"]}
+            result["label"] = "Open what is done so far"
+        elif pr and not pr["missing"]:
+            status = "done"
+        elif status == "needs_you":
             status = "done"
     if r.get("fired_by"):
         kind = "Standing request"
@@ -212,7 +233,7 @@ def items(pod: Path, current: dict | None = None, pending_jobs: list[dict] | Non
     out: list[dict] = []
     for i, j in enumerate(pending_jobs or []):
         who = (_agent_name(j.get("agent", "")) if j.get("kind") == "agent" else
-               "Offensive research team" if j.get("kind") == "offense" else "Run all ready")
+               "Offensive research team" if j.get("kind") in ("offense", "offense_finish") else "Run all ready")
         t = j.get("ticker", "")
         out.append({"id": f"queue:{i}-{j.get('agent', 'auto')}-{t or 'desk'}", "source": "queue",
                     "kind": "Standing request" if j.get("fired_by") else ("You asked" if j.get("request") else "Research run"),
@@ -311,6 +332,10 @@ def detail_html(x: dict) -> str:
         parts.append(f"<button class='run' onclick='resumeChat({e(json.dumps(x['chat']), quote=True)})'>Open the conversation</button> ")
     btns = []
     tid = e(json.dumps(x["id"]), quote=True)
+    if x["status"] == "partial" and (x.get("result") or {}).get("offense"):
+        res_ = x["result"]
+        btns.append(f"<button class='run' onclick='offFinish({e(json.dumps(res_['ticker']), quote=True)},"
+                    f"{e(json.dumps(res_['offense']), quote=True)})'>Finish this run</button>")
     if x["status"] == "error" and x.get("agent") and x["agent"] != "OFFENSE" and x["source"] == "run":
         btns.append(f"<button class='run' onclick='taskRetry({e(json.dumps(x['agent']), quote=True)},"
                     f"{e(json.dumps(x['ticker']), quote=True)})'>Try again</button>")
@@ -367,11 +392,11 @@ CSS = """
 .tk-row.st-done .t{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 50%,transparent)}
 .tk-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--muted)}
 .tk-dot.working{background:var(--accent);animation:tkpulse 1.2s ease-in-out infinite}.tk-dot.needs_you{background:var(--warn)}
-.tk-dot.error{background:var(--crit)}.tk-dot.queued{background:transparent;border:1.5px solid var(--muted)}.tk-dot.done{background:var(--good)}
+.tk-dot.error{background:var(--crit)}.tk-dot.partial{background:var(--warn)}.tk-dot.queued{background:transparent;border:1.5px solid var(--muted)}.tk-dot.done{background:var(--good)}
 @keyframes tkpulse{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.tk-dot.working{animation:none}}
 .tk-detail{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 22px;min-height:240px}
 .tk-h{font:500 21px/1.3 var(--serif);margin:4px 0 6px}
-.tk-st{font-weight:600}.tk-st.working{color:var(--accent)}.tk-st.needs_you{color:var(--warn)}.tk-st.error{color:var(--crit)}.tk-st.done{color:var(--good)}
+.tk-st{font-weight:600}.tk-st.working{color:var(--accent)}.tk-st.needs_you{color:var(--warn)}.tk-st.error{color:var(--crit)}.tk-st.partial{color:var(--warn)}.tk-st.done{color:var(--good)}
 .tk-you{background:var(--card2);border-radius:10px;padding:10px 14px;margin:14px 0}.tk-you p{margin:4px 0 0}
 .tk-file{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:14px 0;cursor:pointer;max-width:520px}
 .tk-file:hover{border-color:var(--accent)}.tk-fi{font-size:18px;color:var(--accent)}.tk-file div{flex:1}.tk-open{color:var(--accent);font-weight:600;font-size:12.5px}
@@ -387,7 +412,7 @@ function taskFilter(f){ TK.f=f; [].forEach.call(document.querySelectorAll('.tk-c
 function taskLoad(){ if(!document.getElementById('tk-list')) return;
   api('/api/tasks/list',{}).then(function(j){ if(!j.ok) return; TK.items=j.items;
     Object.keys(j.counts).forEach(function(k){ var n=document.getElementById('tkn-'+k); if(n) n.textContent=j.counts[k]||''; });
-    var b=document.getElementById('tasks-badge'); if(b) b.textContent=(j.counts.needs_you+j.counts.error)||'';
+    var b=document.getElementById('tasks-badge'); if(b) b.textContent=(j.counts.needs_you+(j.counts.partial||0)+j.counts.error)||'';
     taskDraw(); }); }
 function taskDraw(){ var l=document.getElementById('tk-list'); if(!l) return;
   var xs=TK.items.filter(function(x){ return TK.f==='all'||x.status===TK.f; });

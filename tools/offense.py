@@ -24,6 +24,13 @@ Usage:
     python3 tools/offense.py start CBRS --thesis-file my_thesis.md [--stance thesis|bear] [--specialists 6]
     python3 tools/offense.py list CBRS
     python3 tools/offense.py check CBRS <run id>
+    python3 tools/offense.py finish CBRS <run id>    # do only the parts a cut-off run is missing
+
+A run can stop part way (Zain's 15 Dec CBRS run hit the 5-hour usage limit after the lead and one specialist).
+When a role's reply says the usage limit ran out, the team stops at once (no fix attempts that can't work) and the
+run is marked "paused". "Finish this run" (finish(), the app's button) reruns only the roles whose files are missing
+or fail their check, tells a cut-off specialist to reuse what it left in its work folder, and then redoes the short
+seller and the editor if anything they depend on changed.
 Set POD_CLAUDE to use a different claude binary (tests use a fake one).
 """
 from __future__ import annotations
@@ -79,6 +86,9 @@ SECRET_ENV = re.compile(r"ALPACA|APCA|BROKER", re.I)
 # flags anything that went near the keys or a broker (shown on the run; nothing is hidden).
 SECRET_USE = re.compile(r"(?<![\w])\.env\b|alpaca|apca|/v2/order|data/positions", re.I)
 RID_RE = re.compile(r"^\d{8}-\d{6}_(thesis|bear)$")
+# Claude Code's reply when the plan's usage runs out ("You've hit your 5-hour limit · resets 9pm (Europe/London)")
+LIMIT_RE = re.compile(r"(?i)hit your [\w -]{0,20}limit|out of (?:usage|extra usage)? ?credits|usage limit reached")
+STALE_RUNNING_S = 3 * 3600    # a "running" run with no update for this long was cut off (the app was closed)
 MAX_THESIS = 6000
 MAX_IMG_BYTES = 4_000_000
 
@@ -418,12 +428,31 @@ def fix_prompt(problems: list[str]) -> str:
             + "\n\nFix every one in the same files (edit them; keep everything that was right), then stop.\n")
 
 
+class UsageLimit(Exception):
+    """Claude Code said the plan's usage limit ran out."""
+
+
+def limit_message(said: str) -> str:
+    m = re.search(r"(?i)resets?\s+([^·|\n]{1,40})", said or "")
+    when = f" (Claude says it resets {m.group(1).strip()})" if m else ""
+    return (f"Paused: your Claude usage limit ran out{when}. Nothing is lost. Once it resets, press "
+            "Finish this run and only the missing parts are done.")
+
+
 class Team:
     """One offensive run: the roles one after another (specialists a few at a time), each checked, logged and
     sent back to fix what the checker found at most FIXES times."""
 
     def __init__(self, pod: Path, ticker: str, thesis: str, stance: str = "thesis", n: int = DEFAULT_SPECIALISTS,
-                 parallel: int = DEFAULT_PARALLEL, on_line=None, today: dt.date | None = None):
+                 parallel: int = DEFAULT_PARALLEL, on_line=None, today: dt.date | None = None, finish: str = ""):
+        self.finishing = bool(finish)
+        if finish:   # pick up a run that stopped part way: same folder, thesis, team size and date
+            d = run_dir_of(pod, ticker.upper(), finish)
+            old = load_state(d) if d else {}
+            if not old:
+                raise ValueError("That run isn't on file.")
+            thesis, stance, n = old.get("thesis", ""), old.get("stance", "thesis"), old.get("specialists", n)
+            today = today or dt.date.fromisoformat((old.get("started") or dt.date.today().isoformat())[:10])
         self.pod, self.ticker = pod, ticker.upper()
         self.thesis = (thesis or "").strip()[:MAX_THESIS]
         self.stance = stance if stance in STANCES else "thesis"
@@ -431,8 +460,8 @@ class Team:
         self.parallel = max(1, min(self.n, int(parallel or DEFAULT_PARALLEL)))
         self.say = on_line or (lambda s: None)
         self.today = today or dt.date.today()
-        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-        self.rid = f"{stamp}_{self.stance}"
+        stamp = finish.split("_", 1)[0] if finish else dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.rid = finish or f"{stamp}_{self.stance}"
         self.run_dir = offense_dir(pod, self.ticker) / self.rid
         self.log_dir = pod / "runs" / f"{stamp}_{AGENT}_{self.ticker}"
         self.lock = threading.Lock()
@@ -448,6 +477,13 @@ class Team:
                     "started": self.state["started"], "status": "running", "message": "", "check": "",
                     "problems": [], "output": "", "offense": self.rid, "ended": "",
                     "request": f"Offensive research ({STANCE_LABEL[self.stance]}): {self.thesis[:200]}"}
+        if finish:
+            for k in ("started", "branches", "secret_flags"):
+                if k in old:
+                    self.state[k] = old[k]
+            self.state["roles"] = old.get("roles") or {}
+            self.state["finished_parts"] = old.get("finished_parts", 0) + 1
+            self.rec["started"] = self.state["started"]
 
     # -- records
     def _save(self, message: str = "") -> None:
@@ -471,14 +507,20 @@ class Team:
         total = None
         probs: list[str] = []
         cmd, text = command(role, self.pod), prompt
-        with open(self.log_dir / f"{key}.log", "w", encoding="utf-8") as log, \
-                open(self.log_dir / f"{key}.events.jsonl", "w", encoding="utf-8") as events:
+        with open(self.log_dir / f"{key}.log", "a", encoding="utf-8") as log, \
+                open(self.log_dir / f"{key}.events.jsonl", "a", encoding="utf-8") as events:
+            if self.finishing:
+                log.write(f"\n== finishing the run, {dt.datetime.now().isoformat(timespec='seconds')} ==\n")
             log.write(f"$ {' '.join(shlex.quote(c) for c in cmd[:2])} ... ({role})\n\n")
             for attempt in range(FIXES + 1):
                 ev = agent_runner._stream(cmd, self.pod, text, log, events, rec, tools,
                                           lambda s: None, env=env_for_agents(), timeout_s=ROLE_TIMEOUT_S)
                 if ev is not None:
                     total = agent_runner.add_usage(total, usage.from_result(ev))
+                said = f"{(ev or {}).get('result') or ''} {rec.get('last_words') or ''}"
+                if LIMIT_RE.search(said):     # out of usage: a fix attempt can't work, so stop the whole team now
+                    rec["limit"] = said.strip()[:200]
+                    break
                 probs = check()
                 if rec.get("not_logged_in") or not probs or attempt == FIXES or not (ev or {}).get("session_id"):
                     break
@@ -492,6 +534,12 @@ class Team:
                 self.state.setdefault("secret_flags", []).extend(f"{key}: {h}" for h in hits)
         u = {**(total or {}), "tools": tools}
         usage.record(self.pod, "run", AGENT, self.ticker, u, note=f"{self.rid}:{key}")
+        if rec.get("limit"):
+            self._role(key, status="paused", problems=["stopped: the Claude usage limit ran out"],
+                       ended=dt.datetime.now().isoformat(timespec="seconds"), usage=total or {},
+                       stop="usage limit", last_words=rec["limit"])
+            self._save()
+            raise UsageLimit(rec["limit"])
         ok = not probs
         self._role(key, status="ok" if ok else "problems", problems=probs[:20],
                    ended=dt.datetime.now().isoformat(timespec="seconds"), usage=total or {},
@@ -527,13 +575,22 @@ class Team:
             (self.run_dir / "specialists").mkdir(parents=True, exist_ok=True)
             (self.run_dir / "work").mkdir(exist_ok=True)
             self.log_dir.mkdir(parents=True, exist_ok=True)
-            (self.run_dir / "brief.md").write_text(
-                f"# Brief: {self.ticker} ({STANCE_LABEL[self.stance]}, {self.today})\n\n"
-                + fill(self.rp["Mission"], self.values) + "\n", encoding="utf-8")
-            self._save("The lead analyst is building the issue tree.")
+            if not (self.run_dir / "brief.md").exists():
+                (self.run_dir / "brief.md").write_text(
+                    f"# Brief: {self.ticker} ({STANCE_LABEL[self.stance]}, {self.today})\n\n"
+                    + fill(self.rp["Mission"], self.values) + "\n", encoding="utf-8")
+            self._save("Finishing the parts this run is missing." if self.finishing
+                       else "The lead analyst is building the issue tree.")
             before, raw_before, t0 = agent_runner.snapshot(pod), agent_runner.raw_state(pod), time.time()
             try:
                 self._team()
+            except UsageLimit as ex:
+                self.state["status"] = self.rec["status"] = "paused"
+                self.state["ended"] = self.rec["ended"] = dt.datetime.now().isoformat(timespec="seconds")
+                self.rec["check"] = ""
+                self.rec["problems"] = []
+                self._save(limit_message(str(ex)))
+                self.say("PAUSED: " + self.state["message"])
             finally:
                 self.state["your_files_changed"] = agent_runner.restore(pod, before, self.log_dir / "quarantine",
                                                                         since=t0)
@@ -561,14 +618,21 @@ class Team:
                          + "; ".join(self.state["secret_flags"][:3]))
         if flags:
             self._save("; ".join([self.state["message"]] + flags))
-        return {"ok": self.state["status"] == "finished", "message": self.state["message"], "id": self.rid}
+        return {"ok": self.state["status"] == "finished", "message": self.state["message"], "id": self.rid,
+                "status": self.state["status"]}
 
     def _team(self) -> None:
         rd, today = self.run_dir, self.today
+        redone = False      # did anything the short seller and editor build on change in this pass?
         # 1. Lead
         self.state["stage"] = "lead"
-        self.say("Lead analyst: building the issue tree")
-        self.call("lead", "lead", prompt_for("Lead", self.values, self.rp), lambda: check_lead(rd, self.n, today))
+        if self.finishing and (rd / "lead.md").exists() and (rd / "branches.json").exists() \
+                and self.state["roles"].get("lead", {}).get("status") == "ok":
+            self.say("Lead analyst: already done")
+        else:
+            self.say("Lead analyst: building the issue tree")
+            self.call("lead", "lead", prompt_for("Lead", self.values, self.rp), lambda: check_lead(rd, self.n, today))
+            redone = True
         try:
             branches = load_branches(rd)[:MAX_SPECIALISTS]
         except ValueError as ex:
@@ -591,9 +655,19 @@ class Team:
                     "branch_question": b.get("question", ""), "branch_why": b.get("why", ""),
                     "branch_method": b.get("method", ""), "work_dir": work.relative_to(self.pod).as_posix(),
                     "out": out.relative_to(self.pod).as_posix()}
+            prompt = prompt_for("Specialist", vals, self.rp)
+            if self.finishing and not check_specialist(out, rd, bid, today):
+                self.say(f"Specialist {bid}: already done")
+                self._role(f"specialist_{bid}", status="ok", problems=[])
+                return True
+            if self.finishing and any(p.is_file() for p in work.rglob("*")):
+                prompt += (f"\nAn earlier attempt at this branch was cut off (the usage limit ran out) before it wrote "
+                           f"{out.name}. Its scripts, data and charts are still in `{vals['work_dir']}`: read them "
+                           f"first, reuse whatever holds up, and only redo what is missing or wrong.\n")
             self.say(f"Specialist {bid}: {b.get('title', '')}")
+            changed.append(bid)
             try:
-                return self.call(f"specialist_{bid}", "specialist", prompt_for("Specialist", vals, self.rp),
+                return self.call(f"specialist_{bid}", "specialist", prompt,
                                  lambda: check_specialist(out, rd, bid, today))
             except RuntimeError:
                 raise
@@ -601,8 +675,10 @@ class Team:
                 self._role(f"specialist_{bid}", status="error", problems=[f"{ex.__class__.__name__}: {ex}"])
                 return False
 
+        changed: list[str] = []
         with cf.ThreadPoolExecutor(max_workers=self.parallel) as ex:
             done = list(ex.map(one, branches))
+        redone = redone or bool(changed)
         wrote = [b for b in branches if specialist_file(rd, b).exists()]
         self._save(f"Specialists done: {sum(done)} of {len(branches)} passed their check.")
         if not wrote:
@@ -611,18 +687,27 @@ class Team:
         self.state["stage"] = "short seller"
         self._save("The short seller is attacking the findings.")
         vals = {**self.values, "files": file_list(rd, self.pod)}
-        self.call("short_seller", "short", prompt_for("Short seller", vals, self.rp), lambda: check_short(rd, today))
+        if self.finishing and not redone and not check_short(rd, today):
+            self.say("Short seller: already done")
+        else:
+            self.call("short_seller", "short", prompt_for("Short seller", vals, self.rp), lambda: check_short(rd, today))
+            redone = True
         # 4. Editor
         self.state["stage"] = "editor"
         self._save("The PM/editor is writing the report and the judgement log.")
         vals = {**self.values, "files": file_list(rd, self.pod)}
-        ok = self.call("editor", "editor", prompt_for("Editor", vals, self.rp), lambda: check_editor(rd, today))
+        if self.finishing and not redone and not check_editor(rd, today):
+            ok = True
+            self._role("editor", status="ok", problems=[])
+        else:
+            ok = self.call("editor", "editor", prompt_for("Editor", vals, self.rp), lambda: check_editor(rd, today))
         bad = [k for k, v in self.state["roles"].items() if v.get("status") != "ok"]
         self.rec["check"] = "PASS" if ok else "FAIL"
         self.rec["problems"] = (self.state["roles"].get("editor", {}).get("problems") or [])[:6]
         self.rec["output"] = (rd / "report.md").relative_to(self.pod).as_posix() if (rd / "report.md").exists() else ""
-        msg = ("Report written" + (f"; {len(bad)} role(s) still had checker problems ({', '.join(bad)})" if bad else
-                                   ", every role passed its check") + ".")
+        head = "Report written" if (rd / "report.md").exists() else "No final report yet"
+        msg = (head + (f"; {len(bad)} part(s) still had checker problems ({', '.join(bad)})" if bad else
+                       ", every role passed its check") + ".")
         self._end("finished", msg)
 
     def _end(self, status: str, message: str) -> None:
@@ -636,6 +721,69 @@ class Team:
 def start(pod: Path, ticker: str, thesis: str, stance: str = "thesis", n: int = DEFAULT_SPECIALISTS,
           parallel: int = DEFAULT_PARALLEL, on_line=None) -> dict:
     return Team(pod, ticker, thesis, stance, n, parallel, on_line).run()
+
+
+def is_stale(st: dict, run_dir: Path) -> bool:
+    """A 'running' run whose state file hasn't moved for hours: the app was closed under it."""
+    try:
+        return time.time() - (run_dir / "state.json").stat().st_mtime > STALE_RUNNING_S
+    except OSError:
+        return True
+
+
+def missing_parts(run_dir: Path, st: dict | None = None) -> list[str]:
+    """Plain names of the parts of a run that aren't done (file missing or failing its check). [] = complete."""
+    st = st if st is not None else load_state(run_dir)
+    try:
+        today = dt.date.fromisoformat((st.get("started") or "")[:10])
+    except ValueError:
+        today = dt.date.today()
+    out = []
+    if check_lead(run_dir, int(st.get("specialists") or DEFAULT_SPECIALISTS), today) and \
+            not ((run_dir / "lead.md").exists() and (run_dir / "branches.json").exists()):
+        out.append("lead analyst")
+    for b in st.get("branches", []):
+        if check_specialist(run_dir / b["file"], run_dir, b["id"], today):
+            out.append(f"specialist {b['id']}")
+    if check_short(run_dir, today):
+        out.append("short seller")
+    if check_editor(run_dir, today):
+        out.append("final report")
+    return out
+
+
+def progress(run_dir: Path) -> dict:
+    """What the app shows for a run: word (Working / Paused / Partly done / Finished / Failed), missing parts and
+    whether Finish this run makes sense."""
+    st = load_state(run_dir)
+    status = st.get("status", "")
+    running = status == "running" and not is_stale(st, run_dir)
+    miss = [] if running else missing_parts(run_dir, st)
+    has_work = (run_dir / "lead.md").exists()
+    if running:
+        word = "working"
+    elif status == "paused":
+        word = "paused"
+    elif miss and has_work:
+        word = "partly done"
+    elif miss:
+        word = "failed"
+    else:
+        word = "finished"
+    return {"word": word, "missing": miss, "can_finish": bool(miss) and not running, "status": status}
+
+
+def finish(pod: Path, ticker: str, rid: str, parallel: int = DEFAULT_PARALLEL, on_line=None) -> dict:
+    """Do only what a run that stopped part way is missing (see the top of this file)."""
+    d = run_dir_of(pod, ticker.upper(), rid)
+    if not d:
+        return {"ok": False, "message": "That run isn't on file."}
+    p = progress(d)
+    if p["word"] == "working":
+        return {"ok": False, "message": "That run is still working."}
+    if not p["missing"]:
+        return {"ok": True, "message": "Nothing to finish: every part of that run is done.", "id": rid}
+    return Team(pod, ticker, "", parallel=parallel, on_line=on_line, finish=rid).run()
 
 
 # ---------- the app ----------
@@ -702,6 +850,77 @@ def files_of(run_dir: Path) -> list[tuple[str, str]]:
     return out
 
 
+WORK_KINDS = {".csv", ".md", ".txt", ".py", ".json", ".png", ".jpg", ".jpeg", ".svg"}   # work files the viewer opens
+MAX_WORK_BYTES = 600_000
+# a file path the agents print in `code`: raw filings, the pod's price files, or the run's own work files
+PATH_CODE = re.compile(r"<code>((?:names/[A-Z0-9.\-]+/(?:raw|packet)/|raw/|data/prices/|data/trackers/|"
+                       r"(?:names/[A-Z0-9.\-]+/agents/offense/[\w.\-]+/)?(?:work|specialists)/)[^<\s][^<]*?)</code>")
+
+
+def _work_file(d: Path, rel: str) -> Path | None:
+    """A file under the run's work/ or specialists/ folder that the viewer may show, or None."""
+    rel = re.sub(r"^names/[A-Z0-9.\-]+/agents/offense/[\w.\-]+/", "", rel.strip())
+    if not re.match(r"^(work|specialists)/", rel):
+        return None
+    p = (d / rel).resolve()
+    if p.is_file() and p.is_relative_to(d.resolve()) and p.suffix.lower() in WORK_KINDS:
+        return p
+    return None
+
+
+def _short_label(path: str) -> str:
+    import dashboard
+    name = path.rsplit("/", 1)[-1]
+    if "/raw/" in "/" + path or path.startswith("raw/"):
+        return dashboard._compact_src_label(path)
+    if path.startswith("data/prices/"):
+        return f"Prices {re.sub(r'[.]csv$', '', name)}"
+    return name if len(name) <= 40 else name[:38] + "…"
+
+
+def link_paths(html_text: str, ticker: str, rid: str, d: Path) -> str:
+    """File paths printed in full (`names/CBRS/raw/2026-12-05/CBRS_SEC_10Q_...htm`) become short chips: a raw
+    filing opens in the source viewer, one of the run's own files opens here; the full path shows on hover."""
+    def one(m):
+        path = html.unescape(m.group(1)).strip()
+        label = e(_short_label(path))
+        if "/raw/" in "/" + path or "/packet/" in path:
+            return (f"<span class='srclink srctext offsrc' role='button' tabindex='0' data-ref='{e(path)}' data-near='' "
+                    f"title='{e(path)}. Click to open it.'>{label}</span>")
+        if _work_file(d, path):
+            rel = re.sub(r"^names/[A-Z0-9.\-]+/agents/offense/[\w.\-]+/", "", path)
+            js = f"offView({json.dumps(ticker)},{json.dumps(rid)},{json.dumps(rel)})"
+            return (f"<span class='offsrc offfile' role='button' tabindex='0' onclick='{e(js)}' "
+                    f"title='{e(path)}. Click to open it.'>{label}</span>")
+        return f"<span class='offsrc' title='{e(path)}'>{label}</span>"
+    return PATH_CODE.sub(one, html_text)
+
+
+def _work_html(p: Path, d: Path) -> str:
+    if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".svg"}:
+        return _img(p.relative_to(d).as_posix(), p.name, d, d)
+    if p.stat().st_size > MAX_WORK_BYTES:
+        return f"<p class='muted'>Too big to show here ({p.stat().st_size:,} bytes). It is in the run folder.</p>"
+    if p.suffix == ".csv":
+        return _csv_html(p)
+    if p.suffix == ".md":
+        return _md_with_images(p.read_text(encoding="utf-8", errors="replace"), d, p.parent)
+    return f"<pre class='offpre'>{e(p.read_text(encoding='utf-8', errors='replace'))}</pre>"
+
+
+def status_html(ticker: str, rid: str, pr: dict) -> str:
+    """The line at the top of a run: partly done / paused, what is missing, and the Finish this run button."""
+    if not pr["missing"] or pr["word"] in ("working", "finished"):
+        return ""
+    what = ", ".join(pr["missing"])
+    lead = {"paused": "Paused when your usage limit ran out.", "partly done": "Partly done.",
+            "failed": "This run stopped before anything useful was written."}.get(pr["word"], "")
+    js = f"offFinish({json.dumps(ticker)},{json.dumps(rid)})"
+    return (f"<div class='offstatus'><div><b>{e(lead)}</b> Still to do: {e(what)}. Finish this run does only those "
+            f"parts (specialists cut off part way reuse what they left behind) and keeps everything already written."
+            f"</div><button class='run' onclick='{e(js)}'>Finish this run</button></div>")
+
+
 def view(pod: Path, ticker: str, rid: str, file: str = "") -> dict:
     d = run_dir_of(pod, ticker, rid)
     if not d:
@@ -709,18 +928,25 @@ def view(pod: Path, ticker: str, rid: str, file: str = "") -> dict:
     tabs = files_of(d)
     if not tabs:
         return {"ok": False, "message": "Nothing written yet: the lead analyst is still on the issue tree."}
-    file = file or tabs[0][1]
-    p = (d / file).resolve()
-    if not p.is_relative_to(d.resolve()) or not p.is_file() or file not in {f for _, f in tabs}:
+    file = file if file and (file in {f for _, f in tabs} or _work_file(d, file)) else ("" if file else tabs[0][1])
+    if not file:
         return {"ok": False, "message": "Not a file of this run."}
-    body = _csv_html(p) if p.suffix == ".csv" else _md_with_images(p.read_text(encoding="utf-8", errors="replace"), d, p.parent)
+    p = (d / file).resolve()
+    if not p.is_relative_to(d.resolve()) or not p.is_file():
+        return {"ok": False, "message": "Not a file of this run."}
+    if file in {f for _, f in tabs}:
+        body = _csv_html(p) if p.suffix == ".csv" else _md_with_images(p.read_text(encoding="utf-8", errors="replace"), d, p.parent)
+    else:
+        body = f"<div class='kick'>Work file</div><h3 class='offwh'>{e(file)}</h3>" + _work_html(p, d)
+    body = link_paths(body, ticker, rid, d)
     st = load_state(d)
+    pr = progress(d)
     nav = "".join(f"<button class='run{'' if f == file else ' ghost'}' onclick=\"offView({e(json.dumps(ticker))},"
                   f"{e(json.dumps(rid))},{e(json.dumps(f))})\">{e(lab)}</button>" for lab, f in tabs)
     head = (f"<div class='help'>{e(STANCE_LABEL.get(st.get('stance'), ''))} · started {e(st.get('started', '')[:16].replace('T', ' '))}"
-            f" · {e(st.get('status', ''))} · folder <code>{e(d.relative_to(pod).as_posix())}</code></div>")
-    return {"ok": True, "title": f"{ticker} offensive research", "html": head + f"<div class='offnav'>{nav}</div>"
-            f"<div class='offbody'>{body}</div>"}
+            f" · {e(pr['word'])}</div>")
+    return {"ok": True, "title": f"{ticker} offensive research", "html": head + status_html(ticker, rid, pr)
+            + f"<div class='offnav'>{nav}</div><div class='offbody'>{body}</div>"}
 
 
 STAGE_WORDS = {"lead": "lead analyst on the issue tree", "specialists": "specialists at work",
@@ -735,13 +961,15 @@ def card_html(pod: Path, ticker: str, have: bool = True) -> str:
     rows = []
     for r in runs[:12]:
         stg = STAGE_WORDS.get(r.get("stage", ""), r.get("stage", ""))
-        status = r.get("status", "")
-        word = {"running": f"working: {stg}", "finished": "finished", "failed": "failed"}.get(status, status)
+        pr = progress(offense_dir(pod, t) / r["id"])
+        word = f"working: {stg}" if pr["word"] == "working" else pr["word"]
         bits = sum(1 for v in (r.get("roles") or {}).values() if v.get("status") == "ok")
         rows.append(f"<tr><td>{e(r.get('started', '')[:16].replace('T', ' '))}</td><td>{e(STANCE_LABEL.get(r.get('stance'), ''))}</td>"
                     f"<td>{e(word)}</td><td class='small muted'>{e((r.get('message') or '')[:160])}</td>"
                     f"<td>{bits} role(s) passed</td><td><button class='run ghost' onclick=\"offView({e(json.dumps(t))},"
-                    f"{e(json.dumps(r['id']))},'')\">Open</button></td></tr>")
+                    f"{e(json.dumps(r['id']))},'')\">Open</button>"
+                    + (f" <button class='run' onclick=\"offFinish({e(json.dumps(t))},{e(json.dumps(r['id']))})\">"
+                       f"Finish this run</button>" if pr["can_finish"] else "") + "</td></tr>")
     table = (f"<div class='scroll'><table><thead><tr><th>Started</th><th>Stance</th><th>Status</th><th>Latest</th>"
              f"<th>Checks</th><th></th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>" if rows else
              "<p class='muted small'>No runs yet.</p>")
@@ -772,14 +1000,28 @@ function offStart(t){ var th=document.getElementById('off_thesis_'+t), st=docume
     toast(j.message); if(j.ok) after(j); }); }
 function offView(t,id,f){ api('/api/offense/view',{ticker:t,id:id,file:f||''}).then(function(j){ if(!j.ok){toast(j.message);return;}
   drawer("<div class='head'><h2>"+esc(j.title)+"</h2><button class='run ghost' onclick='closeDrawer()' aria-label='Close'>&#x2715; Close</button></div>"+j.html);
-  document.body.classList.add('drawer-wide'); }); }
+  document.body.classList.add('drawer-wide'); var b=document.querySelector('#drawer .offbody'); if(b) b.scrollTop=0; }); }
+function offFinish(t,id){ api('/api/offense/finish',{ticker:t,id:id}).then(function(j){ toast(j.message); if(j.ok) after(j); }); }
 """
 
 CSS = """
 .offense summary{cursor:pointer}
 .offense textarea{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line,#ddd);margin:4px 0 8px}
 .offrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:8px 0}
-.offnav{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+.offnav{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px;flex:none}
+/* The run viewer scrolls inside the drawer: the drawer is fixed to the window, so without this the bottom of a
+   long report was cut off and could not be reached (Zain, 2026-12-20, Mac app). */
+#drawer .offbody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:6px}
+#drawer .offbody+*{flex:none}
+.offstatus{display:flex;gap:12px;align-items:center;justify-content:space-between;flex:none;margin:8px 0 4px;
+padding:10px 12px;border:1px solid var(--line,#ddd);border-left:3px solid var(--warn,#b7791f);border-radius:8px;font-size:13px}
+.offstatus .run{white-space:nowrap}
+.offsrc{display:inline-block;font:12px/1.5 Inter,system-ui,sans-serif;padding:0 7px;border:1px solid var(--line,#ddd);
+border-radius:99px;color:var(--ink2,#555);background:var(--card2,#f6f5f2);white-space:nowrap;vertical-align:baseline}
+.offsrc.srclink,.offsrc.offfile{cursor:pointer;color:var(--accent,#4A47A3)}
+.offsrc.srclink:hover,.offsrc.offfile:hover{border-color:var(--accent,#4A47A3)}
+.offpre{white-space:pre-wrap;font:12px/1.5 'JetBrains Mono',ui-monospace,monospace;background:var(--card2,#f6f5f2);
+padding:10px;border-radius:8px}.offwh{margin:2px 0 10px;font-size:15px}
 .offimg{margin:12px 0}.offimg img{max-width:100%;border:1px solid var(--line,#ddd);border-radius:6px}
 .offimg figcaption{font-size:12px;color:var(--muted,#777)}
 """
@@ -789,7 +1031,7 @@ CSS = """
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["start", "list", "check"])
+    ap.add_argument("cmd", choices=["start", "list", "check", "finish"])
     ap.add_argument("ticker")
     ap.add_argument("args", nargs="*")
     ap.add_argument("--pod", default=str(POD))
@@ -803,6 +1045,10 @@ def main(argv=None) -> int:
     if a.cmd == "start":
         thesis = Path(a.thesis_file).read_text(encoding="utf-8") if a.thesis_file else a.thesis
         r = start(pod, t, thesis, a.stance, a.specialists, a.parallel, on_line=print)
+        print(r["message"])
+        return 0 if r["ok"] else 1
+    if a.cmd == "finish":
+        r = finish(pod, t, a.args[0] if a.args else "", a.parallel, on_line=print)
         print(r["message"])
         return 0 if r["ok"] else 1
     if a.cmd == "list":
